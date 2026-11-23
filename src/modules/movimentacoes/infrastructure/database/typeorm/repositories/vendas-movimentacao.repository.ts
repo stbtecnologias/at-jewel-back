@@ -374,8 +374,15 @@ export class VendasMovimentacaoRepository
                sum(i.quantidade) FILTER (WHERE ${ehConsignacao('m')}
                  AND upper(COALESCE(o.nome, '')) LIKE 'RETORNO%')      AS voltou,
                sum(i.quantidade) FILTER (WHERE ${ehVenda('m')})          AS vendida,
-               max(i.quantidade * i.valor_unitario) FILTER (
-                 WHERE ${ehConsignacao('m')})                            AS preco,
+               -- O PRECO DA ULTIMA IDA, UNITARIO — 23/11/2026. Era
+               -- max(quantidade * valor_unitario) sobre TODO movimento de
+               -- consignacao do produto, ida ou volta: o maior total de linha
+               -- que ele ja teve, sem relacao com quantas pecas estao fora
+               -- agora. O ANEL FANCY saiu num lote de 2 e voltou 1 — contava
+               -- os dois (R$ 99.000) por uma peca na rua (R$ 39.900).
+               (array_agg(i.valor_unitario ORDER BY m.data_movimentacao DESC)
+                 FILTER (WHERE ${ehConsignacao('m')}
+                   AND upper(COALESCE(o.nome, '')) NOT LIKE 'RETORNO%'))[1] AS unitario,
                max(m.data_movimentacao) FILTER (WHERE ${ehConsignacao('m')}
                  AND upper(COALESCE(o.nome, '')) NOT LIKE 'RETORNO%')    AS ultima_saida
           FROM movimentacoes m
@@ -384,14 +391,30 @@ export class VendasMovimentacaoRepository
          WHERE m.ativo AND i.produto_id IS NOT NULL
            AND ($1::uuid[] IS NULL OR m.vendedora_id = ANY($1::uuid[]))
          GROUP BY i.produto_id
+      ), abertas AS (
+        -- O SALDO NOMEADO UMA VEZ. As tres colunas de baixo usam a mesma
+        -- subtracao; repeti-la em cada uma e o jeito de elas sairem de
+        -- sincronia na primeira mudanca.
+        SELECT (COALESCE(saiu, 0) - COALESCE(voltou, 0) - COALESCE(vendida, 0)) AS saldo,
+               unitario,
+               ultima_saida
+          FROM por_peca
+         WHERE COALESCE(saiu, 0) > COALESCE(voltou, 0) + COALESCE(vendida, 0)
       )
-      SELECT COALESCE(count(*), 0)       AS pecas,
-             COALESCE(sum(preco), 0)     AS valor,
+      -- PECA, E NAO PRODUTO — 23/11/2026. Era count(*) sobre uma CTE agrupada
+      -- por produto_id: a agente dizia "146 pecas" onde sao 147, porque o
+      -- PIERCING 40PTS saiu 17, voltou 15, e tem DUAS fora. E o unico produto
+      -- da base com mais de uma peca em aberto, e por isso o erro passou
+      -- despercebido. A tela de Consignacoes ja nasceu certa em 19/11.
+      SELECT COALESCE(sum(saldo), 0)            AS pecas,
+             COALESCE(sum(saldo * unitario), 0) AS valor,
              -- A PONTE: destas, quantas sairam dentro da janela. Ver a porta.
-             COALESCE(count(*) FILTER (
+             -- NA MESMA UNIDADE das pecas: a agente diz "N neste periodo e M
+             -- de meses anteriores", e o M sai de pecas - do_periodo. Contar
+             -- produto aqui e peca ali faria a subtracao misturar unidades.
+             COALESCE(sum(saldo) FILTER (
                WHERE ultima_saida BETWEEN $2 AND $3), 0) AS do_periodo
-        FROM por_peca
-       WHERE COALESCE(saiu, 0) > COALESCE(voltou, 0) + COALESCE(vendida, 0)
+        FROM abertas
       `,
       [vendedoras, janela.de, janela.ate],
     );

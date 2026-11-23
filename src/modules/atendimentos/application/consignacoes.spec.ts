@@ -50,11 +50,19 @@ describe('as consignacoes', () => {
     return { ferramentas: servico.montar(ctx as never), consignacoes };
   }
 
-  /** Os numeros reais de 01 a 17/11/2026, medidos na copia de producao. */
+  /**
+   * Os numeros reais de novembro/2026, medidos na copia de producao.
+   *
+   * O EM ABERTO FOI CORRIGIDO EM 23/11: era `146 pecas / R$ 10.406.273 / 110
+   * do periodo`, e aqueles tres numeros estavam errados na origem — o
+   * `count(*)` contava PRODUTO e o valor vinha do `max` da linha. Ver
+   * `consignacao-em-aberto-por-peca.spec.ts`. Deixar a medida velha aqui
+   * documentaria como verdade um numero que a propria casa ja derrubou.
+   */
   const NOVEMBRO = {
     saidas: { quantidade: 69, valor: 26892660, pecas: 294 },
     retornos: { quantidade: 80, valor: 25750228, pecas: 309 },
-    emAberto: { pecas: 146, valor: 10406273, doPeriodo: 110 },
+    emAberto: { pecas: 147, valor: 10217829, doPeriodo: 111 },
     periodo: 'de 01/11/2026 a 17/11/2026',
   };
 
@@ -68,8 +76,8 @@ describe('as consignacoes', () => {
       `Saíram em consignação: 69 documentos — 294 peças, ${moeda(26892660)}`,
       `Voltaram: 80 documentos — 309 peças, ${moeda(25750228)}`,
       'Voltou mais do que saiu porque parte do que voltou tinha saído em meses anteriores: as duas linhas acima são o movimento do período, e não um saldo.',
-      `Ainda fora, hoje (todo o histórico): 146 peças, ${moeda(10406273)}` +
-        ' — sendo 110 que saíram neste período e 36 de meses anteriores',
+      `Ainda fora, hoje (todo o histórico): 147 peças, ${moeda(10217829)}` +
+        ' — sendo 111 que saíram neste período e 36 de meses anteriores',
     ]);
   });
 
@@ -89,7 +97,8 @@ describe('as consignacoes', () => {
    *   5.807 pecas ja sairam em consignacao
    *   5.640 voltaram inteiras
    *   1.591 viraram venda em algum momento
-   *     146 AINDA FORA — R$ 10.406.273,00
+   *     147 AINDA FORA — R$ 10.217.829,00   (corrigido em 23/11; era 146 e
+   *                                          R$ 10.406.273,00)
    *
    * Recusar pergunta que tem resposta e o que mais empurra a agente a
    * improvisar: ela fica sem numero e com a pergunta na mao.
@@ -106,9 +115,9 @@ describe('as consignacoes', () => {
     const emAberto = r.linhas.find((l) => l.includes('Ainda fora'));
 
     expect(emAberto).toBeDefined();
-    // 80 − 69 = 11, e nao 146. Sao contas diferentes, de proposito.
+    // 80 − 69 = 11, e nao 147. Sao contas diferentes, de proposito.
     expect(emAberto).not.toContain('11 peças');
-    expect(emAberto).toContain('146 peças');
+    expect(emAberto).toContain('147 peças');
   });
 
   it('o em aberto diz que e de HOJE, e nao do periodo', async () => {
@@ -118,13 +127,13 @@ describe('as consignacoes', () => {
 
     const linha = r.linhas.find((l) => l.includes('Ainda fora'));
     expect(linha).toContain('hoje');
-    // E QUE E O HISTORICO INTEIRO, e nao o periodo: em 18/11 as 146 pecas
-    // fora vinham de 11/2026 (110), 10/2026 (9), 07/2026 (12) e ate de
-    // 02/2024. Sem dizer isso, 69 saiu / 80 voltou / 146 fora nao fecha na
-    // cabeca de quem le — foi a leitura do Lucas em 18/11.
+    // E QUE E O HISTORICO INTEIRO, e nao o periodo: as 147 pecas fora vem de
+    // 11/2026 (111), 10/2026, 07/2026 e ate de 02/2024. Sem dizer isso, 69
+    // saiu / 80 voltou / 147 fora nao fecha na cabeca de quem le — foi a
+    // leitura do Lucas em 18/11.
     expect(linha).toContain('todo o histórico');
-    // E A PONTE: sem ela, 294 saíram / 309 voltaram / 146 fora não fecha.
-    expect(linha).toContain('110 que saíram neste período');
+    // E A PONTE: sem ela, 294 saíram / 309 voltaram / 147 fora não fecha.
+    expect(linha).toContain('111 que saíram neste período');
     expect(linha).toContain('36 de meses anteriores');
   });
 
