@@ -4,6 +4,8 @@ import { AuthModule } from '../auth/auth.module';
 import { AgenteEventosModule } from '../agente-eventos/agente-eventos.module';
 import { WhatsappGatewayModule } from '../atendimento/whatsapp-gateway.module';
 import { VendedorasModule } from '../vendedoras/vendedoras.module';
+import { RecadoDaGestaoService } from './application/recado-da-gestao.service';
+import { EnviarRecadoUseCase } from './application/use-cases/enviar-recado.use-case';
 import { AVISOS_REPOSITORY } from './domain/ports/injection-tokens';
 import { AvisoOrmEntity } from './infrastructure/database/typeorm/entities/aviso.orm-entity';
 import { AvisoDestinatarioOrmEntity } from './infrastructure/database/typeorm/entities/aviso-destinatario.orm-entity';
@@ -37,7 +39,13 @@ import { AvisosRepository } from './infrastructure/database/typeorm/repositories
     WhatsappGatewayModule,
     AgenteEventosModule,
   ],
-  providers: [{ provide: AVISOS_REPOSITORY, useClass: AvisosRepository }],
-  exports: [AVISOS_REPOSITORY],
+  providers: [
+    { provide: AVISOS_REPOSITORY, useClass: AvisosRepository },
+    EnviarRecadoUseCase,
+    RecadoDaGestaoService,
+  ],
+  // So o servico sai: e ele que as duas portas da Anastasia montam. O use case
+  // e o repositorio sao detalhe de dentro.
+  exports: [RecadoDaGestaoService],
 })
 export class RecadosModule {}

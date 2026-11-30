@@ -16,6 +16,7 @@ import type {
 import { FerramentasGestaoService } from '../../../atendimentos/application/ferramentas-gestao.service';
 import { PermissionsService } from '../../../auth/application/permissions.service';
 import { CombinadosService } from '../combinados.service';
+import { RecadoDaGestaoService } from '../recado-da-gestao.service';
 import { EscopoVendasService } from '../../../vendas/application/escopo-vendas.service';
 import { PERMISSAO_GESTAO } from '../../../auth/application/use-cases/buscar-admin-por-telefone.use-case';
 import { AvisarVendedoraUseCase } from './avisar-vendedora.use-case';
@@ -59,6 +60,9 @@ export class ChatAnastasiaUseCase {
     private readonly permissoes: PermissionsService,
     private readonly escopoVendas: EscopoVendasService,
     private readonly combinados: CombinadosService,
+    // O recado da gestao para a equipe — 30/11/2026. NO FIM DA LISTA, como
+    // sempre, para nao mexer na ordem de quem ja constroi isto.
+    private readonly recados: RecadoDaGestaoService,
   ) {}
 
   async execute(
@@ -152,6 +156,22 @@ Agora sao ${agoraLocal()} (fuso da loja). Use isto para interpretar "hoje", "ama
       // e o ANA-23 ("a mesma memoria nos dois canais").
       ...(podeGerir
         ? this.combinados.handlers('anastasia', solicitante?.userId ?? null)
+        : {}),
+      // O RECADO DA GESTAO PARA A EQUIPE — 30/11/2026.
+      //
+      // FORA do `ferramentasGestao.montar`, como os combinados: aquele e o
+      // que a agente sabe sobre a LOJA, e isto e sobre a PESSOA e o alcance
+      // dela. O dono, o nome e a equipe entram por CLOSURE — nenhuma das tres
+      // ferramentas tem campo "de quem" para o modelo preencher errado.
+      //
+      // Sem solicitante o `handlers` devolve `{}` e as tres nem sao
+      // declaradas: escopo por ausencia de caminho, e nao um `if` recusando.
+      ...(podeGerir
+        ? this.recados.handlers(
+            solicitante?.userId,
+            solicitante?.nomeFallback ?? null,
+            equipe,
+          )
         : {}),
       // So habilita a tool registrar_demanda quando conhecemos quem conversa.
       registrarDemanda: solicitante

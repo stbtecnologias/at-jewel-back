@@ -57,6 +57,7 @@ describe('o contexto de grupo no prompt', () => {
       { equipeDoUsuario: async () => null } as never,
       { paraPrompt: async () => '', handlers: () => ({}) } as never,
       { handlers: () => ({}) } as never,
+      { handlers: () => ({}) } as never,
       { chatComFerramentas } as never,
       { get: () => undefined } as never,
       // RF36/RF37: o montador de arquivo. Mudo aqui.

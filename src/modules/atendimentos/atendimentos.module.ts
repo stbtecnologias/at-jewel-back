@@ -2,6 +2,7 @@ import { AtendimentoPersistenciaModule } from './atendimento-persistencia.module
 import { AgenteEventosModule } from '../agente-eventos/agente-eventos.module';
 import { CombinadosModule } from '../agentes/combinados.module';
 import { LembretesModule } from '../agentes/lembretes.module';
+import { RecadosModule } from '../agentes/recados.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { WhatsappGatewayModule } from '../atendimento/whatsapp-gateway.module';
@@ -140,6 +141,9 @@ import { AnalisarTomUseCase } from '../atendimento/application/analisar-tom.use-
     // Os lembretes pessoais da gestao (30/09/2026). Folha pelo mesmo motivo
     // dos combinados — importar o AgentesModule inteiro fecharia ciclo.
     LembretesModule,
+    // O recado da gestao para a equipe — 30/11/2026. Modulo proprio pela mesma
+    // razao do de cima: este arquivo nao pode importar o AgentesModule.
+    RecadosModule,
   ],
   providers: [
     {

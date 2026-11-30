@@ -11,6 +11,7 @@ import { LLM_CLIENT } from '../../../agentes/domain/ports/injection-tokens';
 import type { ILlmClient } from '../../../agentes/domain/ports/llm-client.port';
 import { CombinadosService } from '../../../agentes/application/combinados.service';
 import { LembretesService } from '../../../agentes/application/lembretes.service';
+import { RecadoDaGestaoService } from '../../../agentes/application/recado-da-gestao.service';
 import { PermissionsService } from '../../../auth/application/permissions.service';
 import { EscopoVendasService } from '../../../vendas/application/escopo-vendas.service';
 import { FerramentasGestaoService } from '../ferramentas-gestao.service';
@@ -143,6 +144,8 @@ export class ProcessarMensagemGestaoUseCase {
     private readonly escopo: EscopoVendasService,
     private readonly combinados: CombinadosService,
     private readonly lembretes: LembretesService,
+    // O recado da gestao para a equipe — 30/11/2026.
+    private readonly recados: RecadoDaGestaoService,
     @Inject(LLM_CLIENT)
     private readonly llm: ILlmClient,
     private readonly config: ConfigService,
@@ -209,6 +212,20 @@ export class ProcessarMensagemGestaoUseCase {
     const pergunta =
       limparEHigienizar(msg.texto) ||
       '(me chamaram pelo nome no grupo, sem escrever mais nada)';
+
+    // ======================================================================
+    // AS VENDEDORAS QUE ELA ALCANCA — 28/09/2026. Vem do MESMO
+    // `EscopoVendasService` que a tela de Vendas usa: uma regra, duas portas.
+    // Sem isso, a gerente de um time veria o desempenho das vendedoras dos
+    // outros pelo WhatsApp e nao pelo painel — a mesma pergunta com resposta
+    // diferente conforme a porta.
+    //
+    // LIDA UMA VEZ, FORA DA MONTAGEM, desde 30/11: as ferramentas de negocio
+    // e o recado da gestao precisam da MESMA resposta. Duas leituras seriam
+    // duas idas ao banco para a mesma pergunta, e abririam a porta para elas
+    // discordarem no dia em que uma mudasse de argumento.
+    // ======================================================================
+    const equipe = await this.escopo.equipeDoUsuario(msg.usuarioId);
 
     try {
       const { texto, fotos, arquivo, lista, semTexto } =
@@ -297,12 +314,9 @@ export class ProcessarMensagemGestaoUseCase {
             // do catalogo, que mora no numero da Elena. O dia em que a foto de
             // catalogo chegar pela Anastasia, o `aoFalarDePeca` ja esta
             // declarado em `ContextoGestao` esperando a ligacao.
-            // AS VENDEDORAS QUE ELA ALCANCA — 28/09/2026. Vem do MESMO
-            // `EscopoVendasService` que a tela de Vendas usa: uma regra, duas
-            // portas. Sem isso, a gerente de um time veria o desempenho das
-            // vendedoras dos outros pelo WhatsApp e nao pelo painel — a mesma
-            // pergunta com resposta diferente conforme a porta.
-            equipe: await this.escopo.equipeDoUsuario(msg.usuarioId),
+            // As vendedoras que ela alcanca — lida uma vez acima, porque o
+            // recado da gestao usa a mesma. O porque esta la.
+            equipe,
             // CRIAR CATALOGO PELA CONVERSA — 22/10/2026. A MESMA chave do
             // painel, `catalogo:write`: uma regra, duas portas. Sem ela a
             // ferramenta nem e declarada, entao a agente nao chega a oferecer
@@ -336,6 +350,19 @@ export class ProcessarMensagemGestaoUseCase {
           // nenhuma das quatro ferramentas tem um campo "de quem" para o modelo
           // preencher errado.
           ...this.lembretes.handlers(msg.usuarioId),
+
+          // O RECADO DA GESTAO PARA A EQUIPE — 30/11/2026. Mesma familia dos
+          // dois acima, e aqui pelo mesmo motivo: e sobre a PESSOA e o
+          // alcance dela, nao sobre a loja.
+          //
+          // E O QUE O DIFERENCIA DOS DOIS: combinado e lembrete ficam DENTRO
+          // da casa — um vale na conversa, o outro toca para quem pediu. O
+          // recado SAI, para o celular de outras pessoas, e nao ha como
+          // desfazer. Por isso ele e o unico dos tres com previa e codigo.
+          //
+          // O dono, o nome e a equipe entram por CLOSURE: nenhuma das tres
+          // ferramentas tem campo de remetente nem de equipe.
+          ...this.recados.handlers(msg.usuarioId, msg.nome ?? null, equipe),
         });
 
       // ==================================================================

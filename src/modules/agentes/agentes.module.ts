@@ -28,6 +28,7 @@ import { AgentesDataRepository } from './infrastructure/database/typeorm/reposit
 import { ConversaOrmEntity } from './infrastructure/database/typeorm/entities/conversa.orm-entity';
 import { AgentePromptOrmEntity } from './infrastructure/database/typeorm/entities/agente-prompt.orm-entity';
 import { CombinadosModule } from './combinados.module';
+import { RecadosModule } from './recados.module';
 import { ConversaRepository } from './infrastructure/database/typeorm/repositories/conversa.repository';
 import { AgentePromptRepository } from './infrastructure/database/typeorm/repositories/agente-prompt.repository';
 import { AgentesController } from './infrastructure/http/controllers/agentes.controller';
@@ -38,6 +39,9 @@ import { AgentesController } from './infrastructure/http/controllers/agentes.con
     // Os combinados (ANA-16), num modulo proprio para o canal de WhatsApp
     // poder importa-los sem fechar ciclo — ver CombinadosModule.
     CombinadosModule,
+    // O recado da gestao, para a Anastasia DO PAINEL. Mesma regra, duas
+    // portas — o canal de WhatsApp monta o mesmo servico, pelo mesmo modulo.
+    RecadosModule,
     AuthModule,
     // VendasModule e folha (TypeORM + Auth): entra sem risco de ciclo, e traz
     // o repositorio que resolve login -> vendedora.

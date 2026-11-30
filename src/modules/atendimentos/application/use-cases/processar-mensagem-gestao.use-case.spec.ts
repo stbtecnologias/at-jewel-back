@@ -49,6 +49,7 @@ describe('ProcessarMensagemGestaoUseCase — o arquivo e a tabela', () => {
     pegar: jest.Mock;
     envelhecer: jest.Mock;
   };
+  let recados: { handlers: jest.Mock };
   let useCase: ProcessarMensagemGestaoUseCase;
 
   beforeEach(() => {
@@ -57,6 +58,13 @@ describe('ProcessarMensagemGestaoUseCase — o arquivo e a tabela', () => {
       chat: jest.fn(),
     };
     memoria = { carregar: jest.fn(() => []), registrar: jest.fn() };
+    recados = {
+      handlers: jest.fn(() => ({
+        prepararAviso: jest.fn(),
+        enviarAviso: jest.fn(),
+        consultarAvisos: jest.fn(),
+      })),
+    };
     montarArquivo = { execute: jest.fn().mockResolvedValue(null) };
     ultimoRelatorio = {
       guardar: jest.fn(),
@@ -72,6 +80,7 @@ describe('ProcessarMensagemGestaoUseCase — o arquivo e a tabela', () => {
       { equipeDoUsuario: jest.fn().mockResolvedValue(null) } as never,
       { paraPrompt: jest.fn().mockResolvedValue(''), handlers: jest.fn(() => ({})) } as never,
       { handlers: jest.fn(() => ({})) } as never,
+      recados as never,
       llm as never,
       { get: jest.fn(() => undefined) } as unknown as ConfigService,
       montarArquivo as never,
@@ -205,5 +214,103 @@ describe('ProcessarMensagemGestaoUseCase — o arquivo e a tabela', () => {
       'PDF',
       { geradoPor: 'Lucas Barbosa' },
     );
+  });
+});
+
+/**
+ * O RECADO DA GESTÃO PARA A EQUIPE, NA PORTA DO WHATSAPP — 30/11/2026.
+ *
+ * ============================================================================
+ * MONTADO FORA DO `FerramentasGestaoService`, como os combinados e os
+ * lembretes: aquele é o que a agente sabe sobre a LOJA, e isto é sobre a
+ * PESSOA e o alcance dela.
+ *
+ * O que este spec fixa é o que compila sem ninguém notar: declarar a
+ * ferramenta e LIGAR a execução dela são dois passos, e fazer só o primeiro
+ * passa no `tsc` e quebra na conversa. Aqui o passo é a montagem — sem ela as
+ * três chaves nunca chegam ao `chatComFerramentas` e o modelo não ouve falar
+ * do recado.
+ * ============================================================================
+ */
+describe('ProcessarMensagemGestaoUseCase — o recado da gestão', () => {
+  const MSG = {
+    usuarioId: 'ad-1',
+    nome: 'Fernanda',
+    role: 'ADMIN',
+    texto: 'avisa as meninas que falta 9 mil para o fim do ano',
+  };
+
+  let llm: { chatComFerramentas: jest.Mock; chat: jest.Mock };
+  let recados: { handlers: jest.Mock };
+  let escopo: { equipeDoUsuario: jest.Mock };
+  let useCase: ProcessarMensagemGestaoUseCase;
+
+  beforeEach(() => {
+    llm = {
+      chatComFerramentas: jest
+        .fn()
+        .mockResolvedValue({ texto: 'ok', tokens: 1 }),
+      chat: jest.fn(),
+    };
+    recados = {
+      handlers: jest.fn(() => ({
+        prepararAviso: jest.fn(),
+        enviarAviso: jest.fn(),
+        consultarAvisos: jest.fn(),
+      })),
+    };
+    escopo = { equipeDoUsuario: jest.fn().mockResolvedValue(['v1', 'v2']) };
+
+    useCase = new ProcessarMensagemGestaoUseCase(
+      { montar: jest.fn(() => ({})) } as never,
+      { carregar: jest.fn(() => []), registrar: jest.fn() } as never,
+      { possui: jest.fn().mockResolvedValue(true) } as never,
+      escopo as never,
+      {
+        paraPrompt: jest.fn().mockResolvedValue(''),
+        handlers: jest.fn(() => ({})),
+      } as never,
+      { handlers: jest.fn(() => ({})) } as never,
+      recados as never,
+      llm as never,
+      { get: jest.fn(() => undefined) } as unknown as ConfigService,
+      { execute: jest.fn().mockResolvedValue(null) } as never,
+      {
+        guardar: jest.fn(),
+        guardarTexto: jest.fn(),
+        pegar: jest.fn(),
+        envelhecer: jest.fn(),
+      } as never,
+    );
+  });
+
+  it('a Anastasia do WhatsApp recebe as três ferramentas do recado', async () => {
+    await useCase.execute(MSG as never);
+
+    const params = llm.chatComFerramentas.mock.calls[0][0];
+    expect(params.prepararAviso).toBeDefined();
+    expect(params.enviarAviso).toBeDefined();
+    expect(params.consultarAvisos).toBeDefined();
+  });
+
+  it('o nome e a equipe de quem fala entram por closure', async () => {
+    await useCase.execute(MSG as never);
+
+    expect(recados.handlers).toHaveBeenCalledWith('ad-1', 'Fernanda', [
+      'v1',
+      'v2',
+    ]);
+  });
+
+  /*
+   * A EQUIPE É CALCULADA UMA VEZ. Ela já era lida para o
+   * `FerramentasGestaoService`; chamar o `EscopoVendasService` de novo seria
+   * uma segunda ida ao banco para a mesma resposta — e abriria a porta para
+   * as duas discordarem.
+   */
+  it('a equipe é lida uma vez só, e serve às duas montagens', async () => {
+    await useCase.execute(MSG as never);
+
+    expect(escopo.equipeDoUsuario).toHaveBeenCalledTimes(1);
   });
 });

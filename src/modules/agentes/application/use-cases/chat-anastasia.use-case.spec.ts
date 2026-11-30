@@ -37,6 +37,7 @@ describe('ChatAnastasiaUseCase (tool registrar_demanda)', () => {
   let permissoes: { possui: jest.Mock };
   let escopoVendas: { equipeDoUsuario: jest.Mock };
   let combinados: { paraPrompt: jest.Mock; handlers: jest.Mock };
+  let recados: { handlers: jest.Mock };
   let useCase: ChatAnastasiaUseCase;
 
   beforeEach(() => {
@@ -58,6 +59,13 @@ describe('ChatAnastasiaUseCase (tool registrar_demanda)', () => {
       paraPrompt: jest.fn(async () => ''),
       handlers: jest.fn(() => ({})),
     };
+    recados = {
+      handlers: jest.fn(() => ({
+        prepararAviso: jest.fn(),
+        enviarAviso: jest.fn(),
+        consultarAvisos: jest.fn(),
+      })),
+    };
 
     useCase = new ChatAnastasiaUseCase(
       llm,
@@ -69,6 +77,7 @@ describe('ChatAnastasiaUseCase (tool registrar_demanda)', () => {
       permissoes as never,
       escopoVendas as never,
       combinados as never,
+      recados as never,
     );
   });
 
@@ -217,5 +226,97 @@ describe('ChatAnastasiaUseCase (tool registrar_demanda)', () => {
       // do cliente e ligado. A tela renderiza, a conversa nao.
       expect(params.graficos).toBeUndefined();
     });
+  });
+});
+
+/**
+ * O RECADO DA GESTÃO, NA PORTA DO PAINEL — 30/11/2026.
+ *
+ * ============================================================================
+ * UMA REGRA, DUAS PORTAS. A Anastasia do painel e a do WhatsApp são a mesma
+ * agente, e a casa repete isso em todo escopo: a mesma pergunta não pode ter
+ * resposta diferente conforme a porta por onde entrou.
+ *
+ * O desenho não dizia em qual montar. Montar só no WhatsApp faria a gestora
+ * que escreve no painel ouvir que a agente não manda recado — e a próxima
+ * pessoa a ler o código não teria como saber que foi escolha.
+ * ============================================================================
+ */
+describe('ChatAnastasiaUseCase — o recado da gestão', () => {
+  let llm: jest.Mocked<ILlmClient>;
+  let permissoes: { possui: jest.Mock };
+  let escopoVendas: { equipeDoUsuario: jest.Mock };
+  let recados: { handlers: jest.Mock };
+  let useCase: ChatAnastasiaUseCase;
+
+  // O `role` nao e enfeite: e dele que sai o `podeGerir`, pela mesma
+  // PERMISSAO_GESTAO que guarda a porta do WhatsApp.
+  const SOLICITANTE = {
+    userId: 'user-1',
+    nomeFallback: 'Fernanda',
+    role: 'ADMIN',
+  };
+
+  beforeEach(() => {
+    llm = makeLlmMock();
+    permissoes = { possui: jest.fn(async () => true) };
+    escopoVendas = { equipeDoUsuario: jest.fn(async () => ['v1', 'v2']) };
+    recados = {
+      handlers: jest.fn(() => ({
+        prepararAviso: jest.fn(),
+        enviarAviso: jest.fn(),
+        consultarAvisos: jest.fn(),
+      })),
+    };
+
+    useCase = new ChatAnastasiaUseCase(
+      llm,
+      config,
+      { buscar: jest.fn(async () => null) } as never,
+      makeCriarDemandaMock(),
+      { execute: jest.fn() } as never,
+      { montar: jest.fn(() => ({})) } as never,
+      permissoes as never,
+      escopoVendas as never,
+      { paraPrompt: jest.fn(async () => ''), handlers: jest.fn(() => ({})) } as never,
+      recados as never,
+    );
+  });
+
+  it('a Anastasia do painel também recebe as três', async () => {
+    await useCase.execute(mensagens, undefined, SOLICITANTE);
+
+    const params = llm.chatComFerramentas.mock.calls[0][0] as ChatParams;
+    expect(params.prepararAviso).toBeDefined();
+    expect(params.enviarAviso).toBeDefined();
+    expect(params.consultarAvisos).toBeDefined();
+  });
+
+  it('o nome e a equipe de quem fala entram por closure', async () => {
+    await useCase.execute(mensagens, undefined, SOLICITANTE);
+
+    expect(recados.handlers).toHaveBeenCalledWith('user-1', 'Fernanda', [
+      'v1',
+      'v2',
+    ]);
+  });
+
+  it('quem não gere não recebe nenhuma', async () => {
+    permissoes.possui.mockResolvedValue(false);
+
+    await useCase.execute(mensagens, undefined, SOLICITANTE);
+
+    const params = llm.chatComFerramentas.mock.calls[0][0] as ChatParams;
+    expect(params.prepararAviso).toBeUndefined();
+    expect(params.enviarAviso).toBeUndefined();
+    expect(params.consultarAvisos).toBeUndefined();
+  });
+
+  /* Chamada anônima: sem solicitante não há dono, e sem dono não há recado. */
+  it('sem solicitante identificado não recebe nenhuma', async () => {
+    await useCase.execute(mensagens, undefined, undefined);
+
+    const params = llm.chatComFerramentas.mock.calls[0][0] as ChatParams;
+    expect(params.prepararAviso).toBeUndefined();
   });
 });
