@@ -159,6 +159,11 @@ const MANIFESTO = {
   // para uma migracao unica seria mais maquinario do que ela merece.
   '76_catalogo_excluido.sql':                { tipo: 'constraint', alvo: 'catalogos_status_check' },
   '77_usuario_ativo.sql':                    { tipo: 'coluna',   alvo: 'admin_users.ativo' },
+  // Duas tabelas na mesma migracao, e o marcador aponta a de DENTRO: sem a
+  // `avisos` nao existe `avisos_destinatarios` (FK com CASCADE), entao achar a
+  // segunda prova as duas. O contrario nao serve — a `avisos` sozinha passaria
+  // o verify com a 78 aplicada pela metade.
+  '78_avisos.sql':                           { tipo: 'tabela',   alvo: 'avisos_destinatarios' },
 };
 
 // ---------------------------------------------------------------------------
