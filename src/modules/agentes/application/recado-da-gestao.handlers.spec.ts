@@ -1,0 +1,291 @@
+import type { Vendedora } from '../../vendedoras/domain/entities/vendedora.entity';
+import type { IVendedoraRepository } from '../../vendedoras/domain/ports/repositories/vendedora-repository.port';
+import type {
+  Aviso,
+  IAvisosRepository,
+} from '../domain/ports/repositories/avisos-repository.port';
+import type { EnviarRecadoUseCase } from './use-cases/enviar-recado.use-case';
+import {
+  RecadoDaGestaoService,
+  type FerramentasDoRecado,
+} from './recado-da-gestao.service';
+
+function vendedoraFalsa(id: string, nome: string): Vendedora {
+  return { id, nome, ativo: true } as unknown as Vendedora;
+}
+
+const SETE = [
+  { id: 'v1', nome: 'Maria' },
+  { id: 'v2', nome: 'Joana' },
+  { id: 'v3', nome: 'Carla' },
+  { id: 'v4', nome: 'Patricia' },
+  { id: 'v5', nome: 'Luciana' },
+  { id: 'v6', nome: 'Renata' },
+];
+
+function avisoFalso(over: Partial<Aviso> = {}): Aviso {
+  return {
+    id: 'a-1',
+    codigo: 'ABCDEF',
+    texto: 'Bom dia, gente.',
+    estado: 'RASCUNHO',
+    criadoEm: new Date('2026-11-30T09:00:00Z'),
+    enviadoEm: null,
+    ...over,
+  };
+}
+
+describe('RecadoDaGestaoService.handlers', () => {
+  let repo: jest.Mocked<IAvisosRepository>;
+  let vendedoras: jest.Mocked<IVendedoraRepository>;
+  let enviarRecado: jest.Mocked<EnviarRecadoUseCase>;
+  let servico: RecadoDaGestaoService;
+  // Com `usuarioId` as tres existem — e e o que o ultimo teste fixa ao
+  // conferir que sem ele o objeto sai vazio.
+  let h: Required<FerramentasDoRecado>;
+
+  beforeEach(() => {
+    repo = {
+      rascunhar: jest.fn().mockResolvedValue(avisoFalso()),
+      rascunhoPorCodigo: jest.fn().mockResolvedValue(avisoFalso()),
+      previstos: jest.fn().mockResolvedValue([]),
+      fecharDestinatario: jest.fn(),
+      fecharAviso: jest.fn(),
+      enviados: jest.fn().mockResolvedValue([]),
+    } as unknown as jest.Mocked<IAvisosRepository>;
+
+    vendedoras = {
+      buscarPorId: jest
+        .fn()
+        .mockImplementation(async (id: string) => {
+          const achada = SETE.find((v) => v.id === id);
+          return achada ? vendedoraFalsa(achada.id, achada.nome) : null;
+        }),
+    } as unknown as jest.Mocked<IVendedoraRepository>;
+
+    enviarRecado = {
+      selecionar: jest.fn().mockResolvedValue({
+        alcancadas: SETE,
+        semWhatsapp: [],
+        naoAchados: [],
+      }),
+      execute: jest.fn().mockResolvedValue({
+        enviadas: SETE.map((v) => v.nome),
+        naoEntregues: [],
+      }),
+    } as unknown as jest.Mocked<EnviarRecadoUseCase>;
+
+    servico = new RecadoDaGestaoService(repo, enviarRecado, vendedoras);
+    h = servico.handlers('u1', 'Fernanda', null) as Required<FerramentasDoRecado>;
+  });
+
+  // ======================================================================
+  // prepararAviso — a previa
+  // ======================================================================
+
+  it('a previa mostra o texto montado, para quantas vai, e o codigo', async () => {
+    const r = await h.prepararAviso({ texto: 'Bom dia, gente.' });
+    expect(r.mensagem).toContain('Aviso da Fernanda:');
+    expect(r.mensagem).toContain('6 vendedoras');
+    expect(r.mensagem).toMatch(/[A-HJ-NP-Z2-9]{6}/);
+  });
+
+  it('a previa lista os nomes de quem vai receber', async () => {
+    const r = await h.prepararAviso({ texto: 'Bom dia, gente.' });
+    expect(r.mensagem).toContain('Maria');
+    expect(r.mensagem).toContain('Renata');
+  });
+
+  it('a previa avisa quem nao vai receber, ANTES de mandar', async () => {
+    enviarRecado.selecionar.mockResolvedValue({
+      alcancadas: SETE,
+      semWhatsapp: ['Fulana'],
+      naoAchados: [],
+    });
+    const r = await h.prepararAviso({ texto: 'Bom dia.' });
+    expect(r.mensagem).toContain('Fulana');
+    expect(r.mensagem).toContain('sem WhatsApp');
+  });
+
+  it('estreitar por nome muda a contagem da previa', async () => {
+    enviarRecado.selecionar.mockResolvedValue({
+      alcancadas: [{ id: 'v1', nome: 'Maria' }],
+      semWhatsapp: [],
+      naoAchados: [],
+    });
+    const r = await h.prepararAviso({ texto: 'Bom dia.', vendedoras: ['Maria'] });
+    expect(enviarRecado.selecionar).toHaveBeenCalledWith(null, ['Maria']);
+    expect(r.mensagem).toContain('1 vendedora');
+    expect(r.mensagem).not.toContain('1 vendedoras');
+  });
+
+  it('nome que ela nao alcanca aparece como nao achado e nao prepara nada', async () => {
+    enviarRecado.selecionar.mockResolvedValue({
+      alcancadas: [],
+      semWhatsapp: [],
+      naoAchados: ['Beatriz'],
+    });
+    const r = await h.prepararAviso({ texto: 'Bom dia.', vendedoras: ['Beatriz'] });
+    expect(r.mensagem).toContain('Beatriz');
+    expect(r.mensagem).toContain('NÃO PREPAREI');
+    expect(repo.rascunhar).not.toHaveBeenCalled();
+  });
+
+  it('zero alcancadas nao prepara nada e diz por que', async () => {
+    enviarRecado.selecionar.mockResolvedValue({
+      alcancadas: [],
+      semWhatsapp: [],
+      naoAchados: [],
+    });
+    const r = await h.prepararAviso({ texto: 'Bom dia.' });
+    expect(r.mensagem).toContain('NÃO PREPAREI');
+    expect(repo.rascunhar).not.toHaveBeenCalled();
+  });
+
+  it('texto vazio nao prepara nada', async () => {
+    const r = await h.prepararAviso({ texto: '   ' });
+    expect(r.mensagem).toContain('NÃO PREPAREI');
+    expect(repo.rascunhar).not.toHaveBeenCalled();
+  });
+
+  it('texto longo nao prepara nada e diz o teto', async () => {
+    const r = await h.prepararAviso({ texto: 'x'.repeat(401) });
+    expect(r.mensagem).toContain('NÃO PREPAREI');
+    expect(r.mensagem).toContain('400');
+    expect(repo.rascunhar).not.toHaveBeenCalled();
+  });
+
+  it('a selecao acontece ANTES de gravar o rascunho, e os alvos sao os alcancados', async () => {
+    await h.prepararAviso({ texto: 'Bom dia.' });
+    expect(repo.rascunhar).toHaveBeenCalledWith(
+      'u1',
+      'Bom dia.',
+      expect.any(String),
+      ['v1', 'v2', 'v3', 'v4', 'v5', 'v6'],
+    );
+  });
+
+  it('nenhum handler aceita "de quem" — o solicitante vem por closure', async () => {
+    // Nenhuma das tres ferramentas tem campo de remetente: o nome e o dono
+    // entram pela closure, e nao ha o que o modelo preencha errado.
+    await h.prepararAviso({ texto: 'Bom dia.' });
+    expect(repo.rascunhar.mock.calls[0][0]).toBe('u1');
+    const r = await h.prepararAviso({ texto: 'Bom dia.' });
+    expect(r.mensagem).toContain('Aviso da Fernanda:');
+  });
+
+  // ======================================================================
+  // enviarAviso — a confirmacao
+  // ======================================================================
+
+  it('enviar com codigo errado nao envia e devolve frase que o modelo entende', async () => {
+    repo.rascunhoPorCodigo.mockResolvedValue(null);
+    const r = await h.enviarAviso({ codigo: 'ZZZZZZ' });
+    expect(enviarRecado.execute).not.toHaveBeenCalled();
+    expect(r.mensagem).toContain('NÃO ENVIEI');
+  });
+
+  it('o resultado honesto: quantas foram e quem nao recebeu', async () => {
+    enviarRecado.execute.mockResolvedValue({
+      enviadas: ['Maria', 'Joana', 'Carla', 'Patricia', 'Luciana', 'Renata'],
+      naoEntregues: [{ nome: 'Fulana', motivo: 'SEM_WHATSAPP' }],
+    });
+    const r = await h.enviarAviso({ codigo: 'ABCDEF' });
+    expect(r.mensagem).toContain('6 vendedoras');
+    expect(r.mensagem).toContain('Fulana');
+    expect(r.mensagem).toContain('sem WhatsApp');
+  });
+
+  it('ninguem recebeu nao vira "enviado"', async () => {
+    enviarRecado.execute.mockResolvedValue({
+      enviadas: [],
+      naoEntregues: [{ nome: 'Maria', motivo: 'FALHOU' }],
+    });
+    const r = await h.enviarAviso({ codigo: 'ABCDEF' });
+    expect(r.mensagem).toContain('NÃO ENVIEI');
+    expect(r.mensagem).toContain('Maria');
+  });
+
+  it('o envio passa o solicitante da closure para o envelope', async () => {
+    await h.enviarAviso({ codigo: 'ABCDEF' });
+    expect(enviarRecado.execute).toHaveBeenCalledWith({
+      aviso: expect.objectContaining({ id: 'a-1' }),
+      solicitante: 'Fernanda',
+    });
+  });
+
+  it('sem usuarioId os handlers nem existem', () => {
+    expect(servico.handlers(null, 'Fernanda', null)).toEqual({});
+  });
+
+  // ======================================================================
+  // consultarAvisos — a leitura
+  // ======================================================================
+
+  it('consultarAvisos devolve quem recebeu, quem nao, e o TEXTO', async () => {
+    repo.enviados.mockResolvedValue([
+      {
+        aviso: avisoFalso({
+          estado: 'ENVIADO',
+          enviadoEm: new Date('2026-11-29T12:12:00Z'),
+        }),
+        destinatarios: [
+          { vendedoraId: 'v1', estado: 'ENVIADO', enviadoEm: new Date() },
+          { vendedoraId: 'v2', estado: 'SEM_WHATSAPP', enviadoEm: null },
+        ],
+      },
+    ]);
+    const r = await h.consultarAvisos({});
+    expect(r.mensagem).toContain('Bom dia, gente.');
+    expect(r.mensagem).toContain('Maria');
+    expect(r.mensagem).toContain('Joana');
+  });
+
+  it('consultarAvisos sem dias olha os ultimos 7', async () => {
+    await h.consultarAvisos({});
+    const desde = repo.enviados.mock.calls[0][0];
+    const dias = (Date.now() - desde.getTime()) / 86_400_000;
+    expect(dias).toBeGreaterThan(6.9);
+    expect(dias).toBeLessThan(7.1);
+  });
+
+  it('consultarAvisos respeita os dias pedidos, com teto de leitura', async () => {
+    await h.consultarAvisos({ dias: 30 });
+    const desde = repo.enviados.mock.calls[0][0];
+    const dias = (Date.now() - desde.getTime()) / 86_400_000;
+    expect(dias).toBeGreaterThan(29.9);
+    expect(repo.enviados.mock.calls[0][1]).toBe(50);
+  });
+
+  it('consultarAvisos sem recado nenhum diz que nao houve', async () => {
+    repo.enviados.mockResolvedValue([]);
+    const r = await h.consultarAvisos({});
+    expect(r.mensagem).toContain('Nenhum recado');
+  });
+
+  it('vendedora que saiu do cadastro nao derruba a leitura', async () => {
+    vendedoras.buscarPorId.mockResolvedValue(null);
+    repo.enviados.mockResolvedValue([
+      {
+        aviso: avisoFalso({ estado: 'ENVIADO', enviadoEm: new Date() }),
+        destinatarios: [
+          { vendedoraId: 'v1', estado: 'ENVIADO', enviadoEm: new Date() },
+        ],
+      },
+    ]);
+    const r = await h.consultarAvisos({});
+    expect(r.mensagem).toContain('Bom dia, gente.');
+  });
+
+  it('o nome de cada vendedora e resolvido uma vez, mesmo repetido entre avisos', async () => {
+    const umAviso = {
+      aviso: avisoFalso({ estado: 'ENVIADO', enviadoEm: new Date() }),
+      destinatarios: [
+        { vendedoraId: 'v1', estado: 'ENVIADO' as const, enviadoEm: new Date() },
+      ],
+    };
+    repo.enviados.mockResolvedValue([umAviso, umAviso, umAviso]);
+    await h.consultarAvisos({});
+    expect(vendedoras.buscarPorId).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,10 +1,15 @@
 import { randomInt } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { quandoEmPalavras } from '../../../shared/tempo/instante';
+import { VENDEDORA_REPOSITORY } from '../../vendedoras/domain/ports/injection-tokens';
+import type { IVendedoraRepository } from '../../vendedoras/domain/ports/repositories/vendedora-repository.port';
 import { AVISOS_REPOSITORY } from '../domain/ports/injection-tokens';
 import type {
   Aviso,
+  Destinatario,
   IAvisosRepository,
 } from '../domain/ports/repositories/avisos-repository.port';
+import { EnviarRecadoUseCase } from './use-cases/enviar-recado.use-case';
 
 /**
  * Teto de tamanho do recado — o mesmo `TETO_TEXTO` do lembrete.
@@ -27,10 +32,41 @@ const ALFABETO_CODIGO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** Seis caracteres: curto para redigitar, largo para nao sair por acidente. */
 const TAMANHO_CODIGO = 6;
 
+/** Janela padrao do `consultar_avisos` quando ela nao disser desde quando. */
+const DIAS_PADRAO_CONSULTA = 7;
+
+/** Teto da janela: pedir "do ano" nao pode virar leitura da base inteira. */
+const DIAS_MAXIMOS_CONSULTA = 90;
+
+/**
+ * Teto de avisos por leitura.
+ *
+ * Nao e paginacao: e o limite de uma resposta que vai ser LIDA numa conversa
+ * de WhatsApp. Cinquenta recados ja e mais do que cabe numa mensagem.
+ */
+const TETO_LEITURA = 50;
+
 export type ResultadoPreparo =
   | { status: 'OK'; aviso: Aviso; alvos: number }
   | { status: 'VAZIO' }
   | { status: 'LONGO'; teto: number };
+
+/**
+ * As tres ferramentas do recado.
+ *
+ * TODAS OPCIONAIS: sem `usuarioId` o `handlers` devolve `{}` e nenhuma delas
+ * chega a ser declarada ao modelo — escopo por ausencia de caminho, como no
+ * resto do projeto. Nao existe `if` dentro do handler recusando.
+ */
+export interface FerramentasDoRecado {
+  prepararAviso?: (i: {
+    texto: string;
+    /** Nomes, quando ela estreitar: "so para a Maria e a Joana". */
+    vendedoras?: string[];
+  }) => Promise<{ mensagem: string }>;
+  enviarAviso?: (i: { codigo: string }) => Promise<{ mensagem: string }>;
+  consultarAvisos?: (i: { dias?: number }) => Promise<{ mensagem: string }>;
+}
 
 /**
  * O RECADO DA GESTAO PARA A EQUIPE — 30/11/2026.
@@ -69,6 +105,9 @@ export class RecadoDaGestaoService {
   constructor(
     @Inject(AVISOS_REPOSITORY)
     private readonly repo: IAvisosRepository,
+    private readonly enviarRecado: EnviarRecadoUseCase,
+    @Inject(VENDEDORA_REPOSITORY)
+    private readonly vendedoras: IVendedoraRepository,
   ) {}
 
   /**
@@ -136,6 +175,268 @@ export class RecadoDaGestaoService {
       codigo.trim().toUpperCase(),
     );
   }
+
+  /**
+   * As tres ferramentas prontas para o `chatComFerramentas`.
+   *
+   * ========================================================================
+   * O DONO, O NOME E A EQUIPE ENTRAM POR CLOSURE.
+   *
+   * Nenhuma das tres aceita "de quem" nem "para qual equipe". Nao ha campo
+   * para o modelo preencher errado, nem regra de prompt segurando escopo — e
+   * a mesma propriedade que torna as ferramentas da Helena imunes a injecao,
+   * e o precedente direto e o `LembretesService`.
+   *
+   * SEM `usuarioId` DEVOLVE `{}`: escopo por ausencia de caminho. A
+   * ferramenta nao e declarada ao modelo, em vez de ser declarada e recusar.
+   * ========================================================================
+   *
+   * Todas as frases sao montadas AQUI, no servidor. As de recusa comecam com
+   * `NÃO PREPAREI` / `NÃO ENVIEI` em caixa alta, como o `NÃO GUARDEI` do
+   * lembrete: e o que impede a agente de dizer que mandou.
+   */
+  handlers(
+    usuarioId: string | null | undefined,
+    solicitante: string | null,
+    equipe: string[] | null,
+  ): FerramentasDoRecado {
+    if (!usuarioId) return {};
+
+    return {
+      prepararAviso: async ({
+        texto,
+        vendedoras,
+      }: {
+        texto: string;
+        vendedoras?: string[];
+      }) => {
+        // A SELECAO VEM ANTES DE GRAVAR, para a previa dizer a verdade sobre
+        // quantas e quem fica fora. Gravar e depois descobrir que sobrou zero
+        // deixaria um rascunho com codigo valido e nenhuma destinataria.
+        const selecao = await this.enviarRecado.selecionar(equipe, vendedoras);
+
+        if (selecao.alcancadas.length === 0) {
+          return { mensagem: naoHaParaQuem(selecao) };
+        }
+
+        const r = await this.preparar(
+          usuarioId,
+          texto,
+          selecao.alcancadas.map((v) => v.id),
+        );
+
+        switch (r.status) {
+          case 'VAZIO':
+            return {
+              mensagem:
+                'NÃO PREPAREI — não veio o recado. Pergunte o que ela quer avisar.',
+            };
+          case 'LONGO':
+            return {
+              mensagem:
+                `NÃO PREPAREI — passou de ${r.teto} caracteres. ` +
+                'Peça uma versão mais curta.',
+            };
+          case 'OK': {
+            const linhas = [
+              'Prévia do recado — NÃO ENVIEI ainda.',
+              '',
+              RecadoDaGestaoService.montarTexto(solicitante, r.aviso.texto),
+              '',
+              `Vai para ${contar(selecao.alcancadas.length, 'vendedora')}: ` +
+                `${listar(selecao.alcancadas.map((v) => v.nome))}.`,
+            ];
+            if (selecao.semWhatsapp.length > 0) {
+              linhas.push(
+                `${listar(selecao.semWhatsapp)} ` +
+                  `${selecao.semWhatsapp.length === 1 ? 'está' : 'estão'} ` +
+                  'sem WhatsApp cadastrado e não vai receber.',
+              );
+            }
+            if (selecao.naoAchados.length > 0) {
+              linhas.push(
+                `Não achei no cadastro: ${listar(selecao.naoAchados)}.`,
+              );
+            }
+            linhas.push(
+              '',
+              'Mostre a prévia a ela, com o texto exatamente assim, e ' +
+                'confirme antes de enviar. Se ela quiser ajustar, prepare de ' +
+                `novo. Para enviar, o código é ${r.aviso.codigo}.`,
+            );
+            return { mensagem: linhas.join('\n') };
+          }
+        }
+      },
+
+      enviarAviso: async ({ codigo }: { codigo: string }) => {
+        const aviso = await this.resgatar(usuarioId, codigo);
+        if (!aviso) {
+          // O codigo nao bate com rascunho nenhum DELA. Pode ser codigo
+          // inventado pelo modelo, codigo de uma previa que ela ja
+          // substituiu, ou recado que ja saiu.
+          return {
+            mensagem:
+              'NÃO ENVIEI — não há prévia com esse código. Prepare o recado ' +
+              'de novo, mostre a prévia e use o código que eu devolver.',
+          };
+        }
+
+        const r = await this.enviarRecado.execute({ aviso, solicitante });
+
+        const ressalvas = r.naoEntregues.map(
+          (n) =>
+            n.motivo === 'SEM_WHATSAPP'
+              ? `A ${n.nome} está sem WhatsApp cadastrado e não recebeu.`
+              : `A ${n.nome} não recebeu — a mensagem não saiu.`,
+        );
+
+        if (r.enviadas.length === 0) {
+          return {
+            mensagem: [
+              'NÃO ENVIEI — não consegui entregar a ninguém.',
+              ...ressalvas,
+            ].join(' '),
+          };
+        }
+
+        return {
+          mensagem: [
+            `Enviado para ${contar(r.enviadas.length, 'vendedora')}: ` +
+              `${listar(r.enviadas)}.`,
+            ...ressalvas,
+          ].join(' '),
+        };
+      },
+
+      consultarAvisos: async ({ dias }: { dias?: number }) => {
+        const janela = janelaDeDias(dias);
+        const desde = new Date(Date.now() - janela * 86_400_000);
+        const lista = await this.repo.enviados(desde, TETO_LEITURA);
+
+        if (lista.length === 0) {
+          return {
+            mensagem: `Nenhum recado enviado nos últimos ${janela} dias.`,
+          };
+        }
+
+        // O NOME E RESOLVIDO NA LEITURA, com cache por id nesta chamada —
+        // nome nunca e gravado em `avisos_destinatarios`, porque nome em duas
+        // tabelas e nome que sai de sincronia.
+        const nomes = new Map<string, string>();
+        const nomeDe = async (id: string): Promise<string> => {
+          const guardado = nomes.get(id);
+          if (guardado !== undefined) return guardado;
+          const v = await this.vendedoras.buscarPorId(id);
+          // Vendedora que saiu do cadastro ganha rotulo neutro: a leitura do
+          // recado nao pode cair por causa dela.
+          const nome = v?.nome ?? 'uma vendedora que saiu do cadastro';
+          nomes.set(id, nome);
+          return nome;
+        };
+
+        const blocos: string[] = [];
+        for (const { aviso, destinatarios } of lista) {
+          blocos.push(await this.blocoDoAviso(aviso, destinatarios, nomeDe));
+        }
+
+        return { mensagem: blocos.join('\n\n') };
+      },
+    };
+  }
+
+  /** Um recado na resposta do `consultar_avisos`: quando, para quem, e o texto. */
+  private async blocoDoAviso(
+    aviso: Aviso,
+    destinatarios: Destinatario[],
+    nomeDe: (id: string) => Promise<string>,
+  ): Promise<string> {
+    const recebeu: string[] = [];
+    const naoRecebeu: { nome: string; estado: Destinatario['estado'] }[] = [];
+    for (const d of destinatarios) {
+      const nome = await nomeDe(d.vendedoraId);
+      if (d.estado === 'ENVIADO') recebeu.push(nome);
+      else naoRecebeu.push({ nome, estado: d.estado });
+    }
+
+    const quando = aviso.enviadoEm
+      ? quandoEmPalavras(aviso.enviadoEm)
+      : quandoEmPalavras(aviso.criadoEm);
+
+    const linhas = [
+      recebeu.length > 0
+        ? `${capitalizar(quando)} — ${contar(recebeu.length, 'vendedora')}: ` +
+          `${listar(recebeu)}.`
+        : `${capitalizar(quando)} — ninguém recebeu.`,
+    ];
+    for (const n of naoRecebeu) {
+      linhas.push(
+        n.estado === 'SEM_WHATSAPP'
+          ? `A ${n.nome} estava sem WhatsApp cadastrado e não recebeu.`
+          : `A ${n.nome} não recebeu — a mensagem não saiu.`,
+      );
+    }
+    // O TEXTO VOLTA, decifrado da coluna. E a razao de a tabela existir.
+    linhas.push(`Texto: "${aviso.texto}"`);
+    return linhas.join('\n');
+  }
+}
+
+/**
+ * Por que nao ha para quem preparar — uma frase por caso.
+ *
+ * Tres situacoes diferentes recebendo a mesma frase e a forma de erro que a
+ * auditoria de 30/09 achou no projeto: "nenhuma vendedora" nao explica nada a
+ * quem acabou de pedir "manda para a Beatriz".
+ */
+function naoHaParaQuem(selecao: {
+  semWhatsapp: string[];
+  naoAchados: string[];
+}): string {
+  if (selecao.naoAchados.length > 0) {
+    return (
+      `NÃO PREPAREI — não achei ${listar(selecao.naoAchados)} entre as ` +
+      'vendedoras que ela alcança. Confirme o nome com ela, ou pergunte se ' +
+      'é para todas.'
+    );
+  }
+  if (selecao.semWhatsapp.length > 0) {
+    return (
+      'NÃO PREPAREI — nenhuma das vendedoras tem WhatsApp cadastrado, então ' +
+      'não há por onde mandar. Diga isso a ela.'
+    );
+  }
+  return (
+    'NÃO PREPAREI — não há vendedora ativa para receber o recado. Diga isso a ela.'
+  );
+}
+
+/** "1 vendedora", "6 vendedoras". */
+function contar(n: number, palavra: string): string {
+  return `${n} ${palavra}${n === 1 ? '' : 's'}`;
+}
+
+/** "Maria", "Maria e Joana", "Maria, Joana e Carla". */
+function listar(nomes: string[]): string {
+  if (nomes.length <= 1) return nomes[0] ?? '';
+  return `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`;
+}
+
+/**
+ * A janela da consulta, em dias.
+ *
+ * O numero vem do modelo: zero, negativo, fracao e "do ano inteiro" todos
+ * chegam. Sem teto, "desde sempre" viraria leitura da base inteira.
+ */
+function janelaDeDias(dias?: number): number {
+  if (typeof dias !== 'number' || !Number.isFinite(dias) || dias < 1) {
+    return DIAS_PADRAO_CONSULTA;
+  }
+  return Math.min(Math.floor(dias), DIAS_MAXIMOS_CONSULTA);
+}
+
+function capitalizar(valor: string): string {
+  return valor.charAt(0).toUpperCase() + valor.slice(1);
 }
 
 /**

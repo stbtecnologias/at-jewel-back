@@ -1,7 +1,9 @@
+import type { IVendedoraRepository } from '../../vendedoras/domain/ports/repositories/vendedora-repository.port';
 import type {
   Aviso,
   IAvisosRepository,
 } from '../domain/ports/repositories/avisos-repository.port';
+import type { EnviarRecadoUseCase } from './use-cases/enviar-recado.use-case';
 import {
   RecadoDaGestaoService,
   TETO_TEXTO_RECADO,
@@ -21,6 +23,8 @@ function avisoFalso(over: Partial<Aviso> = {}): Aviso {
 
 describe('RecadoDaGestaoService', () => {
   let repo: jest.Mocked<IAvisosRepository>;
+  let enviarRecado: jest.Mocked<EnviarRecadoUseCase>;
+  let vendedoras: jest.Mocked<IVendedoraRepository>;
   let servico: RecadoDaGestaoService;
 
   /**
@@ -28,7 +32,8 @@ describe('RecadoDaGestaoService', () => {
    * dependencia a ele, e so este helper muda.
    */
   function criar(): RecadoDaGestaoService {
-    return new RecadoDaGestaoService(repo);
+    // O envio e o cadastro nao sao exercitados aqui: este spec e do rascunho.
+    return new RecadoDaGestaoService(repo, enviarRecado, vendedoras);
   }
 
   beforeEach(() => {
@@ -40,6 +45,13 @@ describe('RecadoDaGestaoService', () => {
       fecharAviso: jest.fn().mockResolvedValue(undefined),
       enviados: jest.fn().mockResolvedValue([]),
     } as unknown as jest.Mocked<IAvisosRepository>;
+    enviarRecado = {
+      selecionar: jest.fn(),
+      execute: jest.fn(),
+    } as unknown as jest.Mocked<EnviarRecadoUseCase>;
+    vendedoras = {
+      buscarPorId: jest.fn(),
+    } as unknown as jest.Mocked<IVendedoraRepository>;
     servico = criar();
   });
 
