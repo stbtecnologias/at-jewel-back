@@ -37,7 +37,7 @@ describe('ChatAnastasiaUseCase (tool registrar_demanda)', () => {
   let permissoes: { possui: jest.Mock };
   let escopoVendas: { equipeDoUsuario: jest.Mock };
   let combinados: { paraPrompt: jest.Mock; handlers: jest.Mock };
-  let recados: { handlers: jest.Mock };
+  let recados: { handlers: jest.Mock; paraPrompt: jest.Mock };
   let useCase: ChatAnastasiaUseCase;
 
   beforeEach(() => {
@@ -65,6 +65,8 @@ describe('ChatAnastasiaUseCase (tool registrar_demanda)', () => {
         enviarAviso: jest.fn(),
         consultarAvisos: jest.fn(),
       })),
+      // Sem rascunho vivo: o prompt fica como era.
+      paraPrompt: jest.fn(async () => ''),
     };
 
     useCase = new ChatAnastasiaUseCase(
@@ -246,7 +248,7 @@ describe('ChatAnastasiaUseCase — o recado da gestão', () => {
   let llm: jest.Mocked<ILlmClient>;
   let permissoes: { possui: jest.Mock };
   let escopoVendas: { equipeDoUsuario: jest.Mock };
-  let recados: { handlers: jest.Mock };
+  let recados: { handlers: jest.Mock; paraPrompt: jest.Mock };
   let useCase: ChatAnastasiaUseCase;
 
   // O `role` nao e enfeite: e dele que sai o `podeGerir`, pela mesma
@@ -267,6 +269,8 @@ describe('ChatAnastasiaUseCase — o recado da gestão', () => {
         enviarAviso: jest.fn(),
         consultarAvisos: jest.fn(),
       })),
+      // Sem rascunho vivo: o prompt fica como era.
+      paraPrompt: jest.fn(async () => ''),
     };
 
     useCase = new ChatAnastasiaUseCase(
@@ -318,5 +322,44 @@ describe('ChatAnastasiaUseCase — o recado da gestão', () => {
 
     const params = llm.chatComFerramentas.mock.calls[0][0] as ChatParams;
     expect(params.prepararAviso).toBeUndefined();
+  });
+});
+
+/** O mesmo contexto na porta do painel — uma regra, duas portas. */
+describe('ChatAnastasiaUseCase — o recado pendente no prompt', () => {
+  it('o rascunho vivo entra no system prompt', async () => {
+    const llm = makeLlmMock();
+    const recados = {
+      handlers: jest.fn(() => ({})),
+      paraPrompt: jest
+        .fn()
+        .mockResolvedValue('RECADO JÁ PREPARADO, esperando a resposta dela:'),
+    };
+
+    const useCase = new ChatAnastasiaUseCase(
+      llm,
+      config,
+      { buscar: jest.fn(async () => null) } as never,
+      makeCriarDemandaMock(),
+      { execute: jest.fn() } as never,
+      { montar: jest.fn(() => ({})) } as never,
+      { possui: jest.fn(async () => true) } as never,
+      { equipeDoUsuario: jest.fn(async () => null) } as never,
+      {
+        paraPrompt: jest.fn(async () => ''),
+        handlers: jest.fn(() => ({})),
+      } as never,
+      recados as never,
+    );
+
+    await useCase.execute(mensagens, undefined, {
+      userId: 'user-1',
+      nomeFallback: 'Lucas',
+      role: 'ADMIN',
+    } as never);
+
+    expect(recados.paraPrompt).toHaveBeenCalledWith('user-1');
+    const params = llm.chatComFerramentas.mock.calls[0][0] as ChatParams;
+    expect(params.system).toContain('RECADO JÁ PREPARADO');
   });
 });

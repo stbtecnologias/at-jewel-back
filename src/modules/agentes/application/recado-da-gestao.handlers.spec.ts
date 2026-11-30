@@ -423,3 +423,106 @@ describe('RecadoDaGestaoService.handlers — enviar sem o código', () => {
     expect(repo.rascunhoDoDono).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * O RECADO PENDENTE ENTRA NO PROMPT — 30/11/2026, pedido dele com estas
+ * palavras: *"quero que você entenda o contexto do que está sendo conversado,
+ * para não ter que repetir novamente. Você não é um bot com opções fechadas."*
+ *
+ * ============================================================================
+ * A CAUSA DOS TRÊS DEFEITOS DO DIA ERA A MESMA, e as três primeiras correções
+ * foram frase na descrição da ferramenta — remendo no sintoma.
+ *
+ * A memória da conversa guarda o TEXTO das mensagens e nada mais. O rascunho,
+ * o código, para quem vai: nada disso chega à agente no turno seguinte. Então:
+ *
+ *   ela pedia confirmação de novo   — porque não sabia que havia prévia
+ *   ela perguntava "recado ou capa?" — porque não sabia que havia recado
+ *   ela preparava de novo            — só para reaver o código
+ *
+ * O MECANISMO JÁ EXISTIA: os combinados entram no prompt a cada mensagem, pelo
+ * `CombinadosService.paraPrompt`. O recado pendente passa a entrar igual — e aí
+ * ela não adivinha, porque está escrito.
+ * ============================================================================
+ */
+describe('RecadoDaGestaoService.paraPrompt', () => {
+  let repo: jest.Mocked<IAvisosRepository>;
+  let vendedoras: jest.Mocked<IVendedoraRepository>;
+  let servico: RecadoDaGestaoService;
+
+  const VIVO = avisoFalso({
+    id: 'a-7',
+    codigo: 'VIVO22',
+    texto: 'Feliz Natal!',
+  });
+
+  beforeEach(() => {
+    repo = {
+      rascunhoDoDono: jest.fn().mockResolvedValue(VIVO),
+      destinatarios: jest.fn().mockResolvedValue([
+        { vendedoraId: 'v1', estado: 'PREVISTO', enviadoEm: null },
+        { vendedoraId: 'v2', estado: 'PREVISTO', enviadoEm: null },
+        { vendedoraId: 'v9', estado: 'SEM_WHATSAPP', enviadoEm: null },
+      ]),
+    } as unknown as jest.Mocked<IAvisosRepository>;
+
+    vendedoras = {
+      buscarPorId: jest.fn().mockImplementation(async (id: string) => {
+        const nomes: Record<string, string> = {
+          v1: 'Maria',
+          v2: 'Joana',
+          v9: 'Fulana',
+        };
+        return nomes[id] ? vendedoraFalsa(id, nomes[id]) : null;
+      }),
+    } as unknown as jest.Mocked<IVendedoraRepository>;
+
+    servico = new RecadoDaGestaoService(repo, null as never, vendedoras);
+  });
+
+  it('sem rascunho vivo o prompt fica como era', async () => {
+    repo.rascunhoDoDono.mockResolvedValue(null);
+    expect(await servico.paraPrompt('u1')).toBe('');
+  });
+
+  it('sem usuarioId nao consulta nada', async () => {
+    expect(await servico.paraPrompt(null)).toBe('');
+    expect(repo.rascunhoDoDono).not.toHaveBeenCalled();
+  });
+
+  it('o prompt diz o texto, para quem vai, e quem nao recebe', async () => {
+    const p = await servico.paraPrompt('u1');
+
+    expect(p).toContain('Feliz Natal!');
+    expect(p).toContain('Maria');
+    expect(p).toContain('Joana');
+    expect(p).toContain('Fulana');
+    expect(p).toContain('2 vendedoras');
+  });
+
+  /* As três coisas que ela errava, agora escritas em vez de adivinhadas. */
+  it('o prompt diz que ela JA VIU, para nao pedir confirmacao de novo', async () => {
+    const p = await servico.paraPrompt('u1');
+    expect(p).toContain('JÁ VIU');
+    expect(p).toContain('não pergunte de novo');
+  });
+
+  it('o prompt diz como enviar na confirmacao: sem codigo', async () => {
+    const p = await servico.paraPrompt('u1');
+    expect(p).toContain('enviar_aviso');
+    expect(p.toLowerCase()).toContain('sem código');
+  });
+
+  it('o prompt diz que ajustar o texto e deste recado, nao de catalogo', async () => {
+    const p = await servico.paraPrompt('u1');
+    expect(p).toContain('preparar_aviso');
+    expect(p.toLowerCase()).toContain('catálogo');
+  });
+
+  /* O TEXTO VAI PARA O PROMPT, e nao para o log — a regra de sempre. */
+  it('vendedora fora do cadastro nao derruba o prompt', async () => {
+    vendedoras.buscarPorId.mockResolvedValue(null);
+    const p = await servico.paraPrompt('u1');
+    expect(p).toContain('Feliz Natal!');
+  });
+});

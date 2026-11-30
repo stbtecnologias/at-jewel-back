@@ -163,12 +163,20 @@ export class ProcessarMensagemGestaoUseCase {
     // painel. Vazio quando nao ha nenhum, e aí o prompt fica como era.
     const combinados = await this.combinados.paraPrompt('anastasia');
 
+    // O RECADO PENDENTE ENTRA NO PROMPT, pelo mesmo caminho dos combinados —
+    // pedido dele em 30/11, depois de tres defeitos com a mesma causa: a
+    // memoria da conversa guarda o texto das mensagens e nao o rascunho, entao
+    // ela nao enxergava a previa que ela mesma tinha mostrado e perguntava de
+    // novo. Vazio quando nao ha rascunho, e aí o prompt fica como era.
+    const recadoPendente = await this.recados.paraPrompt(msg.usuarioId);
+
     const system =
       `${ANASTASIA_GESTAO_SYSTEM}\n\n` +
       (primeiroNome ? `Você está falando com ${primeiroNome}. ` : '') +
       `Agora são ${agoraLocal()} (fuso da loja) — use isto para entender "hoje", ` +
       `"amanhã" e horários relativos.` +
       (combinados ? `\n\n${combinados}` : '') +
+      (recadoPendente ? `\n\n${recadoPendente}` : '') +
       contextoDeGrupo(msg.contexto);
 
     // A conversa anterior, se houver. Sem isso, "e a Beatriz?" ou "pode

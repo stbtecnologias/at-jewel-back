@@ -268,6 +268,69 @@ export class RecadoDaGestaoService {
   }
 
   /**
+   * O recado pendente, para entrar no system prompt a cada mensagem.
+   *
+   * ========================================================================
+   * EXISTE PORQUE A AGENTE NAO ENXERGAVA O QUE ELA MESMA PREPAROU — pedido do
+   * Lucas em 30/11, depois de tres defeitos com a mesma causa:
+   *
+   *   pedia confirmacao de novo     — nao sabia que havia previa
+   *   perguntava "recado ou capa?"  — nao sabia que havia recado
+   *   preparava de novo             — so para reaver o codigo
+   *
+   * A memoria da conversa guarda o TEXTO das mensagens e nada mais: o
+   * rascunho, o codigo e os destinatarios nao chegam ao turno seguinte. As
+   * tres primeiras correcoes foram frase na descricao da ferramenta — remendo
+   * no sintoma, e ele disse o que estava errado nisso: *"quero que voce
+   * entenda o contexto do que esta sendo conversado, para nao ter que repetir
+   * novamente. Voce nao e um bot com opcoes fechadas."*
+   *
+   * O MECANISMO JA EXISTIA: `CombinadosService.paraPrompt` injeta os
+   * combinados a cada mensagem. Isto e o mesmo, para o rascunho vivo. Vazio
+   * quando nao ha nenhum — e aí o prompt fica como era.
+   * ========================================================================
+   */
+  async paraPrompt(usuarioId: string | null | undefined): Promise<string> {
+    if (!usuarioId) return '';
+
+    const vivo = await this.repo.rascunhoDoDono(usuarioId);
+    if (!vivo) return '';
+
+    const linhas = await this.repo.destinatarios(vivo.id);
+    const vao: string[] = [];
+    const fora: string[] = [];
+    for (const l of linhas) {
+      const v = await this.vendedoras.buscarPorId(l.vendedoraId);
+      const nome = v?.nome?.trim() || 'uma vendedora';
+      if (l.estado === 'SEM_WHATSAPP') fora.push(nome);
+      else vao.push(nome);
+    }
+
+    const partes = [
+      'RECADO JÁ PREPARADO, esperando a resposta dela:',
+      `  texto: "${vivo.texto}"`,
+      `  vai para ${contar(vao.length, 'vendedora')}: ${listar(vao)}`,
+    ];
+    if (fora.length > 0) {
+      partes.push(
+        `  não recebe: ${listar(fora)} (sem WhatsApp cadastrado)`,
+      );
+    }
+    partes.push(
+      '',
+      'Ela JÁ VIU esta prévia — você mostrou. Então:',
+      '- se a mensagem dela for confirmação ("pode", "manda", "sim", "isso ' +
+        'mesmo"), chame o enviar_aviso AGORA, sem código e sem preparar de ' +
+        'novo. NÃO mostre a prévia outra vez e não pergunte de novo.',
+      '- se ela mudar o texto ("ajusta o texto para X", "troca para X") ou ' +
+        'para quem vai, chame o preparar_aviso com o texto novo. É ajuste ' +
+        'DESTE recado — não é catálogo, não é capa, e não há o que perguntar.',
+      '- se ela desistir, diga que não enviou e deixe por isso.',
+    );
+    return partes.join('\n');
+  }
+
+  /**
    * As tres ferramentas prontas para o `chatComFerramentas`.
    *
    * ========================================================================

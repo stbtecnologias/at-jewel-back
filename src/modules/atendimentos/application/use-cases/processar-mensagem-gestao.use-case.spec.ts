@@ -49,7 +49,7 @@ describe('ProcessarMensagemGestaoUseCase — o arquivo e a tabela', () => {
     pegar: jest.Mock;
     envelhecer: jest.Mock;
   };
-  let recados: { handlers: jest.Mock };
+  let recados: { handlers: jest.Mock; paraPrompt: jest.Mock };
   let useCase: ProcessarMensagemGestaoUseCase;
 
   beforeEach(() => {
@@ -64,6 +64,8 @@ describe('ProcessarMensagemGestaoUseCase — o arquivo e a tabela', () => {
         enviarAviso: jest.fn(),
         consultarAvisos: jest.fn(),
       })),
+      // Sem rascunho vivo: o prompt fica como era.
+      paraPrompt: jest.fn(async () => ''),
     };
     montarArquivo = { execute: jest.fn().mockResolvedValue(null) };
     ultimoRelatorio = {
@@ -241,7 +243,7 @@ describe('ProcessarMensagemGestaoUseCase — o recado da gestão', () => {
   };
 
   let llm: { chatComFerramentas: jest.Mock; chat: jest.Mock };
-  let recados: { handlers: jest.Mock };
+  let recados: { handlers: jest.Mock; paraPrompt: jest.Mock };
   let escopo: { equipeDoUsuario: jest.Mock };
   let useCase: ProcessarMensagemGestaoUseCase;
 
@@ -258,6 +260,8 @@ describe('ProcessarMensagemGestaoUseCase — o recado da gestão', () => {
         enviarAviso: jest.fn(),
         consultarAvisos: jest.fn(),
       })),
+      // Sem rascunho vivo: o prompt fica como era.
+      paraPrompt: jest.fn(async () => ''),
     };
     escopo = { equipeDoUsuario: jest.fn().mockResolvedValue(['v1', 'v2']) };
 
@@ -355,7 +359,10 @@ describe('ProcessarMensagemGestaoUseCase — a leitura da equipe que falha', () 
         handlers: jest.fn(() => ({})),
       } as never,
       { handlers: jest.fn(() => ({})) } as never,
-      { handlers: jest.fn(() => ({})) } as never,
+      {
+        handlers: jest.fn(() => ({})),
+        paraPrompt: jest.fn().mockResolvedValue(''),
+      } as never,
       llm as never,
       { get: jest.fn(() => undefined) } as unknown as ConfigService,
       { execute: jest.fn().mockResolvedValue(null) } as never,
@@ -376,5 +383,69 @@ describe('ProcessarMensagemGestaoUseCase — a leitura da equipe que falha', () 
 
     expect(r.motivo).toBe('falha_agente');
     expect(r.resposta.trim().length).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * O CONTEXTO DO RECADO CHEGA NO PROMPT — 30/11/2026.
+ *
+ * ============================================================================
+ * Pedido dele com estas palavras: *"quero que você entenda o contexto do que
+ * está sendo conversado, para não ter que repetir novamente. Você não é um bot
+ * com opções fechadas, é uma IA conversando com alguém."*
+ *
+ * Os três defeitos do dia tinham a mesma causa: a memória da conversa guarda o
+ * TEXTO das mensagens e nada mais, então a agente não enxergava a prévia que
+ * ela mesma mostrou. Pelo mesmo caminho dos combinados, agora enxerga.
+ * ============================================================================
+ */
+describe('ProcessarMensagemGestaoUseCase — o recado pendente no prompt', () => {
+  it('o rascunho vivo entra no system prompt, como os combinados', async () => {
+    const llm = {
+      chatComFerramentas: jest
+        .fn()
+        .mockResolvedValue({ texto: 'ok', tokens: 1 }),
+      chat: jest.fn(),
+    };
+    const recados = {
+      handlers: jest.fn(() => ({})),
+      paraPrompt: jest
+        .fn()
+        .mockResolvedValue('RECADO JÁ PREPARADO, esperando a resposta dela:'),
+    };
+
+    const useCase = new ProcessarMensagemGestaoUseCase(
+      { montar: jest.fn(() => ({})) } as never,
+      { carregar: jest.fn(() => []), registrar: jest.fn() } as never,
+      { possui: jest.fn().mockResolvedValue(true) } as never,
+      { equipeDoUsuario: jest.fn().mockResolvedValue(null) } as never,
+      {
+        paraPrompt: jest.fn().mockResolvedValue(''),
+        handlers: jest.fn(() => ({})),
+      } as never,
+      { handlers: jest.fn(() => ({})) } as never,
+      recados as never,
+      llm as never,
+      { get: jest.fn(() => undefined) } as unknown as ConfigService,
+      { execute: jest.fn().mockResolvedValue(null) } as never,
+      {
+        guardar: jest.fn(),
+        guardarTexto: jest.fn(),
+        pegar: jest.fn(),
+        envelhecer: jest.fn(),
+      } as never,
+    );
+
+    await useCase.execute({
+      usuarioId: 'ad-1',
+      nome: 'Lucas',
+      role: 'ADMIN',
+      texto: 'pode',
+    } as never);
+
+    expect(recados.paraPrompt).toHaveBeenCalledWith('ad-1');
+    expect(llm.chatComFerramentas.mock.calls[0][0].system).toContain(
+      'RECADO JÁ PREPARADO',
+    );
   });
 });

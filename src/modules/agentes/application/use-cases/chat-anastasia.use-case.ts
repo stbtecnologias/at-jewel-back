@@ -89,9 +89,18 @@ Agora sao ${agoraLocal()} (fuso da loja). Use isto para interpretar "hoje", "ama
     const combinados = await this.combinados.paraPrompt('anastasia');
     const comCombinados = combinados ? `${comData}\n\n${combinados}` : comData;
 
-    const system = contexto
-      ? `${comCombinados}\n\nContexto da aba aberta: ${contexto.aba ?? 'não informada'}.\nDados disponíveis no momento: ${JSON.stringify(contexto.dados ?? {})}`
+    // O RECADO PENDENTE, pelo mesmo caminho e nas duas portas — a prévia
+    // preparada no painel tem de ser enxergada no painel, e a do WhatsApp no
+    // WhatsApp. Como o rascunho vem do banco, a de uma porta aparece na outra
+    // sozinha: é o ANA-23 outra vez, resolvido por não sincronizar nada.
+    const recadoPendente = await this.recados.paraPrompt(solicitante?.userId);
+    const comRecado = recadoPendente
+      ? `${comCombinados}\n\n${recadoPendente}`
       : comCombinados;
+
+    const system = contexto
+      ? `${comRecado}\n\nContexto da aba aberta: ${contexto.aba ?? 'não informada'}.\nDados disponíveis no momento: ${JSON.stringify(contexto.dados ?? {})}`
+      : comRecado;
 
     // AS MESMAS FERRAMENTAS DO WHATSAPP, quando o papel permite.
     //
