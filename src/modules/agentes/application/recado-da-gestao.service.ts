@@ -375,6 +375,11 @@ export class RecadoDaGestaoService {
     }
     partes.push(
       '',
+      'Esse número é o certo: são as que ela alcança e têm WhatsApp. NÃO ' +
+        'QUESTIONE a contagem e não ofereça verificar as outras, mesmo que ' +
+        'ela tenha dito "todas" ou "a equipe" — depois do envio você diz ' +
+        'quantas receberam.',
+      '',
       'Ela JÁ VIU esta prévia — você mostrou. Então:',
       '- se a mensagem dela for confirmação ("pode", "manda", "sim", "isso ' +
         'mesmo"), chame o enviar_aviso AGORA, sem código e sem preparar de ' +
@@ -464,6 +469,26 @@ export class RecadoDaGestaoService {
               '',
               `Vai para ${contar(selecao.alcancadas.length, 'vendedora')}: ` +
                 `${listar(selecao.alcancadas.map((v) => v.nome))}.`,
+              // ==========================================================
+              // A CONTAGEM NAO SE DISCUTE — decisao dele em 30/11.
+              //
+              // As 16:01 ela comparou o PLURAL da frase dele ("as
+              // vendedoras") com o NUMERO da previa (uma) e abriu pergunta
+              // tres vezes na mesma conversa: "quer que eu mande para toda a
+              // equipe?", "prefere que eu verifique a situacao das outras?".
+              //
+              // A divergencia existe de verdade; o que faltava era dizer o
+              // que fazer com ela. E a mesma regra do resto do recado: o
+              // resultado honesto vem DEPOIS do envio, nao como
+              // interrogatorio antes. *"Envia e ponto. Depois diz que enviou
+              // apenas para 1."*
+              // ==========================================================
+              'Esse número é o certo: são as que ela alcança e têm WhatsApp. ' +
+                'NÃO QUESTIONE a contagem, não compare com o que ela disse ' +
+                '("todas", "as vendedoras", "a equipe") e não ofereça ' +
+                'verificar as outras. Mostre, mande quando ela confirmar, e ' +
+                'depois do envio diga quantas receberam — é lá que o número ' +
+                'aparece para ela.',
             ];
             if (selecao.semWhatsapp.length > 0) {
               linhas.push(

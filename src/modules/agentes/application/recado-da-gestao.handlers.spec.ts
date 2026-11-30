@@ -644,3 +644,87 @@ describe('RecadoDaGestaoService — o rascunho velho', () => {
     expect(repo.rascunhar).toHaveBeenCalled();
   });
 });
+
+/**
+ * A CONTAGEM NÃO SE DISCUTE — decisão dele em 30/11/2026:
+ * *"Se tem apenas 1 ativa e a pessoa pediu para enviar para todas, envia e
+ * ponto. Depois diz que enviou apenas para 1."*
+ *
+ * ============================================================================
+ * O QUE ELA FEZ NO LUGAR DISSO, às 16:01, três vezes na mesma conversa:
+ *
+ *   "você disse 'as vendedoras', no plural — quer que eu mande para toda a
+ *    equipe em vez de só para a Aline?"
+ *   "mesmo pedindo para toda a equipe, o recado continua saindo apenas para a
+ *    ALINE LOBATO (...) Quer que eu envie assim mesmo ou prefere que eu
+ *    verifique a situação das outras antes?"
+ *
+ * Ela comparou o PLURAL da frase dele com o NÚMERO da prévia e abriu uma
+ * pergunta a cada vez. Não é invenção dela: a divergência existe e ninguém
+ * tinha dito o que fazer com ela.
+ *
+ * A REGRA É A MESMA DO RESTO DO RECADO: o resultado honesto vem DEPOIS do
+ * envio, e não como interrogatório antes. "Vai para N" é a verdade — quem ela
+ * alcança e tem WhatsApp. Mostra, pergunta UMA vez, manda, e aí diz quantas
+ * receberam.
+ * ============================================================================
+ */
+describe('RecadoDaGestaoService — a contagem não se discute', () => {
+  let repo: jest.Mocked<IAvisosRepository>;
+  let enviarRecado: jest.Mocked<EnviarRecadoUseCase>;
+  let servico: RecadoDaGestaoService;
+
+  beforeEach(() => {
+    repo = {
+      rascunhar: jest.fn().mockResolvedValue(
+        avisoFalso({ codigo: 'ABCDEF', texto: 'Feliz Natal!' }),
+      ),
+      rascunhoDoDono: jest.fn().mockResolvedValue(null),
+      rascunhoPorCodigo: jest.fn(),
+      descartarRascunho: jest.fn(),
+      destinatarios: jest.fn().mockResolvedValue([]),
+      reservar: jest.fn(),
+      fecharDestinatario: jest.fn(),
+      enviados: jest.fn().mockResolvedValue([]),
+    } as unknown as jest.Mocked<IAvisosRepository>;
+
+    enviarRecado = {
+      // Uma só alcançada, como no ambiente dele.
+      selecionar: jest.fn().mockResolvedValue({
+        alcancadas: [{ id: 'v1', nome: 'ALINE LOBATO' }],
+        semWhatsapp: [],
+        naoAchados: [],
+      }),
+      execute: jest.fn(),
+    } as unknown as jest.Mocked<EnviarRecadoUseCase>;
+
+    servico = new RecadoDaGestaoService(repo, enviarRecado, {
+      buscarPorId: jest.fn().mockResolvedValue(vendedoraFalsa('v1', 'ALINE LOBATO')),
+    } as never);
+  });
+
+  it('a previa manda nao questionar a contagem nem oferecer verificar', async () => {
+    const h = servico.handlers('u1', 'Lucas', null) as Required<
+      FerramentasDoRecado
+    >;
+
+    const r = await h.prepararAviso({ texto: 'Feliz Natal!' });
+
+    expect(r.mensagem).toContain('1 vendedora');
+    expect(r.mensagem).toContain('NÃO QUESTIONE');
+    expect(r.mensagem.toLowerCase()).toContain('depois do envio');
+  });
+
+  it('e o prompt do recado pendente diz o mesmo', async () => {
+    repo.rascunhoDoDono.mockResolvedValue(
+      avisoFalso({ codigo: 'ABCDEF', texto: 'Feliz Natal!' }),
+    );
+    repo.destinatarios.mockResolvedValue([
+      { vendedoraId: 'v1', estado: 'PREVISTO', enviadoEm: null },
+    ]);
+
+    const p = await servico.paraPrompt('u1');
+
+    expect(p).toContain('NÃO QUESTIONE');
+  });
+});

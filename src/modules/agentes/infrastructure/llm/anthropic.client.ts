@@ -1813,7 +1813,8 @@ const PREPARAR_AVISO_TOOL: Anthropic.Tool = {
     'NAO prepare de novo so para enviar — para enviar, use o enviar_aviso com o codigo que eu ja devolvi. ' +
     'NAO REESCREVA O TEXTO DELA: mande em "texto" exatamente o que ela digitou, com a pontuacao e o espacamento dela. Nao corrija, nao resuma, nao melhore. Eu monto o envelope ("Aviso de Fernanda:") e as aspas — nao os escreva. ' +
     'Depois mostre a previa a ela do jeito que eu devolver e pergunte UMA VEZ se pode enviar. Uma confirmacao basta: nao invente segunda checagem, nao repita a previa, nao peca para ela confirmar de novo. ' +
-    'Use "vendedoras" SO quando ela ESTREITAR ("so para a Maria e a Joana"). Se ela nao disser para quem, e para TODAS — nao pergunte para quem.',
+    'Use "vendedoras" SO quando ela ESTREITAR ("so para a Maria e a Joana"). Se ela nao disser para quem, e para TODAS — nao pergunte para quem. ' +
+    'E NAO QUESTIONE A CONTAGEM que eu devolver: se ela pediu para todas e so uma alcanca, manda e ponto, e DEPOIS do envio voce diz quantas receberam. Nao compare o plural da frase dela com o numero, e nunca ofereca "verificar a situacao das outras".',
   input_schema: {
     type: 'object',
     properties: {
