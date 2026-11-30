@@ -15,7 +15,9 @@ function avisoFalso(over: Partial<Aviso> = {}): Aviso {
     codigo: 'ABCDEF',
     texto: 'Bom dia, gente.',
     estado: 'RASCUNHO',
-    criadoEm: new Date('2026-11-30T09:00:00Z'),
+    // AGORA, e nao uma data fixa: o rascunho tem validade de duas horas, e
+    // um fixture do passado passaria a contar como vencido com o relogio.
+    criadoEm: new Date(),
     enviadoEm: null,
     ...over,
   };

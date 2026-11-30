@@ -144,6 +144,25 @@ export interface IAvisosRepository {
    */
   reservar(avisoId: string): Promise<boolean>;
 
+  /**
+   * RASCUNHO -> CANCELADO. A previa que ninguem confirmou e foi ficando.
+   *
+   * ========================================================================
+   * E PARA ISSO QUE O `CANCELADO` DA MIGRACAO 78 EXISTE, e ate 30/11 ninguem
+   * escrevia nele.
+   *
+   * A previa e artefato da CONVERSA. Quando a conversa expira — duas horas,
+   * ver `MemoriaConversaService` — a previa expirou com ela. E deixa-la viva
+   * tem consequencia desde que o rascunho entrou no system prompt: ele diria
+   * "RECADO JA PREPARADO, esperando a resposta dela" dias depois, e um "pode"
+   * solto sobre outro assunto mandaria um recado de semana passada.
+   *
+   * DESCARTE PREGUICOSO, SEM CRON: quem encontra um rascunho vencido o fecha.
+   * Um cron para no maximo um rascunho por pessoa seria maquinario para nada.
+   * ========================================================================
+   */
+  descartarRascunho(avisoId: string): Promise<void>;
+
   /** Fecha uma destinataria com o resultado real do envio dela. */
   fecharDestinatario(
     avisoId: string,

@@ -29,7 +29,9 @@ function avisoFalso(over: Partial<Aviso> = {}): Aviso {
     codigo: 'ABCDEF',
     texto: 'Bom dia, gente.',
     estado: 'RASCUNHO',
-    criadoEm: new Date('2026-11-30T09:00:00Z'),
+    // AGORA, e nao uma data fixa: o rascunho tem validade de duas horas, e
+    // um fixture do passado passaria a contar como vencido com o relogio.
+    criadoEm: new Date(),
     enviadoEm: null,
     ...over,
   };
@@ -524,5 +526,121 @@ describe('RecadoDaGestaoService.paraPrompt', () => {
     vendedoras.buscarPorId.mockResolvedValue(null);
     const p = await servico.paraPrompt('u1');
     expect(p).toContain('Feliz Natal!');
+  });
+});
+
+/**
+ * A PRÉVIA QUE NINGUÉM CONFIRMOU TEM PRAZO — 30/11/2026.
+ *
+ * ============================================================================
+ * PEDIDO DELE: *"verifica se a mensagem enviada foi dado baixa, para não ficar
+ * em rascunho; depois que ela enviou, todas as outras dela em rascunho também
+ * dê baixa ou descarta."*
+ *
+ * A baixa do ENVIADO já estava certa — conferido na cópia: aviso em ENVIADO com
+ * `enviado_em`, destinatária em ENVIADO, e zero rascunhos sobrando. E "todas as
+ * outras" não existem: é no máximo UM rascunho por pessoa, pelo índice único
+ * parcial da migração 78.
+ *
+ * MAS O PEDIDO DELE APONTA PARA UM PROBLEMA QUE EU CRIEI HOJE. Um rascunho que
+ * ela preparou e nunca confirmou ficava vivo para sempre — e desde que o
+ * rascunho entrou no system prompt, ele passaria a dizer "RECADO JÁ PREPARADO,
+ * esperando a resposta dela" dias depois. Aí um "pode" solto, sobre outro
+ * assunto, mandaria um recado de semana passada.
+ *
+ * O PRAZO É O DA MEMÓRIA DA CONVERSA: duas horas. A prévia é artefato da
+ * conversa — quando a conversa expira, a prévia expirou com ela. E `CANCELADO`,
+ * que estava na migração sem ninguém escrever, é exatamente para isto.
+ * ============================================================================
+ */
+describe('RecadoDaGestaoService — o rascunho velho', () => {
+  let repo: jest.Mocked<IAvisosRepository>;
+  let enviarRecado: jest.Mocked<EnviarRecadoUseCase>;
+  let servico: RecadoDaGestaoService;
+
+  function rascunhoDe(minutosAtras: number): Aviso {
+    return avisoFalso({
+      id: 'a-velho',
+      codigo: 'VELHO1',
+      texto: 'Feliz Natal!',
+      criadoEm: new Date(Date.now() - minutosAtras * 60_000),
+    });
+  }
+
+  beforeEach(() => {
+    repo = {
+      rascunhoDoDono: jest.fn(),
+      rascunhoPorCodigo: jest.fn(),
+      descartarRascunho: jest.fn().mockResolvedValue(undefined),
+      destinatarios: jest.fn().mockResolvedValue([
+        { vendedoraId: 'v1', estado: 'PREVISTO', enviadoEm: null },
+      ]),
+      rascunhar: jest.fn().mockResolvedValue(avisoFalso()),
+      reservar: jest.fn(),
+      fecharDestinatario: jest.fn(),
+      enviados: jest.fn().mockResolvedValue([]),
+    } as unknown as jest.Mocked<IAvisosRepository>;
+
+    enviarRecado = {
+      selecionar: jest.fn(),
+      execute: jest.fn().mockResolvedValue({
+        enviadas: ['Maria'],
+        naoEntregues: [],
+        jaSaiu: false,
+      }),
+    } as unknown as jest.Mocked<EnviarRecadoUseCase>;
+
+    servico = new RecadoDaGestaoService(repo, enviarRecado, {
+      buscarPorId: jest
+        .fn()
+        .mockResolvedValue(vendedoraFalsa('v1', 'Maria')),
+    } as never);
+  });
+
+  it('rascunho de uma hora atras ainda entra no prompt', async () => {
+    repo.rascunhoDoDono.mockResolvedValue(rascunhoDe(60));
+    expect(await servico.paraPrompt('u1')).toContain('Feliz Natal!');
+  });
+
+  it('rascunho de tres horas NAO entra no prompt, e e descartado', async () => {
+    repo.rascunhoDoDono.mockResolvedValue(rascunhoDe(180));
+
+    expect(await servico.paraPrompt('u1')).toBe('');
+    expect(repo.descartarRascunho).toHaveBeenCalledWith('a-velho');
+  });
+
+  it('enviar sem codigo nao manda rascunho velho — e diz o que fazer', async () => {
+    repo.rascunhoDoDono.mockResolvedValue(rascunhoDe(180));
+    const h = servico.handlers('u1', 'Lucas', null) as Required<
+      FerramentasDoRecado
+    >;
+
+    const r = await h.enviarAviso({});
+
+    expect(enviarRecado.execute).not.toHaveBeenCalled();
+    expect(r.mensagem).toContain('NÃO ENVIEI');
+    expect(r.mensagem.toLowerCase()).toContain('prepare');
+    expect(repo.descartarRascunho).toHaveBeenCalledWith('a-velho');
+  });
+
+  it('enviar COM codigo tambem recusa rascunho velho', async () => {
+    repo.rascunhoPorCodigo.mockResolvedValue(rascunhoDe(180));
+    const h = servico.handlers('u1', 'Lucas', null) as Required<
+      FerramentasDoRecado
+    >;
+
+    const r = await h.enviarAviso({ codigo: 'VELHO1' });
+
+    expect(enviarRecado.execute).not.toHaveBeenCalled();
+    expect(r.mensagem).toContain('NÃO ENVIEI');
+  });
+
+  it('preparar de novo NAO reaproveita rascunho velho', async () => {
+    repo.rascunhoDoDono.mockResolvedValue(rascunhoDe(180));
+
+    const r = await servico.preparar('u1', 'Feliz Natal!', ['v1']);
+
+    expect(r).toMatchObject({ codigoNovo: true });
+    expect(repo.rascunhar).toHaveBeenCalled();
   });
 });

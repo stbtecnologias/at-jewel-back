@@ -125,6 +125,14 @@ export class AvisosRepository implements IAvisosRepository {
     );
   }
 
+  async descartarRascunho(avisoId: string): Promise<void> {
+    // O `estado` no WHERE: descartar nao pode tocar num aviso que ja saiu.
+    await this.repo.update(
+      { id: avisoId, estado: 'RASCUNHO' },
+      { estado: 'CANCELADO' },
+    );
+  }
+
   async reservar(avisoId: string): Promise<boolean> {
     // O `estado = 'RASCUNHO'` NO WHERE E A TRAVA. Dois envios simultaneos com
     // o mesmo codigo chegam aqui; o primeiro afeta uma linha, o segundo afeta

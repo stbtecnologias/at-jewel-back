@@ -32,6 +32,26 @@ const ALFABETO_CODIGO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** Seis caracteres: curto para redigitar, largo para nao sair por acidente. */
 const TAMANHO_CODIGO = 6;
 
+/**
+ * Quanto tempo uma previa nao confirmada continua valendo.
+ *
+ * ==========================================================================
+ * O MESMO PRAZO DA MEMORIA DA CONVERSA — duas horas, ver
+ * `MemoriaConversaService`. E nao e coincidencia: a previa e artefato da
+ * conversa, e quando a conversa expira a previa expirou com ela.
+ *
+ * O PRAZO PASSOU A IMPORTAR EM 30/11, quando o rascunho entrou no system
+ * prompt. Antes, uma previa esquecida era so uma linha parada. Agora ela
+ * diria a agente "RECADO JA PREPARADO, esperando a resposta dela" dias
+ * depois — e um "pode" solto, sobre outro assunto, mandaria um recado de
+ * semana passada para sete celulares.
+ *
+ * Pedido do Lucas no mesmo dia: *"para nao ficar em rascunho (...) dê baixa
+ * ou descarta"*.
+ * ==========================================================================
+ */
+const VALIDADE_RASCUNHO_MS = 2 * 60 * 60_000;
+
 /** Janela padrao do `consultar_avisos` quando ela nao disser desde quando. */
 const DIAS_PADRAO_CONSULTA = 7;
 
@@ -204,7 +224,9 @@ export class RecadoDaGestaoService {
     // E tambem conserta o que estava errado sem ninguem ver: um preparo no
     // turno da confirmacao INVALIDAVA o codigo que ela tinha na mao.
     // ====================================================================
-    const vivo = await this.repo.rascunhoDoDono(solicitanteId);
+    const vivo = await this.vivoEDentroDoPrazo(
+      await this.repo.rascunhoDoDono(solicitanteId),
+    );
     if (vivo && vivo.texto === limpo && (await this.mesmosAlvos(vivo.id, alvos, semWhatsapp))) {
       this.logger.log(
         `Rascunho de recado ${vivo.id} reaproveitado — mesma prévia.`,
@@ -260,11 +282,44 @@ export class RecadoDaGestaoService {
    * WhatsApp — " abcdef " e o mesmo codigo que `ABCDEF`. O que NAO se
    * normaliza e o dono: ele entra no WHERE do repositorio.
    */
-  resgatar(solicitanteId: string, codigo: string): Promise<Aviso | null> {
-    return this.repo.rascunhoPorCodigo(
-      solicitanteId,
-      codigo.trim().toUpperCase(),
+  async resgatar(
+    solicitanteId: string,
+    codigo: string,
+  ): Promise<Aviso | null> {
+    return this.vivoEDentroDoPrazo(
+      await this.repo.rascunhoPorCodigo(
+        solicitanteId,
+        codigo.trim().toUpperCase(),
+      ),
     );
+  }
+
+  /**
+   * O rascunho ainda vale? Vencido, vira `null` — e e DESCARTADO no caminho.
+   *
+   * O descarte acontece aqui, em quem encontra, e nao num cron: e no maximo um
+   * rascunho por pessoa, e um cron para isso seria maquinario para nada. Quem
+   * descarta e o `CANCELADO` da migracao 78, que existia sem ninguem escrever.
+   */
+  private async vivoEDentroDoPrazo(
+    aviso: Aviso | null,
+  ): Promise<Aviso | null> {
+    if (!aviso) return null;
+    if (Date.now() - aviso.criadoEm.getTime() <= VALIDADE_RASCUNHO_MS) {
+      return aviso;
+    }
+    try {
+      await this.repo.descartarRascunho(aviso.id);
+      this.logger.log(`Rascunho de recado ${aviso.id} venceu e foi descartado.`);
+    } catch (err) {
+      // Nao poder descartar nao pode virar "mandei o recado velho": o retorno
+      // `null` ja protege, e o descarte e so arrumacao.
+      this.logger.warn(
+        `Rascunho ${aviso.id} venceu mas nao foi descartado: ` +
+          `${err instanceof Error ? err.message : err}`,
+      );
+    }
+    return null;
   }
 
   /**
@@ -293,7 +348,9 @@ export class RecadoDaGestaoService {
   async paraPrompt(usuarioId: string | null | undefined): Promise<string> {
     if (!usuarioId) return '';
 
-    const vivo = await this.repo.rascunhoDoDono(usuarioId);
+    const vivo = await this.vivoEDentroDoPrazo(
+      await this.repo.rascunhoDoDono(usuarioId),
+    );
     if (!vivo) return '';
 
     const linhas = await this.repo.destinatarios(vivo.id);
@@ -477,7 +534,9 @@ export class RecadoDaGestaoService {
         // ==============================================================
         const aviso = codigo?.trim()
           ? await this.resgatar(usuarioId, codigo)
-          : await this.repo.rascunhoDoDono(usuarioId);
+          : await this.vivoEDentroDoPrazo(
+              await this.repo.rascunhoDoDono(usuarioId),
+            );
         if (!aviso) {
           // O codigo nao bate com rascunho nenhum DELA. Pode ser codigo
           // inventado pelo modelo, codigo de uma previa que ela ja
