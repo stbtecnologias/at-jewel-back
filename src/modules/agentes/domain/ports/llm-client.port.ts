@@ -683,6 +683,40 @@ export type GuardarLembreteHandler = (input: {
 }) => Promise<{ mensagem: string }>;
 
 /**
+ * O RECADO DA GESTAO PARA A EQUIPE — 30/11/2026.
+ *
+ * ==========================================================================
+ * SAO TRES, E A SEGUNDA NAO ANDA SEM A PRIMEIRA.
+ *
+ *   preparar_aviso   -> a previa montada, para quantas vai, e um CODIGO
+ *   enviar_aviso     -> so envia com o codigo que o preparo devolveu
+ *   consultar_avisos -> os que sairam, para quem cada um foi, e o texto
+ *
+ * O codigo e o que impede o modelo de mandar o que ninguem viu: ele nao
+ * consegue inventar um, porque so o preparo devolve. AJUSTAR E PREPARAR DE
+ * NOVO — cada preparo substitui o anterior, e o codigo velho morre com ele.
+ *
+ * Nenhuma delas aceita "de quem" nem "para qual equipe": o dono, o nome e o
+ * alcance entram por closure, como nos lembretes. O unico jeito de a conversa
+ * influir no destino e NOMEAR vendedoras, e isso so SUBTRAI.
+ * ==========================================================================
+ */
+export type PrepararAvisoHandler = (input: {
+  /** O recado como a gestao escreveu. Vai BYTE A BYTE, sem reescrita. */
+  texto: string;
+  /** Nomes, SO quando ela estreitar: "so para a Maria e a Joana". */
+  vendedoras?: string[];
+}) => Promise<{ mensagem: string }>;
+
+export type EnviarAvisoHandler = (input: {
+  codigo: string;
+}) => Promise<{ mensagem: string }>;
+
+export type ConsultarAvisosHandler = (input: {
+  dias?: number;
+}) => Promise<{ mensagem: string }>;
+
+/**
  * ATRIBUIR UM CLIENTE SEM DONA A UMA VENDEDORA — 09/10/2026.
  *
  * A PRIMEIRA ESCRITA DA AGENTE SOBRE CADASTRO DE CLIENTE, e ela e estreita
@@ -1722,6 +1756,16 @@ export interface ChatParams {
   gestaoAtribuirVendedora?: GestaoAtribuirVendedoraHandler;
   // Idem para `criar_catalogo` — so existe com `catalogo:write`.
   gestaoCriarCatalogo?: GestaoCriarCatalogoHandler;
+  /**
+   * O recado da gestao para a equipe — 30/11/2026.
+   *
+   * Os tres vem do `RecadoDaGestaoService.handlers`, que devolve `{}` sem
+   * `usuarioId`: a ferramenta nao e declarada, em vez de ser declarada e
+   * recusar.
+   */
+  prepararAviso?: PrepararAvisoHandler;
+  enviarAviso?: EnviarAvisoHandler;
+  consultarAvisos?: ConsultarAvisosHandler;
   // RF38 — o plano de vendas de uma vendedora, pedido pela gestao.
   gestaoEstrategia?: GestaoEstrategiaHandler;
   // RF38 — a versao do canal dela, sem parametro nenhum.

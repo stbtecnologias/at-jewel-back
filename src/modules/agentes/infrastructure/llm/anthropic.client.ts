@@ -1788,6 +1788,88 @@ const GESTAO_CRIAR_CATALOGO_TOOL: Anthropic.Tool = {
 };
 
 /**
+ * O RECADO DA GESTAO PARA A EQUIPE — 30/11/2026.
+ *
+ * ==========================================================================
+ * DUAS FERRAMENTAS PARA UMA ACAO, E ISSO E O DESENHO.
+ *
+ * `preparar_aviso` devolve a previa e um CODIGO; `enviar_aviso` so anda com
+ * aquele codigo. O modelo nao consegue inventar um, porque so o preparo
+ * devolve — e e isso que impede o recado de sair para sete celulares sem
+ * ninguem ter visto o texto. Nao ha como desfazer um WhatsApp entregue.
+ *
+ * AJUSTAR E PREPARAR DE NOVO. Nao existe "editar o rascunho": cada preparo
+ * substitui o anterior no banco (indice unico parcial) e o codigo velho morre
+ * com ele. E o que da "muda quantas vezes quiser" sem estado nenhum na
+ * conversa.
+ * ==========================================================================
+ */
+const PREPARAR_AVISO_TOOL: Anthropic.Tool = {
+  name: 'preparar_aviso',
+  description:
+    'Monta a PREVIA de um recado da gestao para as vendedoras e devolve um codigo. NAO ENVIA NADA. ' +
+    'Use quando ela quiser avisar a equipe: "avisa as meninas que...", "manda um recado para as vendedoras", "comunica o recesso". ' +
+    'USE SEMPRE ANTES DE ENVIAR, inclusive quando ela AJUSTAR o texto — ajustar e preparar de novo, e o codigo anterior deixa de valer. ' +
+    'NAO REESCREVA O TEXTO DELA: mande em "texto" exatamente o que ela digitou, com a pontuacao e o espacamento dela. Nao corrija, nao resuma, nao melhore. Eu monto o envelope ("Aviso da Fernanda:") e as aspas — nao os escreva. ' +
+    'Depois mostre a previa a ela do jeito que eu devolver e pergunte se pode enviar. ' +
+    'Use "vendedoras" SO quando ela ESTREITAR ("so para a Maria e a Joana"). Se ela nao disser para quem, e para TODAS — nao pergunte para quem.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      texto: {
+        type: 'string',
+        description:
+          'O recado como ELA escreveu, palavra por palavra. Sem o "Aviso da ..." e sem aspas: eu ponho.',
+      },
+      vendedoras: {
+        type: 'array',
+        items: { type: 'string' },
+        description:
+          'Nomes, SO quando ela limitar a algumas. Omita quando for para todas — e o caso normal.',
+      },
+    },
+    required: ['texto'],
+  },
+};
+
+const ENVIAR_AVISO_TOOL: Anthropic.Tool = {
+  name: 'enviar_aviso',
+  description:
+    'Envia, pela Helena, o recado que o preparar_aviso ja montou. Use quando ela CONFIRMAR a previa ("pode mandar", "manda", "isso mesmo"). ' +
+    'So funciona com o codigo que o preparar_aviso devolveu. NAO INVENTE CODIGO e nao reaproveite codigo de uma previa que ela mandou ajustar. ' +
+    'Se nao houver previa, chame preparar_aviso primeiro e mostre a previa — nao envie direto. ' +
+    'Depois, repasse o resultado como eu devolver, inclusive quem nao recebeu: nao diga que foi para todas se eu disser que uma ficou de fora.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      codigo: {
+        type: 'string',
+        description: 'O codigo que o preparar_aviso devolveu, como veio.',
+      },
+    },
+    required: ['codigo'],
+  },
+};
+
+const CONSULTAR_AVISOS_TOOL: Anthropic.Tool = {
+  name: 'consultar_avisos',
+  description:
+    'Os recados que a gestao ja enviou para as vendedoras: quando saiu, para quem foi, quem nao recebeu, e o texto que saiu. ' +
+    'Use para "o recado de ontem foi para quem?", "o que eu avisei essa semana?", "a Maria recebeu o aviso?". ' +
+    'Nao serve para enviar nem para preparar. E NAO diz se a vendedora LEU — so se a mensagem saiu do nosso lado.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      dias: {
+        type: 'number',
+        description:
+          'Quantos dias para tras. Omita para os ultimos 7, que e o padrao.',
+      },
+    },
+  },
+};
+
+/**
  * O AJUSTE DO CATALOGO PELA CONVERSA — RF47, 23/10/2026.
  *
  * ==========================================================================
@@ -2746,6 +2828,9 @@ export class AnthropicClient implements ILlmClient {
     if (params.gestaoAtribuirVendedora)
       tools.push(GESTAO_ATRIBUIR_VENDEDORA_TOOL);
     if (params.gestaoCriarCatalogo) tools.push(GESTAO_CRIAR_CATALOGO_TOOL);
+    if (params.prepararAviso) tools.push(PREPARAR_AVISO_TOOL);
+    if (params.enviarAviso) tools.push(ENVIAR_AVISO_TOOL);
+    if (params.consultarAvisos) tools.push(CONSULTAR_AVISOS_TOOL);
     if (params.gestaoPdfDoCatalogo) tools.push(GESTAO_PDF_CATALOGO_TOOL);
     if (params.gestaoAjustarCatalogo)
       tools.push(GESTAO_AJUSTAR_CATALOGO_TOOL);
@@ -3354,6 +3439,52 @@ export class AnthropicClient implements ILlmClient {
               usarUltimaLista: e.usar_ultima_lista === true,
             });
             return `${r.mensagem}\n\nNao invente numero de catalogo: use o que esta aqui.`;
+          }),
+        );
+      } else if (toolUse.name === 'preparar_aviso' && params.prepararAviso) {
+        toolResults.push(
+          // NAO AVISA O OUVINTE DE RELATORIO: isto nao e consulta, e a frase
+          // de confirmacao viraria "a ultima tabela".
+          await this.executarLeitura(toolUse, undefined, async () => {
+            const e = toolUse.input as {
+              texto?: unknown;
+              vendedoras?: unknown;
+            };
+            const r = await params.prepararAviso!({
+              // O TETO CORTA, MAS NAO MEXE NO RESTO. Nem `trim`, nem
+              // normalizacao de espaco: o recado sai byte a byte, e o que
+              // couber tem de chegar igual ao servico.
+              texto: String(e.texto ?? '').slice(0, 400),
+              // Teto de 30 nomes de 120: a casa tem sete vendedoras, e uma
+              // lista maior que isso e o modelo enchendo campo, nao pedido.
+              vendedoras: Array.isArray(e.vendedoras)
+                ? e.vendedoras.slice(0, 30).map((n) => String(n).slice(0, 120))
+                : undefined,
+            });
+            return r.mensagem;
+          }),
+        );
+      } else if (toolUse.name === 'enviar_aviso' && params.enviarAviso) {
+        toolResults.push(
+          await this.executarLeitura(toolUse, undefined, async () => {
+            const e = toolUse.input as { codigo?: unknown };
+            const r = await params.enviarAviso!({
+              codigo: String(e.codigo ?? '').slice(0, 12),
+            });
+            return r.mensagem;
+          }),
+        );
+      } else if (
+        toolUse.name === 'consultar_avisos' &&
+        params.consultarAvisos
+      ) {
+        toolResults.push(
+          await this.executarLeitura(toolUse, undefined, async () => {
+            const e = toolUse.input as { dias?: unknown };
+            const r = await params.consultarAvisos!({
+              dias: typeof e.dias === 'number' ? e.dias : undefined,
+            });
+            return r.mensagem;
           }),
         );
       } else if (
