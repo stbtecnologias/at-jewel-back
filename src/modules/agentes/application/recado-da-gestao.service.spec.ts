@@ -40,6 +40,8 @@ describe('RecadoDaGestaoService', () => {
     repo = {
       rascunhar: jest.fn().mockResolvedValue(avisoFalso()),
       rascunhoPorCodigo: jest.fn().mockResolvedValue(avisoFalso()),
+      // Sem rascunho vivo: o padrao e preparar do zero.
+      rascunhoDoDono: jest.fn().mockResolvedValue(null),
       destinatarios: jest.fn().mockResolvedValue([]),
       reservar: jest.fn().mockResolvedValue(true),
       fecharDestinatario: jest.fn().mockResolvedValue(undefined),
@@ -127,9 +129,9 @@ describe('RecadoDaGestaoService', () => {
     expect(repo.rascunhar.mock.calls[0][2]).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
   });
 
-  it('dois preparos nao devolvem o mesmo codigo', async () => {
+  it('dois preparos DE TEXTOS DIFERENTES nao devolvem o mesmo codigo', async () => {
     for (let i = 0; i < 20; i++) {
-      await servico.preparar('u1', 'Bom dia.', ['v1']);
+      await servico.preparar('u1', 'Bom dia ' + i + '.', ['v1']);
     }
     const codigos = repo.rascunhar.mock.calls.map((c) => c[2]);
     expect(new Set(codigos).size).toBeGreaterThan(1);
@@ -141,7 +143,92 @@ describe('RecadoDaGestaoService', () => {
       status: 'OK',
       aviso: expect.objectContaining({ id: 'a-1' }),
       alvos: 3,
+      codigoNovo: true,
     });
+  });
+
+  // ======================================================================
+  // O LAÇO DA CONFIRMAÇÃO SEM FIM — visto por ele no local, 30/11.
+  //
+  //   "Quero enviar: Feliz Natal!"  -> prévia, "Posso enviar?"
+  //   "Pode"                        -> "precisa de uma segunda confirmação"
+  //   "sim"                         -> "A prévia está pronta... Confirma?"
+  //   ...para sempre
+  //
+  // A descrição da ferramenta manda preparar sempre antes de enviar, e a
+  // trava recusava o envio de código nascido no turno. Resultado: todo turno
+  // preparava um código novo, nenhum envio passava.
+  //
+  // REAPROVEITAR É O CONSERTO, e ele é estrutural: mesma prévia, mesmo
+  // código. De quebra conserta o que estava errado sem ninguém ver — um
+  // preparo no turno da confirmação INVALIDAVA o código que ela tinha na mão.
+  // ======================================================================
+
+  it('preparar de novo com o MESMO texto reaproveita o rascunho e o codigo', async () => {
+    const vivo = avisoFalso({ id: 'a-9', codigo: 'VIVO22', texto: 'Bom dia.' });
+    repo.rascunhoDoDono.mockResolvedValue(vivo);
+    repo.destinatarios.mockResolvedValue([
+      { vendedoraId: 'v1', estado: 'PREVISTO', enviadoEm: null },
+    ]);
+
+    const r = await servico.preparar('u1', 'Bom dia.', ['v1']);
+
+    expect(r).toEqual({
+      status: 'OK',
+      aviso: vivo,
+      alvos: 1,
+      codigoNovo: false,
+    });
+    expect(repo.rascunhar).not.toHaveBeenCalled();
+  });
+
+  it('texto diferente gera codigo novo', async () => {
+    repo.rascunhoDoDono.mockResolvedValue(
+      avisoFalso({ codigo: 'VIVO22', texto: 'Bom dia.' }),
+    );
+    repo.destinatarios.mockResolvedValue([
+      { vendedoraId: 'v1', estado: 'PREVISTO', enviadoEm: null },
+    ]);
+
+    const r = await servico.preparar('u1', 'Boa tarde.', ['v1']);
+
+    expect(r.status).toBe('OK');
+    expect(r).toMatchObject({ codigoNovo: true });
+    expect(repo.rascunhar).toHaveBeenCalled();
+  });
+
+  /*
+   * "manda para todas" depois de "manda so para a Maria" e OUTRA previa, e
+   * reaproveitar faria ela confirmar um alcance que nao foi o que ela leu.
+   */
+  it('mesmo texto com alvo diferente gera codigo novo', async () => {
+    repo.rascunhoDoDono.mockResolvedValue(
+      avisoFalso({ codigo: 'VIVO22', texto: 'Bom dia.' }),
+    );
+    repo.destinatarios.mockResolvedValue([
+      { vendedoraId: 'v1', estado: 'PREVISTO', enviadoEm: null },
+    ]);
+
+    const r = await servico.preparar('u1', 'Bom dia.', ['v1', 'v2']);
+
+    expect(r).toMatchObject({ codigoNovo: true });
+    expect(repo.rascunhar).toHaveBeenCalled();
+  });
+
+  it('a sem WhatsApp tambem conta na comparacao dos alvos', async () => {
+    repo.rascunhoDoDono.mockResolvedValue(
+      avisoFalso({ codigo: 'VIVO22', texto: 'Bom dia.' }),
+    );
+    repo.destinatarios.mockResolvedValue([
+      { vendedoraId: 'v1', estado: 'PREVISTO', enviadoEm: null },
+      { vendedoraId: 'v9', estado: 'SEM_WHATSAPP', enviadoEm: null },
+    ]);
+
+    const igual = await servico.preparar('u1', 'Bom dia.', ['v1'], ['v9']);
+    expect(igual).toMatchObject({ codigoNovo: false });
+
+    const diferente = await servico.preparar('u1', 'Bom dia.', ['v1']);
+    expect(diferente).toMatchObject({ codigoNovo: true });
   });
 
   it('REVIEW FOCUS 1 — codigo que nao e rascunho de ninguem nao vale', async () => {

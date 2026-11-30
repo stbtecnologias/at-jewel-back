@@ -47,7 +47,19 @@ const DIAS_MAXIMOS_CONSULTA = 90;
 const TETO_LEITURA = 50;
 
 export type ResultadoPreparo =
-  | { status: 'OK'; aviso: Aviso; alvos: number }
+  | {
+      status: 'OK';
+      aviso: Aviso;
+      alvos: number;
+      /**
+       * O codigo acabou de nascer, ou e o mesmo de antes?
+       *
+       * `false` quando o preparo REAPROVEITOU o rascunho vivo — mesmo texto,
+       * mesmos alvos. E o que diz ao cliente do LLM que aquele codigo ja foi
+       * lido por ela, e por isso pode sair no mesmo turno.
+       */
+      codigoNovo: boolean;
+    }
   | { status: 'VAZIO' }
   | { status: 'LONGO'; teto: number };
 
@@ -168,6 +180,34 @@ export class RecadoDaGestaoService {
       return { status: 'LONGO', teto: TETO_TEXTO_RECADO };
     }
 
+    // ====================================================================
+    // MESMO TEXTO, MESMOS ALVOS? ENTAO E A MESMA PREVIA — reaproveita.
+    //
+    // A descricao da ferramenta manda preparar sempre antes de enviar. Sem
+    // isto, o "pode mandar" dela gerava um codigo NOVO, que por ser novo nao
+    // podia sair, e a conversa travava pedindo confirmacao sem fim — foi o
+    // que ele viu no local em 30/11:
+    //
+    //   "Pode"  -> "precisa de uma segunda confirmacao de seguranca"
+    //   "sim"   -> "a previa esta pronta... confirma que posso enviar?"
+    //   ...
+    //
+    // E tambem conserta o que estava errado sem ninguem ver: um preparo no
+    // turno da confirmacao INVALIDAVA o codigo que ela tinha na mao.
+    // ====================================================================
+    const vivo = await this.repo.rascunhoDoDono(solicitanteId);
+    if (vivo && vivo.texto === limpo && (await this.mesmosAlvos(vivo.id, alvos, semWhatsapp))) {
+      this.logger.log(
+        `Rascunho de recado ${vivo.id} reaproveitado — mesma prévia.`,
+      );
+      return {
+        status: 'OK',
+        aviso: vivo,
+        alvos: alvos.length,
+        codigoNovo: false,
+      };
+    }
+
     const aviso = await this.repo.rascunhar(
       solicitanteId,
       limpo,
@@ -181,7 +221,27 @@ export class RecadoDaGestaoService {
     this.logger.log(
       `Rascunho de recado ${aviso.id} preparado para ${alvos.length}.`,
     );
-    return { status: 'OK', aviso, alvos: alvos.length };
+    return { status: 'OK', aviso, alvos: alvos.length, codigoNovo: true };
+  }
+
+  /**
+   * O rascunho vivo aponta para exatamente estas pessoas?
+   *
+   * Texto igual com alvo diferente e OUTRA previa — "manda para todas" depois
+   * de "manda so para a Maria" tem de gerar codigo novo, senao ela confirmaria
+   * um alcance que nao foi o que ela leu.
+   */
+  private async mesmosAlvos(
+    avisoId: string,
+    alvos: string[],
+    semWhatsapp: string[],
+  ): Promise<boolean> {
+    const linhas = await this.repo.destinatarios(avisoId);
+    const atuais = new Set(linhas.map((l) => l.vendedoraId));
+    const pedidos = new Set([...alvos, ...semWhatsapp]);
+    if (atuais.size !== pedidos.size) return false;
+    for (const id of pedidos) if (!atuais.has(id)) return false;
+    return true;
   }
 
   /**
@@ -288,10 +348,19 @@ export class RecadoDaGestaoService {
             linhas.push(
               '',
               'Mostre a prévia a ela, com o texto exatamente assim, e ' +
-                'confirme antes de enviar. Se ela quiser ajustar, prepare de ' +
-                `novo. Para enviar, o código é ${r.aviso.codigo}.`,
+                'pergunte UMA vez se pode enviar. Quando ela responder que ' +
+                'pode, chame o enviar_aviso com o código ' +
+                `${r.aviso.codigo} — sem preparar de novo e sem pedir ` +
+                'confirmação outra vez. Se ela quiser mudar o texto, aí sim ' +
+                'prepare de novo.',
             );
-            return { mensagem: linhas.join('\n') };
+            return {
+              mensagem: linhas.join('\n'),
+              // SO QUANDO NASCEU AGORA. Preparo reaproveitado nao devolve
+              // codigo, e e o que deixa a confirmacao dela sair no mesmo
+              // turno em vez de pedir confirmacao para sempre.
+              codigoNovo: r.codigoNovo ? r.aviso.codigo : undefined,
+            };
           }
         }
       },

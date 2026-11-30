@@ -1809,9 +1809,9 @@ const PREPARAR_AVISO_TOOL: Anthropic.Tool = {
   description:
     'Monta a PREVIA de um recado da gestao para as vendedoras e devolve um codigo. NAO ENVIA NADA. ' +
     'Use quando ela quiser avisar a equipe: "avisa as meninas que...", "manda um recado para as vendedoras", "comunica o recesso". ' +
-    'USE SEMPRE ANTES DE ENVIAR, inclusive quando ela AJUSTAR o texto — ajustar e preparar de novo, e o codigo anterior deixa de valer. ' +
+    'Use quando ela DER o texto: na primeira vez, e de novo se ela MUDAR o texto ou para quem vai. NAO prepare de novo so para enviar — para enviar, use o enviar_aviso com o codigo que eu ja devolvi. ' +
     'NAO REESCREVA O TEXTO DELA: mande em "texto" exatamente o que ela digitou, com a pontuacao e o espacamento dela. Nao corrija, nao resuma, nao melhore. Eu monto o envelope ("Aviso da Fernanda:") e as aspas — nao os escreva. ' +
-    'Depois mostre a previa a ela do jeito que eu devolver e pergunte se pode enviar. ' +
+    'Depois mostre a previa a ela do jeito que eu devolver e pergunte UMA VEZ se pode enviar. Uma confirmacao basta: nao invente segunda checagem, nao repita a previa, nao peca para ela confirmar de novo. ' +
     'Use "vendedoras" SO quando ela ESTREITAR ("so para a Maria e a Joana"). Se ela nao disser para quem, e para TODAS — nao pergunte para quem.',
   input_schema: {
     type: 'object',
@@ -1835,7 +1835,7 @@ const PREPARAR_AVISO_TOOL: Anthropic.Tool = {
 const ENVIAR_AVISO_TOOL: Anthropic.Tool = {
   name: 'enviar_aviso',
   description:
-    'Envia, pela Helena, o recado que o preparar_aviso ja montou. Use quando ela CONFIRMAR a previa ("pode mandar", "manda", "isso mesmo"). ' +
+    'Envia, pela Helena, o recado que o preparar_aviso ja montou. Use ASSIM QUE ela confirmar a previa ("pode", "pode mandar", "manda", "isso mesmo", "sim") — e so isso, sem preparar de novo e sem pedir mais nenhuma confirmacao. ' +
     'So funciona com o codigo que o preparar_aviso devolveu. NAO INVENTE CODIGO e nao reaproveite codigo de uma previa que ela mandou ajustar. ' +
     'Se nao houver previa, chame preparar_aviso primeiro e mostre a previa — nao envie direto. ' +
     'Depois, repasse o resultado como eu devolver, inclusive quem nao recebeu: nao diga que foi para todas se eu disser que uma ficou de fora.',
@@ -2646,24 +2646,30 @@ interface TetosPorTurno {
    */
   carteirasAtribuidas: number;
   /**
-   * Este turno ja preparou um recado da gestao?
+   * Os codigos de recado que NASCERAM neste turno.
    *
    * ========================================================================
    * A TRAVA DO "PREPAROU E MANDOU SEM NINGUEM VER" — 30/11/2026.
    *
-   * O codigo do recado impede o modelo de INVENTAR um envio. Nao impedia
-   * ENCADEAR: numa so mensagem da gestao, o laco de rodadas deixava ele
-   * chamar `preparar_aviso`, LER O CODIGO no resultado da ferramenta e
-   * chamar `enviar_aviso` com ele na rodada seguinte. A previa que ninguem
-   * leu chegaria em sete celulares, sem desfazer — a anti-meta numero um do
-   * desenho.
+   * O codigo impede o modelo de INVENTAR um envio. Nao impedia ENCADEAR: numa
+   * so mensagem, o laco de rodadas deixava ele preparar, LER O CODIGO no
+   * resultado da ferramenta e enviar. A previa que ninguem leu chegaria em
+   * sete celulares, sem desfazer — a anti-meta numero um do desenho.
    *
-   * BOOLEANO E POR TURNO, e nao por conversa: confirmar na mensagem SEGUINTE
-   * e o fluxo normal e continua passando. O que fica barrado e a mesma
-   * mensagem fazer as duas coisas.
+   * ERA UM BOOLEANO, E O BOOLEANO TRAVOU A CONVERSA NO MESMO DIA.
+   *
+   * A descricao da ferramenta manda PREPARAR SEMPRE antes de enviar, entao
+   * todo turno preparava, a flag ficava ligada, e o envio era recusado para
+   * sempre. O Lucas viu no local: "Pode" -> "precisa de uma segunda
+   * confirmacao" -> "sim" -> "confirma que posso enviar?" -> sem fim.
+   *
+   * CONJUNTO DE CODIGOS, E NAO FLAG. Preparar de novo com o MESMO texto
+   * reaproveita o rascunho e devolve o MESMO codigo — que nao nasceu neste
+   * turno, entao o envio passa: e a confirmacao dela. Texto NOVO gera codigo
+   * novo, e esse nao sai sem alguem ter lido a previa.
    * ========================================================================
    */
-  recadoPreparado: boolean;
+  codigosNascidosAgora: Set<string>;
 }
 
 /**
@@ -2926,7 +2932,7 @@ export class AnthropicClient implements ILlmClient {
       relatoGravado: false,
       lembretesGuardados: 0,
       carteirasAtribuidas: 0,
-      recadoPreparado: false,
+      codigosNascidosAgora: new Set<string>(),
     };
 
     // Cobrei a promessa nesta mensagem? Uma vez por turno — ver
@@ -3462,9 +3468,6 @@ export class AnthropicClient implements ILlmClient {
           }),
         );
       } else if (toolUse.name === 'preparar_aviso' && params.prepararAviso) {
-        // MARCA O TURNO. A partir daqui o `enviar_aviso` desta mesma mensagem
-        // nao anda: a previa tem de ser LIDA por alguem antes de sair.
-        tetos.recadoPreparado = true;
         toolResults.push(
           // NAO AVISA O OUVINTE DE RELATORIO: isto nao e consulta, e a frase
           // de confirmacao viraria "a ultima tabela".
@@ -3484,30 +3487,43 @@ export class AnthropicClient implements ILlmClient {
                 ? e.vendedoras.slice(0, 30).map((n) => String(n).slice(0, 120))
                 : undefined,
             });
+            // SO CODIGO NOVO ENTRA NO CONJUNTO. Preparo que reaproveitou o
+            // rascunho nao devolve `codigoNovo`, e e isso que faz a
+            // confirmacao dela passar em vez de virar laco.
+            if (r.codigoNovo) tetos.codigosNascidosAgora.add(r.codigoNovo);
             return r.mensagem;
           }),
         );
       } else if (toolUse.name === 'enviar_aviso' && params.enviarAviso) {
+        const codigoPedido = String(
+          (toolUse.input as { codigo?: unknown }).codigo ?? '',
+        )
+          .trim()
+          .toUpperCase()
+          .slice(0, 12);
+
         // ================================================================
-        // PREPAROU NESTE TURNO? ENTAO NAO MANDA NESTE TURNO.
+        // CODIGO QUE NASCEU NESTE TURNO NAO SAI NESTE TURNO.
         //
-        // O codigo impede inventar; isto impede ENCADEAR. Sem esta trava, a
-        // mesma mensagem da gestao podia preparar, ler o codigo no resultado
-        // da ferramenta e enviar — e a previa que ninguem leu chegaria em
-        // sete celulares, sem desfazer.
+        // O codigo impede inventar; isto impede ENCADEAR — a mesma mensagem
+        // preparando, lendo o codigo no resultado da ferramenta e enviando,
+        // com a previa chegando em sete celulares sem ninguem ter lido.
         //
-        // A recusa DIZ O QUE FAZER, e nao so nega: a frase sem instrucao faz
-        // o modelo tentar de novo ou inventar explicacao.
+        // OLHA O CODIGO, E NAO "SE PREPAROU". Era um booleano, e travou a
+        // conversa: a descricao manda preparar sempre antes de enviar, entao
+        // todo turno preparava e nenhum envio passava. Preparar de novo com o
+        // mesmo texto reaproveita o rascunho e devolve o MESMO codigo, que
+        // nao esta neste conjunto — e a confirmacao dela anda.
         // ================================================================
-        if (tetos.recadoPreparado) {
+        if (tetos.codigosNascidosAgora.has(codigoPedido)) {
           toolResults.push({
             type: 'tool_result',
             tool_use_id: toolUse.id,
             content:
-              'NÃO ENVIEI — a prévia acabou de ser preparada e ninguém a leu ' +
-              'ainda. Mostre a prévia a ela agora, com o texto exatamente ' +
-              'como eu devolvi, e espere a confirmação dela. Com o "pode ' +
-              'mandar", use o enviar_aviso com o mesmo código.',
+              'NÃO ENVIEI — esse texto é novo e ela ainda não viu a prévia. ' +
+              'Mostre a prévia agora, com o texto exatamente como eu devolvi, ' +
+              'e pergunte UMA vez se pode enviar. Quando ela responder, use o ' +
+              'enviar_aviso com o mesmo código, sem preparar de novo.',
             is_error: true,
           });
           continue;

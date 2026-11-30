@@ -82,6 +82,23 @@ export interface IAvisosRepository {
   ): Promise<Aviso>;
 
   /**
+   * O rascunho vivo daquela pessoa, qualquer que seja o codigo — ou null.
+   *
+   * ========================================================================
+   * EXISTE PARA O PREPARO PODER REAPROVEITAR, e isso nao e otimizacao.
+   *
+   * A descricao da ferramenta manda preparar sempre antes de enviar. Sem
+   * reaproveitar, a confirmacao dela ("pode mandar") gerava um codigo NOVO,
+   * que por ser novo nao podia sair — e a conversa travava pedindo
+   * confirmacao sem fim. Aconteceu no local em 30/11.
+   *
+   * Reaproveitar e comparar o TEXTO e os ALVOS: iguais, o rascunho e o
+   * codigo continuam os mesmos, porque e a mesma previa que ela ja leu.
+   * ========================================================================
+   */
+  rascunhoDoDono(solicitanteId: string): Promise<Aviso | null>;
+
+  /**
    * O rascunho daquele dono com aquele codigo, ou null.
    *
    * O DONO ENTRA NO WHERE, como no `lembretes.repository.ts`: um codigo que

@@ -706,7 +706,27 @@ export type PrepararAvisoHandler = (input: {
   texto: string;
   /** Nomes, SO quando ela estreitar: "so para a Maria e a Joana". */
   vendedoras?: string[];
-}) => Promise<{ mensagem: string }>;
+}) => Promise<{
+  mensagem: string;
+  /**
+   * O codigo, SO quando ele acabou de nascer.
+   *
+   * ======================================================================
+   * AUSENTE QUANDO O PREPARO REAPROVEITOU O RASCUNHO, e essa ausencia e o
+   * que faz a confirmacao dela andar.
+   *
+   * A descricao da ferramenta manda preparar sempre antes de enviar. Se
+   * cada preparo contasse como "texto que ninguem viu", o envio seria
+   * recusado para sempre — foi o laco de 30/11: "Pode" -> "precisa de uma
+   * segunda confirmacao" -> "sim" -> "confirma que posso enviar?".
+   *
+   * Entao: texto NOVO devolve codigo e o envio dele espera a previa ser
+   * lida; texto IGUAL ao do rascunho vivo nao devolve nada, porque aquele
+   * codigo ela JA viu.
+   * ======================================================================
+   */
+  codigoNovo?: string;
+}>;
 
 export type EnviarAvisoHandler = (input: {
   codigo: string;

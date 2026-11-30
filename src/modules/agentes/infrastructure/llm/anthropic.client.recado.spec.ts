@@ -325,10 +325,66 @@ describe('o recado não sai no mesmo turno em que foi preparado', () => {
       enviarAviso,
     }) as unknown as ChatParams;
 
-  it('preparou e tentou enviar na mesma mensagem: o envio é recusado', async () => {
+  /*
+   * ====================================================================
+   * O LAÇO QUE ELE VIU EM 30/11, NO LOCAL:
+   *
+   *   "Quero enviar: Feliz Natal!"  -> prévia, "Posso enviar?"
+   *   "Pode"                        -> "precisa de uma segunda confirmação"
+   *   "sim"                         -> "A prévia está pronta... Confirma?"
+   *   ...para sempre
+   *
+   * A descrição da ferramenta manda PREPARAR SEMPRE antes de enviar, e a
+   * minha trava recusava o envio se tivesse preparado no turno. Então todo
+   * turno preparava, todo envio era recusado, e ela confirmava sem fim.
+   *
+   * O CONSERTO NÃO É AFROUXAR A TRAVA — é a trava olhar o CÓDIGO em vez de
+   * "preparou". Preparar de novo com o MESMO texto reaproveita o rascunho e
+   * devolve o mesmo código, então aquele código não nasceu neste turno e o
+   * envio passa. Texto NOVO gera código novo, e esse não sai sem alguém ler.
+   * ====================================================================
+   */
+  it('reparar o mesmo texto e enviar: ENVIA — é a confirmação dela', async () => {
+    // Codigo REAPROVEITADO: o handler nao devolve `codigoNovo`.
     const prepararAviso = jest
       .fn()
       .mockResolvedValue({ mensagem: 'Prévia... o código é ABCDEF.' });
+    const enviarAviso = jest
+      .fn()
+      .mockResolvedValue({ mensagem: 'Enviado para 1 vendedora: Aline.' });
+
+    create
+      .mockResolvedValueOnce(pede('preparar_aviso', { texto: 'Feliz Natal!' }))
+      .mockResolvedValueOnce(pede('enviar_aviso', { codigo: 'ABCDEF' }))
+      .mockResolvedValueOnce(responde('Mandei.'));
+
+    await cliente.chatComFerramentas(params(prepararAviso, enviarAviso));
+
+    expect(enviarAviso).toHaveBeenCalledWith({ codigo: 'ABCDEF' });
+  });
+
+  it('código de OUTRO turno sai, mesmo tendo preparado um novo agora', async () => {
+    const prepararAviso = jest
+      .fn()
+      .mockResolvedValue({ mensagem: 'Prévia...', codigoNovo: 'NOVO11' });
+    const enviarAviso = jest.fn().mockResolvedValue({ mensagem: 'ok' });
+
+    create
+      .mockResolvedValueOnce(pede('preparar_aviso', { texto: 'Outro texto.' }))
+      .mockResolvedValueOnce(pede('enviar_aviso', { codigo: 'VELHO2' }))
+      .mockResolvedValueOnce(responde('ok'));
+
+    await cliente.chatComFerramentas(params(prepararAviso, enviarAviso));
+
+    expect(enviarAviso).toHaveBeenCalledWith({ codigo: 'VELHO2' });
+  });
+
+  it('preparou e tentou enviar na mesma mensagem: o envio é recusado', async () => {
+    const prepararAviso = jest.fn().mockResolvedValue({
+      mensagem: 'Prévia... o código é ABCDEF.',
+      // CODIGO NOVO: texto que ninguem viu ainda.
+      codigoNovo: 'ABCDEF',
+    });
     const enviarAviso = jest.fn().mockResolvedValue({ mensagem: 'enviado' });
 
     create
@@ -343,9 +399,10 @@ describe('o recado não sai no mesmo turno em que foi preparado', () => {
   });
 
   it('e a recusa diz ao modelo o que fazer, em vez de só negar', async () => {
-    const prepararAviso = jest
-      .fn()
-      .mockResolvedValue({ mensagem: 'Prévia... o código é ABCDEF.' });
+    const prepararAviso = jest.fn().mockResolvedValue({
+      mensagem: 'Prévia... o código é ABCDEF.',
+      codigoNovo: 'ABCDEF',
+    });
     const enviarAviso = jest.fn();
 
     create

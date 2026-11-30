@@ -48,6 +48,8 @@ describe('RecadoDaGestaoService.handlers', () => {
     repo = {
       rascunhar: jest.fn().mockResolvedValue(avisoFalso()),
       rascunhoPorCodigo: jest.fn().mockResolvedValue(avisoFalso()),
+      // Sem rascunho vivo: o padrao e preparar do zero.
+      rascunhoDoDono: jest.fn().mockResolvedValue(null),
       destinatarios: jest.fn().mockResolvedValue([]),
       reservar: jest.fn().mockResolvedValue(true),
       fecharDestinatario: jest.fn(),

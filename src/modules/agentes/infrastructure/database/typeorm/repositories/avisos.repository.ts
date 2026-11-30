@@ -74,6 +74,14 @@ export class AvisosRepository implements IAvisosRepository {
     });
   }
 
+  async rascunhoDoDono(solicitanteId: string): Promise<Aviso | null> {
+    // E NO MAXIMO UM: o indice unico parcial da migracao 78 garante.
+    const linha = await this.repo.findOne({
+      where: { solicitanteId, estado: 'RASCUNHO' },
+    });
+    return linha ? paraDominio(linha) : null;
+  }
+
   async rascunhoPorCodigo(
     solicitanteId: string,
     codigo: string,
