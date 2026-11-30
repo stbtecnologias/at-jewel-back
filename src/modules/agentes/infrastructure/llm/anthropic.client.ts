@@ -2645,6 +2645,25 @@ interface TetosPorTurno {
    * pedido real — sao 19 clientes Ouro sem dona na loja inteira.
    */
   carteirasAtribuidas: number;
+  /**
+   * Este turno ja preparou um recado da gestao?
+   *
+   * ========================================================================
+   * A TRAVA DO "PREPAROU E MANDOU SEM NINGUEM VER" — 30/11/2026.
+   *
+   * O codigo do recado impede o modelo de INVENTAR um envio. Nao impedia
+   * ENCADEAR: numa so mensagem da gestao, o laco de rodadas deixava ele
+   * chamar `preparar_aviso`, LER O CODIGO no resultado da ferramenta e
+   * chamar `enviar_aviso` com ele na rodada seguinte. A previa que ninguem
+   * leu chegaria em sete celulares, sem desfazer — a anti-meta numero um do
+   * desenho.
+   *
+   * BOOLEANO E POR TURNO, e nao por conversa: confirmar na mensagem SEGUINTE
+   * e o fluxo normal e continua passando. O que fica barrado e a mesma
+   * mensagem fazer as duas coisas.
+   * ========================================================================
+   */
+  recadoPreparado: boolean;
 }
 
 /**
@@ -2907,6 +2926,7 @@ export class AnthropicClient implements ILlmClient {
       relatoGravado: false,
       lembretesGuardados: 0,
       carteirasAtribuidas: 0,
+      recadoPreparado: false,
     };
 
     // Cobrei a promessa nesta mensagem? Uma vez por turno — ver
@@ -3442,6 +3462,9 @@ export class AnthropicClient implements ILlmClient {
           }),
         );
       } else if (toolUse.name === 'preparar_aviso' && params.prepararAviso) {
+        // MARCA O TURNO. A partir daqui o `enviar_aviso` desta mesma mensagem
+        // nao anda: a previa tem de ser LIDA por alguem antes de sair.
+        tetos.recadoPreparado = true;
         toolResults.push(
           // NAO AVISA O OUVINTE DE RELATORIO: isto nao e consulta, e a frase
           // de confirmacao viraria "a ultima tabela".
@@ -3465,6 +3488,30 @@ export class AnthropicClient implements ILlmClient {
           }),
         );
       } else if (toolUse.name === 'enviar_aviso' && params.enviarAviso) {
+        // ================================================================
+        // PREPAROU NESTE TURNO? ENTAO NAO MANDA NESTE TURNO.
+        //
+        // O codigo impede inventar; isto impede ENCADEAR. Sem esta trava, a
+        // mesma mensagem da gestao podia preparar, ler o codigo no resultado
+        // da ferramenta e enviar — e a previa que ninguem leu chegaria em
+        // sete celulares, sem desfazer.
+        //
+        // A recusa DIZ O QUE FAZER, e nao so nega: a frase sem instrucao faz
+        // o modelo tentar de novo ou inventar explicacao.
+        // ================================================================
+        if (tetos.recadoPreparado) {
+          toolResults.push({
+            type: 'tool_result',
+            tool_use_id: toolUse.id,
+            content:
+              'NÃO ENVIEI — a prévia acabou de ser preparada e ninguém a leu ' +
+              'ainda. Mostre a prévia a ela agora, com o texto exatamente ' +
+              'como eu devolvi, e espere a confirmação dela. Com o "pode ' +
+              'mandar", use o enviar_aviso com o mesmo código.',
+            is_error: true,
+          });
+          continue;
+        }
         toolResults.push(
           await this.executarLeitura(toolUse, undefined, async () => {
             const e = toolUse.input as { codigo?: unknown };

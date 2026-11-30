@@ -48,9 +48,9 @@ describe('RecadoDaGestaoService.handlers', () => {
     repo = {
       rascunhar: jest.fn().mockResolvedValue(avisoFalso()),
       rascunhoPorCodigo: jest.fn().mockResolvedValue(avisoFalso()),
-      previstos: jest.fn().mockResolvedValue([]),
+      destinatarios: jest.fn().mockResolvedValue([]),
+      reservar: jest.fn().mockResolvedValue(true),
       fecharDestinatario: jest.fn(),
-      fecharAviso: jest.fn(),
       enviados: jest.fn().mockResolvedValue([]),
     } as unknown as jest.Mocked<IAvisosRepository>;
 
@@ -72,6 +72,7 @@ describe('RecadoDaGestaoService.handlers', () => {
       execute: jest.fn().mockResolvedValue({
         enviadas: SETE.map((v) => v.nome),
         naoEntregues: [],
+        jaSaiu: false,
       }),
     } as unknown as jest.Mocked<EnviarRecadoUseCase>;
 
@@ -85,7 +86,7 @@ describe('RecadoDaGestaoService.handlers', () => {
 
   it('a previa mostra o texto montado, para quantas vai, e o codigo', async () => {
     const r = await h.prepararAviso({ texto: 'Bom dia, gente.' });
-    expect(r.mensagem).toContain('Aviso da Fernanda:');
+    expect(r.mensagem).toContain('Aviso de Fernanda:');
     expect(r.mensagem).toContain('6 vendedoras');
     expect(r.mensagem).toMatch(/[A-HJ-NP-Z2-9]{6}/);
   });
@@ -99,7 +100,7 @@ describe('RecadoDaGestaoService.handlers', () => {
   it('a previa avisa quem nao vai receber, ANTES de mandar', async () => {
     enviarRecado.selecionar.mockResolvedValue({
       alcancadas: SETE,
-      semWhatsapp: ['Fulana'],
+      semWhatsapp: [{ id: 'v9', nome: 'Fulana' }],
       naoAchados: [],
     });
     const r = await h.prepararAviso({ texto: 'Bom dia.' });
@@ -162,6 +163,8 @@ describe('RecadoDaGestaoService.handlers', () => {
       'Bom dia.',
       expect.any(String),
       ['v1', 'v2', 'v3', 'v4', 'v5', 'v6'],
+      // A quinta lista: as sem WhatsApp, gravadas ja fechadas. Vazia aqui.
+      [],
     );
   });
 
@@ -171,7 +174,7 @@ describe('RecadoDaGestaoService.handlers', () => {
     await h.prepararAviso({ texto: 'Bom dia.' });
     expect(repo.rascunhar.mock.calls[0][0]).toBe('u1');
     const r = await h.prepararAviso({ texto: 'Bom dia.' });
-    expect(r.mensagem).toContain('Aviso da Fernanda:');
+    expect(r.mensagem).toContain('Aviso de Fernanda:');
   });
 
   // ======================================================================
@@ -189,6 +192,7 @@ describe('RecadoDaGestaoService.handlers', () => {
     enviarRecado.execute.mockResolvedValue({
       enviadas: ['Maria', 'Joana', 'Carla', 'Patricia', 'Luciana', 'Renata'],
       naoEntregues: [{ nome: 'Fulana', motivo: 'SEM_WHATSAPP' }],
+      jaSaiu: false,
     });
     const r = await h.enviarAviso({ codigo: 'ABCDEF' });
     expect(r.mensagem).toContain('6 vendedoras');
@@ -200,6 +204,7 @@ describe('RecadoDaGestaoService.handlers', () => {
     enviarRecado.execute.mockResolvedValue({
       enviadas: [],
       naoEntregues: [{ nome: 'Maria', motivo: 'FALHOU' }],
+      jaSaiu: false,
     });
     const r = await h.enviarAviso({ codigo: 'ABCDEF' });
     expect(r.mensagem).toContain('NÃO ENVIEI');
@@ -243,7 +248,7 @@ describe('RecadoDaGestaoService.handlers', () => {
 
   it('consultarAvisos sem dias olha os ultimos 7', async () => {
     await h.consultarAvisos({});
-    const desde = repo.enviados.mock.calls[0][0];
+    const desde = repo.enviados.mock.calls[0][1];
     const dias = (Date.now() - desde.getTime()) / 86_400_000;
     expect(dias).toBeGreaterThan(6.9);
     expect(dias).toBeLessThan(7.1);
@@ -251,10 +256,11 @@ describe('RecadoDaGestaoService.handlers', () => {
 
   it('consultarAvisos respeita os dias pedidos, com teto de leitura', async () => {
     await h.consultarAvisos({ dias: 30 });
-    const desde = repo.enviados.mock.calls[0][0];
+    const desde = repo.enviados.mock.calls[0][1];
     const dias = (Date.now() - desde.getTime()) / 86_400_000;
     expect(dias).toBeGreaterThan(29.9);
-    expect(repo.enviados.mock.calls[0][1]).toBe(50);
+    expect(repo.enviados.mock.calls[0][0]).toBe('u1');
+    expect(repo.enviados.mock.calls[0][2]).toBe(50);
   });
 
   it('consultarAvisos sem recado nenhum diz que nao houve', async () => {

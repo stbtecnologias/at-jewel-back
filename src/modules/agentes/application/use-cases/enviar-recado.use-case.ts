@@ -5,8 +5,15 @@ import type { IWhatsappGateway } from '../../../atendimento/domain/ports/whatsap
 import { VENDEDORA_REPOSITORY } from '../../../vendedoras/domain/ports/injection-tokens';
 import type { IVendedoraRepository } from '../../../vendedoras/domain/ports/repositories/vendedora-repository.port';
 import type { Vendedora } from '../../../vendedoras/domain/entities/vendedora.entity';
-import { destinoDaVendedora } from '../../../vendedoras/domain/para-onde-falar';
-import { casaComNome, preferirExato } from '../../../../shared/texto/nome-exato';
+import {
+  canalEmPalavras,
+  destinoDaVendedora,
+} from '../../../vendedoras/domain/para-onde-falar';
+import {
+  casaComNome,
+  preferirExato,
+  temPalavraDeBusca,
+} from '../../../../shared/texto/nome-exato';
 import { AVISOS_REPOSITORY } from '../../domain/ports/injection-tokens';
 import type {
   Aviso,
@@ -18,16 +25,31 @@ import { RecadoDaGestaoService } from '../recado-da-gestao.service';
 export interface Selecao {
   /** As que vao receber, na ordem do cadastro. */
   alcancadas: { id: string; nome: string }[];
-  /** Quem nao tem por onde receber — ja sabido ANTES de mandar. */
-  semWhatsapp: string[];
+  /**
+   * Quem nao tem por onde receber — ja sabido ANTES de mandar.
+   *
+   * COM O ID, e nao so o nome: ela e GRAVADA como destinataria ja fechada em
+   * `SEM_WHATSAPP`, para o resultado do envio e a consulta do dia seguinte
+   * poderem dizer que ela nao recebeu. So o nome nao daria para gravar.
+   */
+  semWhatsapp: { id: string; nome: string }[];
   /** Nome que ela pediu e nao casou com ninguem que ela alcanca. */
   naoAchados: string[];
 }
 
 export interface ResultadoEnvioRecado {
-  /** Nomes de quem recebeu. */
+  /** Nomes de quem recebeu, em ordem de nome — a mesma da previa. */
   enviadas: string[];
   naoEntregues: { nome: string; motivo: ResultadoDestinatario }[];
+  /**
+   * Outro envio ja havia levado este aviso, e este nao mandou NADA.
+   *
+   * Diferente de "nao entreguei a ninguem": ali a tentativa aconteceu e
+   * falhou; aqui ela nao aconteceu, porque o recado ja tinha saido. As duas
+   * precisam de frases diferentes — dizer "nao consegui entregar" para quem
+   * ja recebeu seria mandar a gestora avisar de novo por fora.
+   */
+  jaSaiu: boolean;
 }
 
 /**
@@ -95,10 +117,10 @@ export class EnviarRecadoUseCase {
     // dizer quem vai ficar de fora ANTES de a gestao confirmar. Descobrir
     // depois seria a Anastasia dizer "enviado para 7" e uma nao receber.
     const alcancadas: { id: string; nome: string }[] = [];
-    const semWhatsapp: string[] = [];
+    const semWhatsapp: { id: string; nome: string }[] = [];
     for (const v of escolhidas) {
       if (destinoDaVendedora(v)) alcancadas.push({ id: v.id, nome: v.nome });
-      else semWhatsapp.push(v.nome);
+      else semWhatsapp.push({ id: v.id, nome: v.nome });
     }
 
     return { alcancadas, semWhatsapp, naoAchados };
@@ -110,7 +132,28 @@ export class EnviarRecadoUseCase {
   }): Promise<ResultadoEnvioRecado> {
     const { aviso, solicitante } = input;
 
-    const previstos = await this.repo.previstos(aviso.id);
+    const linhas = await this.repo.destinatarios(aviso.id);
+
+    // ====================================================================
+    // A RESERVA VEM ANTES DE QUALQUER ENVIO, e quem reserva e o banco.
+    //
+    // `resgatar` le e isto manda; sem reivindicar no meio, duas mensagens da
+    // mesma gestora processadas em paralelo achavam as duas o mesmo RASCUNHO
+    // e as sete vendedoras recebiam o recado DUAS VEZES. Nao ha desfazer.
+    //
+    // Quem perde a corrida ve `false` e nao manda nada — nem um WhatsApp, nem
+    // um evento. E isso tambem resolve o retrocesso que o `so fecha se alguem
+    // recebeu` criava: um aviso que ficava em RASCUNHO com todas as
+    // destinatarias ja fechadas era um rascunho inerte, com codigo valido e
+    // nenhum PREVISTO para mandar — a gestora podia repetir "manda" para
+    // sempre e ouvir a mesma recusa sem explicacao.
+    // ====================================================================
+    if (!(await this.repo.reservar(aviso.id))) {
+      this.logger.warn(
+        `Recado ${aviso.id}: outro envio ja levou este aviso — nada enviado.`,
+      );
+      return { enviadas: [], naoEntregues: [], jaSaiu: true };
+    }
 
     // MONTADO UMA VEZ, FORA DO LACO, e pela MESMA funcao que a previa usa.
     // Duas montagens divergiriam, e o sintoma seria a previa mostrar uma
@@ -120,10 +163,25 @@ export class EnviarRecadoUseCase {
     const enviadas: string[] = [];
     const naoEntregues: { nome: string; motivo: ResultadoDestinatario }[] = [];
 
+    // QUEM JA NASCEU FECHADA NO PREPARO entra no resultado sem tentativa de
+    // envio. A previa citou essa vendedora; o resultado tambem tem de citar.
+    for (const l of linhas) {
+      if (l.estado === 'PREVISTO') continue;
+      naoEntregues.push({
+        nome: await this.nomeDe(l.vendedoraId),
+        motivo: l.estado,
+      });
+    }
+
     // SEQUENCIAL, uma por vez, cada uma no seu try/catch: o WAHA fora do ar
     // na segunda nao pode derrubar as outras seis.
-    for (const vendedoraId of previstos) {
-      const { nome, motivo } = await this.entregar(aviso.id, vendedoraId, texto);
+    for (const l of linhas) {
+      if (l.estado !== 'PREVISTO') continue;
+      const { nome, motivo } = await this.entregar(
+        aviso.id,
+        l.vendedoraId,
+        texto,
+      );
       if (motivo === 'ENVIADO') enviadas.push(nome);
       else naoEntregues.push({ nome, motivo });
     }
@@ -132,20 +190,8 @@ export class EnviarRecadoUseCase {
     // Daqui para baixo o WhatsApp JA FOI. Nada pode lancar excecao e fazer a
     // Anastasia dizer que falhou algo que a vendedora ja leu — e o
     // precedente do `AvisarVendedoraUseCase`.
-    //
-    // E SO FECHA SE ALGUEM RECEBEU. `estado = 'ENVIADO'` sem uma entrega
-    // seria a coluna mentindo, e o rascunho fica vivo para ela tentar de
-    // novo depois de arrumar o cadastro.
     // ==================================================================
     if (enviadas.length > 0) {
-      try {
-        await this.repo.fecharAviso(aviso.id);
-      } catch (err) {
-        this.logger.error(
-          `Recado ${aviso.id} enviado, mas o aviso nao foi fechado: ${msg(err)}`,
-        );
-      }
-
       try {
         // UMA linha por recado, nao por vendedora: o detalhe por vendedora ja
         // esta em `avisos_destinatarios`, e duplicar seria duas verdades para
@@ -178,7 +224,13 @@ export class EnviarRecadoUseCase {
         `${naoEntregues.length} nao entregue(s).`,
     );
 
-    return { enviadas, naoEntregues };
+    // POR NOME, QUE E A ORDEM DA PREVIA (`listar` e nome ASC). A ordem do
+    // laco sai da chave da tabela, que e uuid, e nao pode vazar para o que a
+    // gestao le — a previa listaria numa ordem e o resultado noutra.
+    enviadas.sort(porTexto);
+    naoEntregues.sort((a, b) => porTexto(a.nome, b.nome));
+
+    return { enviadas, naoEntregues, jaSaiu: false };
   }
 
   /**
@@ -186,6 +238,17 @@ export class EnviarRecadoUseCase {
    *
    * Nunca lanca — devolve o motivo. E o que mantem o laco inteiro de pe.
    */
+  /**
+   * O nome, resolvido NA LEITURA e nunca gravado em `avisos_destinatarios`:
+   * nome em duas tabelas e nome que sai de sincronia.
+   *
+   * Vendedora fora do cadastro ganha rotulo neutro em vez de derrubar o envio.
+   */
+  private async nomeDe(vendedoraId: string): Promise<string> {
+    const v = await this.vendedoras.buscarPorId(vendedoraId);
+    return v?.nome?.trim() || 'uma vendedora';
+  }
+
   private async entregar(
     avisoId: string,
     vendedoraId: string,
@@ -194,8 +257,6 @@ export class EnviarRecadoUseCase {
     let nome = 'uma vendedora';
     try {
       const vendedora = await this.vendedoras.buscarPorId(vendedoraId);
-      // Nome resolvido NA LEITURA, nunca gravado em `avisos_destinatarios`:
-      // nome em duas tabelas e nome que sai de sincronia.
       if (vendedora?.nome) nome = vendedora.nome;
 
       const destino = destinoDaVendedora(vendedora);
@@ -211,6 +272,18 @@ export class EnviarRecadoUseCase {
       // PELO NUMERO DA HELENA: quem recebe e uma VENDEDORA, e a resposta dela
       // tem de cair no canal dela.
       await this.whatsapp.enviarTexto(chatId, texto, 'ELENA');
+
+      // CAIR NO PESSOAL FICA VISIVEL, e e para isso que o `canalEmPalavras`
+      // existe: "cair no pessoal e justamente o caso que a empresa quer
+      // saber, porque e o que ela nao consegue acompanhar". Escondido num
+      // sucesso, ninguem descobre. Vai o id, nunca o numero.
+      if (destino.canal === 'PESSOAL') {
+        this.logger.warn(
+          `Recado ${avisoId}: a vendedora ${vendedoraId} recebeu no ` +
+            `${canalEmPalavras(destino.canal)} — ela nao tem corporativo.`,
+        );
+      }
+
       return this.fechar(avisoId, vendedoraId, nome, 'ENVIADO');
     } catch (err) {
       this.logger.error(
@@ -263,6 +336,22 @@ function estreitarPorNome(
     const termo = pedido.trim();
     if (!termo) continue;
 
+    // ====================================================================
+    // O TERMO QUE CASAVA COM TODAS — achado na revisao de 30/11.
+    //
+    // `casaComNome` devolve true PARA QUALQUER NOME quando o termo se reduz a
+    // nada depois de tirar a cola. "manda so para a Maria e a Joana" chega do
+    // modelo como ['Maria','e','Joana'] — divisao plausivel — e o 'e'
+    // alcancava as sete: o recorte que devia SUBTRAIR voltava a alcancar
+    // todas, e a previa nao dizia nada porque `naoAchados` saia vazio.
+    //
+    // Aqui "nao diz nada" vira NAO ACHEI, e nao "achei todos".
+    // ====================================================================
+    if (!temPalavraDeBusca(termo)) {
+      naoAchados.push(termo);
+      continue;
+    }
+
     const candidatos = alcance.filter((v) => casaComNome(v.nome, termo));
     const melhores = preferirExato(candidatos, termo, (v) => v.nome);
 
@@ -283,6 +372,16 @@ function estreitarPorNome(
   escolhidas.sort((a, b) => (ordem.get(a.id) ?? 0) - (ordem.get(b.id) ?? 0));
 
   return { escolhidas, naoAchados };
+}
+
+/**
+ * A ordem que a gestao le: por nome, como a previa.
+ *
+ * `localeCompare` com pt-BR porque acento tem de ordenar como letra — "Ângela"
+ * antes de "Beatriz", e nao depois de "Zuleica".
+ */
+function porTexto(a: string, b: string): number {
+  return a.localeCompare(b, 'pt-BR');
 }
 
 function msg(err: unknown): string {

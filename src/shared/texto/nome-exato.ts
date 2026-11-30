@@ -175,10 +175,38 @@ export function casaComNome(
   apelidos?: Record<string, string>,
 ): boolean {
   const palavras = palavrasDaBusca(comApelidos(busca, apelidos));
+  // TERMO SEM PALAVRA NENHUMA CASA COM TODOS, e isso e deliberado: "as vendas
+  // da loja" nao deve estreitar empresa alguma. Seguro em quem OFERECE
+  // candidatos para uma pergunta; perigoso em quem AGE sobre o resultado —
+  // esse tem de perguntar antes, com o `temPalavraDeBusca` logo abaixo.
   if (palavras.length === 0) return true;
   const alvo = normalizarNome(nome);
   const doNome = new Set(palavrasDaBusca(nome));
   return palavras.every((p) => doNome.has(p) || alvo.includes(p));
+}
+
+/**
+ * O termo diz alguma coisa, ou e so cola?
+ *
+ * ==========================================================================
+ * EXISTE PORQUE `casaComNome` CASA COM TODOS quando o termo se reduz a nada.
+ *
+ * Quem so oferece candidatos para uma pergunta de desambiguacao nao se
+ * importa. Quem AGE sobre o resultado se importa muito: no recado da gestao,
+ * "manda so para a Maria e a Joana" chega do modelo como
+ * `['Maria','e','Joana']` — divisao plausivel —, e o `'e'` casaria com as
+ * sete. O recorte que devia SUBTRAIR voltaria a alcancar todas, sem nada na
+ * previa dizendo que o pedido foi ignorado.
+ *
+ * Entao: pergunte isto ANTES de chamar o `casaComNome`, e trate o `false`
+ * como "nao achei esse nome" em vez de como "achei todos".
+ * ==========================================================================
+ */
+export function temPalavraDeBusca(
+  busca: string,
+  apelidos?: Record<string, string>,
+): boolean {
+  return palavrasDaBusca(comApelidos(busca, apelidos)).length > 0;
 }
 
 /**

@@ -125,9 +125,14 @@ CREATE TABLE IF NOT EXISTS avisos_destinatarios (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_avisos_rascunho_do_dono
   ON avisos (solicitante_id) WHERE estado = 'RASCUNHO';
 
---- A leitura do `consultar_avisos`: "o que saiu, do mais recente".
-CREATE INDEX IF NOT EXISTS idx_avisos_enviados
-  ON avisos (enviado_em DESC) WHERE estado = 'ENVIADO';
+--- A leitura do `consultar_avisos`: "os MEUS que sairam, do mais recente".
+---
+--- COM O DONO NA FRENTE, como o `idx_lembretes_do_dono` da 73 — e pela mesma
+--- razao: nao existe caminho de leitura de aviso sem dono. Quem gerencia uma
+--- equipe nao le o recado da administracao, e o dono entra no WHERE e nao num
+--- `if` depois de buscar.
+CREATE INDEX IF NOT EXISTS idx_avisos_enviados_do_dono
+  ON avisos (solicitante_id, enviado_em DESC) WHERE estado = 'ENVIADO';
 
 COMMENT ON TABLE avisos IS
   'Recado da gestao para as vendedoras, escrito conversando com a Anastasia e enviado pela Helena. Um rascunho por pessoa (indice unico parcial); o estado e quem impede mandar duas vezes.';

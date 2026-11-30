@@ -153,11 +153,10 @@ describe('as ferramentas do recado da gestão', () => {
       expect(prepararAviso.mock.calls[0][0].texto).toBe(cru);
     });
 
-    it('corta o codigo em 12 e a lista de nomes em 30', async () => {
+    it('corta a lista de nomes em 30', async () => {
       const prepararAviso = jest
         .fn()
         .mockResolvedValue({ mensagem: 'previa' });
-      const enviarAviso = jest.fn().mockResolvedValue({ mensagem: 'ok' });
       create
         .mockResolvedValueOnce(
           pede('preparar_aviso', {
@@ -165,16 +164,32 @@ describe('as ferramentas do recado da gestão', () => {
             vendedoras: Array.from({ length: 50 }, (_, i) => `nome ${i}`),
           }),
         )
+        .mockResolvedValueOnce(responde('pronto'));
+
+      await cliente.chatComFerramentas(
+        base({ prepararAviso } as unknown as Partial<ChatParams>),
+      );
+
+      expect(prepararAviso.mock.calls[0][0].vendedoras).toHaveLength(30);
+    });
+
+    /*
+     * EM TURNO QUE NAO PREPAROU, que e o fluxo real do envio: ela confirma na
+     * mensagem seguinte. Preparar e enviar na mesma tem trava propria — ver o
+     * describe do mesmo turno, mais abaixo.
+     */
+    it('corta o codigo em 12', async () => {
+      const enviarAviso = jest.fn().mockResolvedValue({ mensagem: 'ok' });
+      create
         .mockResolvedValueOnce(
           pede('enviar_aviso', { codigo: 'A'.repeat(40) }),
         )
         .mockResolvedValueOnce(responde('pronto'));
 
       await cliente.chatComFerramentas(
-        base({ prepararAviso, enviarAviso } as unknown as Partial<ChatParams>),
+        base({ enviarAviso } as unknown as Partial<ChatParams>),
       );
 
-      expect(prepararAviso.mock.calls[0][0].vendedoras).toHaveLength(30);
       expect(enviarAviso.mock.calls[0][0].codigo).toHaveLength(12);
     });
 
@@ -248,5 +263,115 @@ describe('as ferramentas do recado da gestão', () => {
       )!;
       expect(tool.description?.toLowerCase()).toContain('nao invente');
     });
+  });
+});
+
+/**
+ * PREPARAR E ENVIAR NO MESMO TURNO — achado na revisão de 30/11/2026.
+ *
+ * ============================================================================
+ * O CÓDIGO IMPEDE INVENTAR. NÃO IMPEDIA ENCADEAR.
+ *
+ * O desenho afirma: *"O código é o que impede o modelo de mandar o que ninguém
+ * viu: ele não consegue inventar um."* Meia verdade. Inventar é barrado pelo
+ * banco; **encadear** não era. Numa só mensagem da gestão, o laço de rodadas
+ * deixava o modelo chamar `preparar_aviso`, LER O CÓDIGO no resultado da
+ * ferramenta e chamar `enviar_aviso` com ele na rodada seguinte — e a prévia
+ * que ninguém leu já estaria em sete celulares.
+ *
+ * É exatamente a anti-meta nº 1 do desenho: *"Mandar sem a pessoa ter visto.
+ * Sete celulares, sem desfazer."*
+ *
+ * A trava é por TURNO, não por conversa: confirmar na mensagem seguinte é o
+ * fluxo normal e continua funcionando. É a mesma forma do `demandaRegistrada`
+ * e do teto de lembretes — `TetosPorTurno`.
+ * ============================================================================
+ */
+describe('o recado não sai no mesmo turno em que foi preparado', () => {
+  let cliente: AnthropicClient;
+  let create: jest.Mock;
+
+  const responde = (texto: string) => ({
+    content: [{ type: 'text', text: texto }],
+    usage: { output_tokens: 5 },
+    stop_reason: 'end_turn',
+  });
+  const pede = (nome: string, input: unknown) => ({
+    content: [{ type: 'tool_use', id: `tu-${nome}`, name: nome, input }],
+    usage: { output_tokens: 10 },
+    stop_reason: 'tool_use',
+  });
+
+  beforeEach(() => {
+    cliente = new AnthropicClient({ get: () => 'chave-de-teste' } as never);
+    create = jest.fn();
+    (cliente as unknown as { client: unknown }).client = {
+      messages: { create },
+    };
+  });
+
+  const params = (
+    prepararAviso: jest.Mock,
+    enviarAviso: jest.Mock,
+  ): ChatParams =>
+    ({
+      model: 'claude-sonnet-5',
+      maxTokens: 2048,
+      system: 'voce e a Anastasia',
+      mensagens: [
+        { role: 'user', content: 'avisa as meninas que falta 9 mil, manda já' },
+      ],
+      prepararAviso,
+      enviarAviso,
+    }) as unknown as ChatParams;
+
+  it('preparou e tentou enviar na mesma mensagem: o envio é recusado', async () => {
+    const prepararAviso = jest
+      .fn()
+      .mockResolvedValue({ mensagem: 'Prévia... o código é ABCDEF.' });
+    const enviarAviso = jest.fn().mockResolvedValue({ mensagem: 'enviado' });
+
+    create
+      .mockResolvedValueOnce(pede('preparar_aviso', { texto: 'Falta 9 mil.' }))
+      .mockResolvedValueOnce(pede('enviar_aviso', { codigo: 'ABCDEF' }))
+      .mockResolvedValueOnce(responde('Aqui está a prévia, pode confirmar?'));
+
+    await cliente.chatComFerramentas(params(prepararAviso, enviarAviso));
+
+    expect(prepararAviso).toHaveBeenCalledTimes(1);
+    expect(enviarAviso).not.toHaveBeenCalled();
+  });
+
+  it('e a recusa diz ao modelo o que fazer, em vez de só negar', async () => {
+    const prepararAviso = jest
+      .fn()
+      .mockResolvedValue({ mensagem: 'Prévia... o código é ABCDEF.' });
+    const enviarAviso = jest.fn();
+
+    create
+      .mockResolvedValueOnce(pede('preparar_aviso', { texto: 'Falta 9 mil.' }))
+      .mockResolvedValueOnce(pede('enviar_aviso', { codigo: 'ABCDEF' }))
+      .mockResolvedValueOnce(responde('ok'));
+
+    await cliente.chatComFerramentas(params(prepararAviso, enviarAviso));
+
+    const dialogo = JSON.stringify(create.mock.calls[2][0].messages);
+    expect(dialogo).toContain('NÃO ENVIEI');
+    expect(dialogo.toLowerCase()).toContain('prévia');
+  });
+
+  it('enviar SEM ter preparado neste turno continua passando — é o fluxo normal', async () => {
+    const prepararAviso = jest.fn();
+    const enviarAviso = jest
+      .fn()
+      .mockResolvedValue({ mensagem: 'Enviado para 6 vendedoras.' });
+
+    create
+      .mockResolvedValueOnce(pede('enviar_aviso', { codigo: 'ABCDEF' }))
+      .mockResolvedValueOnce(responde('Mandei.'));
+
+    await cliente.chatComFerramentas(params(prepararAviso, enviarAviso));
+
+    expect(enviarAviso).toHaveBeenCalledWith({ codigo: 'ABCDEF' });
   });
 });

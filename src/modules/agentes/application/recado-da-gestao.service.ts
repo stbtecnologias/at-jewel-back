@@ -124,7 +124,22 @@ export class RecadoDaGestaoService {
    * igual aqui.
    */
   static montarTexto(solicitante: string | null, texto: string): string {
-    const origem = solicitante?.trim() ? `da ${solicitante.trim()}` : 'da gestão';
+    // ====================================================================
+    // "Aviso DE Fernanda", E SO O PRIMEIRO NOME.
+    //
+    // Era "Aviso da ${solicitante}", e tinha dois defeitos que sete
+    // vendedoras leriam:
+    //
+    //   "Aviso da Thiago:"                  — o artigo chuta o genero, e a
+    //                                         casa tem administrador homem
+    //   "Aviso da Fernanda Souza Lima:"     — o nome do cadastro inteiro,
+    //                                         que ninguem usa para falar
+    //
+    // `de` nao tem genero, e o primeiro nome e como as pessoas se chamam —
+    // e e o que o `avisar-vendedora` ja faz com o nome da vendedora.
+    // ====================================================================
+    const primeiro = solicitante?.trim().split(/\s+/)[0];
+    const origem = primeiro ? `de ${primeiro}` : 'da gestão';
     return `Aviso ${origem}:\n\n"${texto}"`;
   }
 
@@ -138,6 +153,12 @@ export class RecadoDaGestaoService {
     solicitanteId: string,
     texto: string,
     alvos: string[],
+    /**
+     * Quem ja se sabe que nao tem por onde receber. Grava como linha fechada
+     * em `SEM_WHATSAPP` — a previa cita essa vendedora, entao o registro e o
+     * resultado do envio tambem precisam cita-la.
+     */
+    semWhatsapp: string[] = [],
   ): Promise<ResultadoPreparo> {
     // SO AS PONTAS. O espaco interno e da gestao: "Falta  9 mil" com dois
     // espacos chega com dois espacos, porque o recado sai byte a byte.
@@ -152,6 +173,7 @@ export class RecadoDaGestaoService {
       limpo,
       gerarCodigo(),
       alvos,
+      semWhatsapp,
     );
 
     // O TEXTO NAO ENTRA NO LOG. So o id e a contagem — e o bastante para
@@ -223,6 +245,11 @@ export class RecadoDaGestaoService {
           usuarioId,
           texto,
           selecao.alcancadas.map((v) => v.id),
+          // A sem WhatsApp vira LINHA ja fechada, e nao fica fora da tabela:
+          // a previa a cita, entao o resultado do envio e a consulta do dia
+          // seguinte tambem a citam. Antes de 30/11 ela desaparecia depois da
+          // previa, e o resultado dizia "Enviado para 6" sem ressalva.
+          selecao.semWhatsapp.map((v) => v.id),
         );
 
         switch (r.status) {
@@ -248,7 +275,7 @@ export class RecadoDaGestaoService {
             ];
             if (selecao.semWhatsapp.length > 0) {
               linhas.push(
-                `${listar(selecao.semWhatsapp)} ` +
+                `${listar(selecao.semWhatsapp.map((v) => v.nome))} ` +
                   `${selecao.semWhatsapp.length === 1 ? 'está' : 'estão'} ` +
                   'sem WhatsApp cadastrado e não vai receber.',
               );
@@ -284,6 +311,19 @@ export class RecadoDaGestaoService {
 
         const r = await this.enviarRecado.execute({ aviso, solicitante });
 
+        // JA SAIU NAO E "NAO CONSEGUI". Outro envio levou este aviso antes —
+        // as vendedoras ESTAO com o recado. Dizer "nao consegui entregar"
+        // aqui faria a gestora avisar de novo por fora, e elas receberiam
+        // duas vezes por causa de uma frase errada.
+        if (r.jaSaiu) {
+          return {
+            mensagem:
+              'NÃO ENVIEI DE NOVO — esse recado já tinha saído, e as ' +
+              'vendedoras já receberam. Diga isso a ela, e não prepare outro ' +
+              'sem ela pedir.',
+          };
+        }
+
         const ressalvas = r.naoEntregues.map(
           (n) =>
             n.motivo === 'SEM_WHATSAPP'
@@ -296,6 +336,8 @@ export class RecadoDaGestaoService {
             mensagem: [
               'NÃO ENVIEI — não consegui entregar a ninguém.',
               ...ressalvas,
+              'Esse código já não vale mais: se ela quiser tentar de novo, ' +
+                'prepare o recado outra vez.',
             ].join(' '),
           };
         }
@@ -312,7 +354,12 @@ export class RecadoDaGestaoService {
       consultarAvisos: async ({ dias }: { dias?: number }) => {
         const janela = janelaDeDias(dias);
         const desde = new Date(Date.now() - janela * 86_400_000);
-        const lista = await this.repo.enviados(desde, TETO_LEITURA);
+        // O DONO ENTRA NO WHERE, como em toda leitura desta familia. Sem ele,
+        // quem gerencia uma equipe leria o recado da administracao palavra por
+        // palavra e os nomes de vendedoras fora do recorte dela — o que o
+        // `verLoja` existe para barrar nas outras ferramentas. Abrir isso para
+        // toda a gestao e uma decisao, nao um descuido: ver a porta.
+        const lista = await this.repo.enviados(usuarioId, desde, TETO_LEITURA);
 
         if (lista.length === 0) {
           return {
@@ -370,11 +417,7 @@ export class RecadoDaGestaoService {
         : `${capitalizar(quando)} — ninguém recebeu.`,
     ];
     for (const n of naoRecebeu) {
-      linhas.push(
-        n.estado === 'SEM_WHATSAPP'
-          ? `A ${n.nome} estava sem WhatsApp cadastrado e não recebeu.`
-          : `A ${n.nome} não recebeu — a mensagem não saiu.`,
-      );
+      linhas.push(fraseDoNaoRecebeu(n.nome, n.estado));
     }
     // O TEXTO VOLTA, decifrado da coluna. E a razao de a tabela existir.
     linhas.push(`Texto: "${aviso.texto}"`);
@@ -390,7 +433,7 @@ export class RecadoDaGestaoService {
  * quem acabou de pedir "manda para a Beatriz".
  */
 function naoHaParaQuem(selecao: {
-  semWhatsapp: string[];
+  semWhatsapp: { nome: string }[];
   naoAchados: string[];
 }): string {
   if (selecao.naoAchados.length > 0) {
@@ -409,6 +452,36 @@ function naoHaParaQuem(selecao: {
   return (
     'NÃO PREPAREI — não há vendedora ativa para receber o recado. Diga isso a ela.'
   );
+}
+
+/**
+ * Por que ela nao recebeu, na consulta — uma frase por estado.
+ *
+ * ==========================================================================
+ * `PREVISTO` TEM FRASE PROPRIA, e nao e detalhe.
+ *
+ * Ele significa "nao sei o que aconteceu com ela": a linha ficou para tras
+ * porque o `fecharDestinatario` falhou depois de um envio bem-sucedido — o
+ * catch dele e deliberadamente silencioso, porque registro nao e entrega — ou
+ * porque o processo morreu no meio do laco.
+ *
+ * Cair no "a mensagem nao saiu" seria a consulta AFIRMAR que uma vendedora
+ * nao recebeu algo que ela pode ter lido. Entre dizer errado e dizer "nao
+ * consegui confirmar", a segunda e a unica honesta.
+ * ==========================================================================
+ */
+function fraseDoNaoRecebeu(
+  nome: string,
+  estado: Destinatario['estado'],
+): string {
+  switch (estado) {
+    case 'SEM_WHATSAPP':
+      return `A ${nome} estava sem WhatsApp cadastrado e não recebeu.`;
+    case 'FALHOU':
+      return `A ${nome} não recebeu — a mensagem não saiu.`;
+    default:
+      return `Da ${nome} eu não consegui confirmar o envio.`;
+  }
 }
 
 /** "1 vendedora", "6 vendedoras". */

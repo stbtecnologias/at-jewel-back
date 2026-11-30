@@ -44,7 +44,12 @@ describe('EnviarRecadoUseCase', () => {
     repo = {
       rascunhar: jest.fn(),
       rascunhoPorCodigo: jest.fn(),
-      previstos: jest.fn().mockResolvedValue(['v1', 'v2', 'v3']),
+      destinatarios: jest.fn().mockResolvedValue([
+        { vendedoraId: 'v1', estado: 'PREVISTO', enviadoEm: null },
+        { vendedoraId: 'v2', estado: 'PREVISTO', enviadoEm: null },
+        { vendedoraId: 'v3', estado: 'PREVISTO', enviadoEm: null },
+      ]),
+      reservar: jest.fn().mockResolvedValue(true),
       fecharDestinatario: jest.fn().mockResolvedValue(undefined),
       fecharAviso: jest.fn().mockResolvedValue(undefined),
       enviados: jest.fn().mockResolvedValue([]),
@@ -103,7 +108,7 @@ describe('EnviarRecadoUseCase', () => {
     ]);
     const s = await uc.selecionar(null);
     expect(s.alcancadas.map((v) => v.nome)).toEqual(['Maria', 'Carla']);
-    expect(s.semWhatsapp).toEqual(['Joana']);
+    expect(s.semWhatsapp).toEqual([{ id: 'v2', nome: 'Joana' }]);
   });
 
   it('nome pedido estreita dentro do alcance', async () => {
@@ -117,6 +122,30 @@ describe('EnviarRecadoUseCase', () => {
     expect(s.alcancadas).toEqual([]);
     expect(s.naoAchados).toEqual(['Beatriz']);
   });
+
+  /*
+   * O RECORTE QUE VOLTAVA A ALCANCAR TODAS — achado na revisao de 30/11.
+   *
+   * `casaComNome` devolve true PARA QUALQUER NOME quando o termo se reduz a
+   * nada depois de tirar a cola (de, da, a, o, e, loja, empresa, filial...).
+   * "manda so para a Maria e a Joana" chega do modelo como
+   * ['Maria','e','Joana'] — divisao plausivel — e o 'e' casava com as sete:
+   * o recorte que devia SUBTRAIR alcancava todas, e a previa nao dizia nada.
+   */
+  it('termo que e so cola nao alcanca ninguem — vira nao achado', async () => {
+    const s = await uc.selecionar(null, ['Maria', 'e', 'Joana']);
+    expect(s.alcancadas.map((v) => v.nome)).toEqual(['Maria', 'Joana']);
+    expect(s.naoAchados).toEqual(['e']);
+  });
+
+  it.each(['loja', 'empresa', 'a', 'de', '.'])(
+    'pedir so "%s" nao vira envio para todas',
+    async (termo) => {
+      const s = await uc.selecionar(null, [termo]);
+      expect(s.alcancadas).toEqual([]);
+      expect(s.naoAchados).toEqual([termo]);
+    },
+  );
 
   it('o mesmo nome pedido duas vezes nao duplica o envio', async () => {
     const s = await uc.selecionar(null, ['Maria', 'maria']);
@@ -136,6 +165,101 @@ describe('EnviarRecadoUseCase', () => {
   // execute — o envio
   // ======================================================================
 
+
+  // ======================================================================
+  // A SEM WHATSAPP TEM DE APARECER NO RESULTADO — anti-meta do desenho,
+  // achada na revisao de 30/11.
+  //
+  // Ela saia da selecao no preparo e nunca mais voltava: a previa a citava,
+  // o resultado do envio dizia so "Enviado para 6" sem ressalva nenhuma, e a
+  // consulta do dia seguinte mostrava seis destinatarias como se nao houvesse
+  // setima. O desenho diz o contrario, com todas as letras: "Vendedora sem
+  // WhatsApp cadastrado tem de aparecer no resultado."
+  //
+  // Agora ela nasce como LINHA, ja fechada como SEM_WHATSAPP no preparo — que
+  // e a leitura mais literal de "PREVISTO nasce no preparo: e a previa
+  // gravada". Nada e enviado a ela, e as duas leituras a enxergam.
+  // ======================================================================
+
+  it('a sem WhatsApp gravada no preparo entra no resultado, sem tentativa de envio', async () => {
+    repo.destinatarios.mockResolvedValue([
+      { vendedoraId: 'v1', estado: 'PREVISTO', enviadoEm: null },
+      { vendedoraId: 'v2', estado: 'PREVISTO', enviadoEm: null },
+      { vendedoraId: 'v9', estado: 'SEM_WHATSAPP', enviadoEm: null },
+    ]);
+
+    const r = await uc.execute({ aviso: AVISO, solicitante: 'Fernanda' });
+
+    expect(gateway.enviarTexto).toHaveBeenCalledTimes(2);
+    expect(r.enviadas).toEqual(['Joana', 'Maria']);
+    expect(r.naoEntregues).toEqual([
+      { nome: 'Beatriz', motivo: 'SEM_WHATSAPP' },
+    ]);
+    // E NAO FECHA DE NOVO quem ja estava fechada: a linha dela ja tem o
+    // estado real desde o preparo.
+    expect(repo.fecharDestinatario).not.toHaveBeenCalledWith(
+      'a-1',
+      'v9',
+      expect.anything(),
+    );
+  });
+
+  it('os nomes saem em ordem de nome, a mesma da previa', async () => {
+    repo.destinatarios.mockResolvedValue([
+      { vendedoraId: 'v3', estado: 'PREVISTO', enviadoEm: null },
+      { vendedoraId: 'v1', estado: 'PREVISTO', enviadoEm: null },
+      { vendedoraId: 'v2', estado: 'PREVISTO', enviadoEm: null },
+    ]);
+
+    const r = await uc.execute({ aviso: AVISO, solicitante: 'Fernanda' });
+
+    // A previa lista por nome (`listar` e nome ASC). A ordem de envio sai da
+    // chave da tabela, que e uuid — e nao pode vazar para o que ela le.
+    expect(r.enviadas).toEqual(['Carla', 'Joana', 'Maria']);
+  });
+
+  it('todas sem WhatsApp: nada e enviado e o resultado nomeia as tres', async () => {
+    repo.destinatarios.mockResolvedValue([
+      { vendedoraId: 'v1', estado: 'SEM_WHATSAPP', enviadoEm: null },
+      { vendedoraId: 'v2', estado: 'SEM_WHATSAPP', enviadoEm: null },
+      { vendedoraId: 'v3', estado: 'SEM_WHATSAPP', enviadoEm: null },
+    ]);
+
+    const r = await uc.execute({ aviso: AVISO, solicitante: 'Fernanda' });
+
+    expect(gateway.enviarTexto).not.toHaveBeenCalled();
+    expect(r.enviadas).toEqual([]);
+    expect(r.naoEntregues).toHaveLength(3);
+  });
+
+  // ======================================================================
+  // O MESMO CODIGO EM DOIS ENVIOS SIMULTANEOS — revisao de 30/11.
+  //
+  // `resgatar` le e `execute` manda; nada reivindicava a linha no meio. Duas
+  // mensagens da mesma gestora processadas em paralelo achavam as duas o
+  // mesmo RASCUNHO e as sete vendedoras recebiam o recado DUAS VEZES, sem
+  // desfazer. Agora quem reivindica e o banco, com um UPDATE condicional:
+  // quem perder a corrida ve zero linhas afetadas e nao manda nada.
+  // ======================================================================
+
+  it('reivindica o aviso ANTES de mandar', async () => {
+    await uc.execute({ aviso: AVISO, solicitante: 'Fernanda' });
+    expect(repo.reservar).toHaveBeenCalledWith('a-1');
+    expect(repo.reservar.mock.invocationCallOrder[0]).toBeLessThan(
+      gateway.enviarTexto.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('perder a corrida pela reserva nao manda nada', async () => {
+    repo.reservar.mockResolvedValue(false);
+
+    const r = await uc.execute({ aviso: AVISO, solicitante: 'Fernanda' });
+
+    expect(gateway.enviarTexto).not.toHaveBeenCalled();
+    expect(registrar.execute).not.toHaveBeenCalled();
+    expect(r.jaSaiu).toBe(true);
+    expect(r.enviadas).toEqual([]);
+  });
   it('manda para os PREVISTOS do rascunho, um a um', async () => {
     await uc.execute({ aviso: AVISO, solicitante: 'Fernanda' });
     expect(gateway.enviarTexto).toHaveBeenCalledTimes(3);
@@ -147,7 +271,7 @@ describe('EnviarRecadoUseCase', () => {
     await uc.execute({ aviso: AVISO, solicitante: 'Fernanda' });
     expect(gateway.enviarTexto).toHaveBeenCalledWith(
       'chat-1',
-      'Aviso da Fernanda:\n\n"Bom dia, gente."',
+      'Aviso de Fernanda:\n\n"Bom dia, gente."',
       'ELENA',
     );
   });
@@ -163,14 +287,12 @@ describe('EnviarRecadoUseCase', () => {
     expect(gateway.resolverChatId).toHaveBeenCalledWith('85999990000');
   });
 
-  it('rascunho sem previsto nenhum nao manda nada', async () => {
-    repo.previstos.mockResolvedValue([]);
+  it('rascunho sem destinataria nenhuma nao manda nada', async () => {
+    repo.destinatarios.mockResolvedValue([]);
     const r = await uc.execute({ aviso: AVISO, solicitante: 'Fernanda' });
     expect(gateway.enviarTexto).not.toHaveBeenCalled();
     expect(r.enviadas).toEqual([]);
-    // E NAO FECHA o aviso: ENVIADO sem ninguem ter recebido seria a coluna
-    // mentindo para quem for investigar depois.
-    expect(repo.fecharAviso).not.toHaveBeenCalled();
+    // SEM EVENTO: `recado_enviado` sem uma entrega seria evento mentindo.
     expect(registrar.execute).not.toHaveBeenCalled();
   });
 
@@ -212,11 +334,10 @@ describe('EnviarRecadoUseCase', () => {
     expect(r.naoEntregues).toEqual([{ nome: 'Joana', motivo: 'FALHOU' }]);
   });
 
-  it('fecha cada destinataria com o resultado real, e o aviso no fim', async () => {
+  it('fecha cada destinataria com o resultado real', async () => {
     await uc.execute({ aviso: AVISO, solicitante: 'Fernanda' });
     expect(repo.fecharDestinatario).toHaveBeenCalledTimes(3);
     expect(repo.fecharDestinatario).toHaveBeenCalledWith('a-1', 'v1', 'ENVIADO');
-    expect(repo.fecharAviso).toHaveBeenCalledWith('a-1');
   });
 
   it('grava UMA linha de evento por recado, com o aviso como correlacao', async () => {
@@ -248,10 +369,18 @@ describe('EnviarRecadoUseCase', () => {
     expect(r.enviadas).toHaveLength(3);
   });
 
-  it('fechamento do aviso que estoura nao transforma enviado em falhou', async () => {
-    repo.fecharAviso.mockRejectedValue(new Error('banco fora'));
-    const r = await uc.execute({ aviso: AVISO, solicitante: 'Fernanda' });
-    expect(r.enviadas).toHaveLength(3);
+  /*
+   * A RESERVA QUE ESTOURA ACONTECE ANTES DO ENVIO, entao deixar a excecao
+   * subir e seguro E honesto: nada saiu. E a Anastasia dizer "nao consegui" e
+   * verdade — diferente de estourar DEPOIS do WhatsApp, que e o caso que os
+   * try/catch de baixo existem para cobrir.
+   */
+  it('falha ao reivindicar o aviso nao manda nada', async () => {
+    repo.reservar.mockRejectedValue(new Error('banco fora'));
+    await expect(
+      uc.execute({ aviso: AVISO, solicitante: 'Fernanda' }),
+    ).rejects.toThrow('banco fora');
+    expect(gateway.enviarTexto).not.toHaveBeenCalled();
   });
 
   it('sem nome de quem pediu, o envelope diz que o aviso e da gestao', async () => {

@@ -37,6 +37,11 @@ export type TipoEventoAgente =
   // pergunta ja nao tinha resposta. Este registro existe porque a Equipe AT
   // pediu para enxergar quando ela acontece (requisito RN-01(g), 28/09/2026).
   | 'consulta_restrita'
+  // A gestao mandou um recado para as vendedoras, pela Helena — 30/11/2026.
+  // UMA linha por recado, nao por vendedora: o detalhe por vendedora mora em
+  // `avisos_destinatarios`, e o texto cifrado em `avisos.texto`. O payload leva
+  // so `canal` e `origem`.
+  | 'recado_enviado'
   // Sofia — SLA e seguranca
   | 'sla_violado_repasse'
   | 'sla_violado_primeiro_contato'
@@ -67,6 +72,7 @@ export const TIPOS_EVENTO_VALIDOS: readonly TipoEventoAgente[] = [
   'catalogo_atualizado',
   'imagem_gerada',
   'consulta_restrita',
+  'recado_enviado',
   'sla_violado_repasse',
   'sla_violado_primeiro_contato',
   'relatorio_gerado',

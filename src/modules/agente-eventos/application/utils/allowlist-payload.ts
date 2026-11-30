@@ -53,7 +53,10 @@ export const CHAVES_PAYLOAD_PERMITIDAS: ReadonlySet<string> = new Set<string>([
   // PARTIR DE ONDE o aviso saiu, para separar disparo humano de automatico
   // quando o agendador existir.
   'canal', // meio do aviso: whatsapp | email
-  'origem', // quem disparou: painel | agendador | webhook
+  // 'anastasia' entrou em 30/11 com o recado da gestao: ele se escreve nas DUAS
+  // portas dela (painel e WhatsApp), entao 'painel' seria falso na metade dos
+  // casos — o que e verdade nas duas e onde o recado foi escrito.
+  'origem', // quem disparou: painel | anastasia | agendador | webhook
 
   // --- Consulta restrita da vendedora (RN-01g), 28/09/2026 ---
   // Rotulo FECHADO: 'quantidade' | 'custo'. Nunca o texto da pergunta — ele

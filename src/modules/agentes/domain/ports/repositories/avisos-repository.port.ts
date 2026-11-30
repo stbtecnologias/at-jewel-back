@@ -66,6 +66,19 @@ export interface IAvisosRepository {
     texto: string,
     codigo: string,
     alvos: string[],
+    /**
+     * Quem ja se sabe que NAO tem por onde receber.
+     *
+     * Nasce como linha ja fechada em `SEM_WHATSAPP`, e nao fora da tabela. E a
+     * leitura literal de "PREVISTO nasce no preparo: e a previa gravada" — a
+     * previa cita essa vendedora, entao o registro tambem tem de cita-la.
+     *
+     * Antes de 30/11 ela ficava de fora e desaparecia: o resultado do envio
+     * dizia "Enviado para 6" sem ressalva, e a consulta do dia seguinte
+     * mostrava seis destinatarias como se nao houvesse setima. O desenho diz o
+     * contrario com todas as letras.
+     */
+    semWhatsapp?: string[],
   ): Promise<Aviso>;
 
   /**
@@ -81,8 +94,38 @@ export interface IAvisosRepository {
     codigo: string,
   ): Promise<Aviso | null>;
 
-  /** Os PREVISTOS do aviso, na ordem em que entraram. */
-  previstos(avisoId: string): Promise<string[]>;
+  /**
+   * TODAS as destinatarias do aviso, com o estado de cada uma.
+   *
+   * Nao so as `PREVISTO`: o envio precisa enxergar as que ja nasceram
+   * `SEM_WHATSAPP` no preparo para poder dizer que elas nao receberam.
+   *
+   * A ORDEM E ESTAVEL, MAS E A DA CHAVE (uuid) — nao e a do cadastro. Quem
+   * mostra nome para gente ordena por nome, que e a ordem da previa; deixar a
+   * ordem da chave vazar para o que a gestao le faria o resultado sair numa
+   * ordem e a previa noutra.
+   */
+  destinatarios(avisoId: string): Promise<Destinatario[]>;
+
+  /**
+   * Reivindica o aviso para ESTE envio: RASCUNHO -> ENVIADO, com `enviado_em`.
+   *
+   * ========================================================================
+   * E A TRAVA CONTRA O ENVIO DUPLO, e e o banco que a faz — nao um `if`.
+   *
+   * `resgatar` le e o envio manda; sem reivindicar no meio, duas mensagens da
+   * mesma gestora processadas em paralelo achavam as duas o mesmo RASCUNHO, e
+   * as sete vendedoras recebiam o recado DUAS VEZES. Nao ha desfazer.
+   *
+   * Devolve `false` quando ninguem foi afetado — ou seja, quando outro envio
+   * ja levou este aviso. Quem recebe `false` nao manda nada.
+   *
+   * VEM ANTES DO ENVIO, e nao depois. `enviado_em` marca o instante do
+   * despacho; se o processo morrer no meio do laco, as linhas que sobraram em
+   * `PREVISTO` dizem exatamente ate onde ele foi.
+   * ========================================================================
+   */
+  reservar(avisoId: string): Promise<boolean>;
 
   /** Fecha uma destinataria com o resultado real do envio dela. */
   fecharDestinatario(
@@ -91,11 +134,22 @@ export interface IAvisosRepository {
     estado: ResultadoDestinatario,
   ): Promise<void>;
 
-  /** RASCUNHO -> ENVIADO, com `enviado_em`. */
-  fecharAviso(avisoId: string): Promise<void>;
-
-  /** Os avisos ENVIADOS a partir de `desde`, mais recente primeiro. */
+  /**
+   * Os avisos ENVIADOS por aquela pessoa, a partir de `desde`, mais recente
+   * primeiro.
+   *
+   * O DONO ENTRA NO WHERE, como em toda leitura desta familia e como na
+   * `lembretes`. Sem ele, quem gerencia uma equipe leria o recado da
+   * administracao palavra por palavra ("falta 9 mil em vendas") e os nomes de
+   * vendedoras fora do recorte dela — justamente o que o `verLoja` existe para
+   * barrar nas outras ferramentas.
+   *
+   * Se um dia a casa quiser que recado seja observabilidade de toda a gestao,
+   * isso e uma DECISAO: tirar o dono daqui e escrever o porque. Nao e descuido
+   * de quem leu este arquivo.
+   */
   enviados(
+    solicitanteId: string,
     desde: Date,
     limite: number,
   ): Promise<{ aviso: Aviso; destinatarios: Destinatario[] }[]>;

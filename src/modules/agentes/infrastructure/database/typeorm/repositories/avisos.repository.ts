@@ -22,6 +22,7 @@ export class AvisosRepository implements IAvisosRepository {
     texto: string,
     codigo: string,
     alvos: string[],
+    semWhatsapp: string[] = [],
   ): Promise<Aviso> {
     // ====================================================================
     // UMA TRANSACAO, e nao tres escritas soltas.
@@ -47,16 +48,26 @@ export class AvisosRepository implements IAvisosRepository {
         }),
       );
 
-      if (alvos.length > 0) {
-        await m.insert(
-          AvisoDestinatarioOrmEntity,
-          alvos.map((vendedoraId) => ({
-            avisoId: salvo.id,
-            vendedoraId,
-            estado: 'PREVISTO' as const,
-            enviadoEm: null,
-          })),
-        );
+      // AS DUAS LISTAS NASCEM JUNTAS. A sem WhatsApp entra JA FECHADA — a
+      // previa citou essa vendedora, entao o registro tem de cita-la, e
+      // `previstos` nao a devolve, entao nada e enviado a ela.
+      const linhas = [
+        ...alvos.map((vendedoraId) => ({
+          avisoId: salvo.id,
+          vendedoraId,
+          estado: 'PREVISTO' as const,
+          enviadoEm: null,
+        })),
+        ...semWhatsapp.map((vendedoraId) => ({
+          avisoId: salvo.id,
+          vendedoraId,
+          estado: 'SEM_WHATSAPP' as const,
+          // Sem hora: nada foi enviado, e gravar a hora faria a coluna mentir.
+          enviadoEm: null,
+        })),
+      ];
+      if (linhas.length > 0) {
+        await m.insert(AvisoDestinatarioOrmEntity, linhas);
       }
 
       return paraDominio(salvo);
@@ -79,13 +90,18 @@ export class AvisosRepository implements IAvisosRepository {
     return linha ? paraDominio(linha) : null;
   }
 
-  async previstos(avisoId: string): Promise<string[]> {
-    const linhas = await this.destinatarios().find({
-      where: { avisoId, estado: 'PREVISTO' },
-      // A ordem em que entraram — e a ordem do cadastro que a previa mostrou.
+  async destinatarios(avisoId: string): Promise<Destinatario[]> {
+    const linhas = await this.tabelaDeDestinatarios().find({
+      where: { avisoId },
+      // Ordem ESTAVEL, mas e a da chave (uuid) e nao a do cadastro. Quem
+      // mostra nome para gente ordena por nome — ver a porta.
       order: { vendedoraId: 'ASC' },
     });
-    return linhas.map((l) => l.vendedoraId);
+    return linhas.map((l) => ({
+      vendedoraId: l.vendedoraId,
+      estado: l.estado,
+      enviadoEm: l.enviadoEm,
+    }));
   }
 
   async fecharDestinatario(
@@ -95,25 +111,35 @@ export class AvisosRepository implements IAvisosRepository {
   ): Promise<void> {
     // `enviadoEm` so no ENVIADO: em SEM_WHATSAPP e FALHOU nada chegou, e
     // gravar a hora ali faria a coluna mentir para quem investigar depois.
-    await this.destinatarios().update(
+    await this.tabelaDeDestinatarios().update(
       { avisoId, vendedoraId },
       estado === 'ENVIADO' ? { estado, enviadoEm: new Date() } : { estado },
     );
   }
 
-  async fecharAviso(avisoId: string): Promise<void> {
-    await this.repo.update(
+  async reservar(avisoId: string): Promise<boolean> {
+    // O `estado = 'RASCUNHO'` NO WHERE E A TRAVA. Dois envios simultaneos com
+    // o mesmo codigo chegam aqui; o primeiro afeta uma linha, o segundo afeta
+    // zero e desiste. Conferir depois de buscar nao serviria: a janela entre a
+    // leitura e o UPDATE e exatamente onde o envio duplo cabia.
+    const r = await this.repo.update(
       { id: avisoId, estado: 'RASCUNHO' },
       { estado: 'ENVIADO', enviadoEm: new Date() },
     );
+    return (r.affected ?? 0) > 0;
   }
 
   async enviados(
+    solicitanteId: string,
     desde: Date,
     limite: number,
   ): Promise<{ aviso: Aviso; destinatarios: Destinatario[] }[]> {
     const avisos = await this.repo.find({
-      where: { estado: 'ENVIADO', enviadoEm: MoreThanOrEqual(desde) },
+      where: {
+        solicitanteId,
+        estado: 'ENVIADO',
+        enviadoEm: MoreThanOrEqual(desde),
+      },
       order: { enviadoEm: 'DESC' },
       take: limite,
     });
@@ -121,7 +147,7 @@ export class AvisosRepository implements IAvisosRepository {
 
     // Uma consulta para todas as destinatarias, e nao uma por aviso: o teto
     // de `limite` avisos viraria `limite` idas ao banco.
-    const linhas = await this.destinatarios().find({
+    const linhas = await this.tabelaDeDestinatarios().find({
       where: { avisoId: In(avisos.map((a) => a.id)) },
       order: { vendedoraId: 'ASC' },
     });
@@ -143,7 +169,7 @@ export class AvisosRepository implements IAvisosRepository {
     }));
   }
 
-  private destinatarios(): Repository<AvisoDestinatarioOrmEntity> {
+  private tabelaDeDestinatarios(): Repository<AvisoDestinatarioOrmEntity> {
     return this.repo.manager.getRepository(AvisoDestinatarioOrmEntity);
   }
 }

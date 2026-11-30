@@ -1,4 +1,9 @@
-import { casaComNome, normalizarNome, preferirExato } from './nome-exato';
+import {
+  casaComNome,
+  normalizarNome,
+  preferirExato,
+  temPalavraDeBusca,
+} from './nome-exato';
 
 /**
  * ==========================================================================
@@ -241,5 +246,57 @@ describe('as formas de dizer a mesma empresa', () => {
     // Guarda contra alguém "simplificar" tirando o mapa: a normalização
     // sozinha nunca vai inventar a palavra que falta no cadastro.
     expect(casaComNome(SP, 'São Paulo')).toBe(false);
+  });
+});
+
+/**
+ * O TERMO QUE CASA COM TODO MUNDO — 30/11/2026.
+ *
+ * ==========================================================================
+ * `casaComNome` devolve `true` PARA QUALQUER NOME quando o termo de busca se
+ * reduz a nada depois de tirar a COLA. Isso é deliberado — "as vendas da
+ * loja" não deve estreitar empresa nenhuma — e é seguro em quem só OFERECE
+ * candidatos para uma pergunta de desambiguação.
+ *
+ * Mas o recado da gestão AGE sobre o resultado. Lá, "manda só para a Maria e
+ * a Joana" chega do modelo como `['Maria','e','Joana']` — divisão plausível
+ * —, e o `'e'` casaria com as sete: o recorte que devia SUBTRAIR voltaria a
+ * alcançar todas, sem nada na prévia dizendo que o pedido foi ignorado.
+ *
+ * `temPalavraDeBusca` existe para quem age poder perguntar ANTES se o termo
+ * diz alguma coisa. A armadilha fica nomeada em vez de descoberta de novo.
+ * ==========================================================================
+ */
+describe('temPalavraDeBusca', () => {
+  it('termo com nome de gente diz alguma coisa', () => {
+    expect(temPalavraDeBusca('Joana')).toBe(true);
+    expect(temPalavraDeBusca('Maria Clara')).toBe(true);
+  });
+
+  it.each(['e', 'de', 'da', 'a', 'o', 'loja', 'empresa', 'filial', 'unidade'])(
+    'o termo "%s" é só cola e não diz nada',
+    (termo) => {
+      expect(temPalavraDeBusca(termo)).toBe(false);
+      // A contraprova: e por isso que ele casa com qualquer nome.
+      expect(casaComNome('Joana', termo)).toBe(true);
+    },
+  );
+
+  it('vazio, espaço e pontuação não dizem nada', () => {
+    expect(temPalavraDeBusca('')).toBe(false);
+    expect(temPalavraDeBusca('   ')).toBe(false);
+    expect(temPalavraDeBusca('.')).toBe(false);
+    expect(temPalavraDeBusca('-')).toBe(false);
+  });
+
+  it('cola junto de nome continua dizendo o nome', () => {
+    expect(temPalavraDeBusca('a Joana')).toBe(true);
+    expect(temPalavraDeBusca('loja de SP')).toBe(true);
+  });
+
+  it('respeita apelido, como o casaComNome', () => {
+    // Sem o apelido "sp" é palavra e já diz algo; o teste que importa é o
+    // apelido que RESOLVE para um nome de cadastro.
+    expect(temPalavraDeBusca('sp', { sp: 'AT JEWEL LTDA - SP' })).toBe(true);
   });
 });

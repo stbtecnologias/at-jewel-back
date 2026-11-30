@@ -40,9 +40,9 @@ describe('RecadoDaGestaoService', () => {
     repo = {
       rascunhar: jest.fn().mockResolvedValue(avisoFalso()),
       rascunhoPorCodigo: jest.fn().mockResolvedValue(avisoFalso()),
-      previstos: jest.fn().mockResolvedValue([]),
+      destinatarios: jest.fn().mockResolvedValue([]),
+      reservar: jest.fn().mockResolvedValue(true),
       fecharDestinatario: jest.fn().mockResolvedValue(undefined),
-      fecharAviso: jest.fn().mockResolvedValue(undefined),
       enviados: jest.fn().mockResolvedValue([]),
     } as unknown as jest.Mocked<IAvisosRepository>;
     enviarRecado = {
@@ -58,7 +58,24 @@ describe('RecadoDaGestaoService', () => {
   it('monta o texto com a origem dita e o recado entre aspas', () => {
     expect(
       RecadoDaGestaoService.montarTexto('Fernanda', 'Bom dia, gente.'),
-    ).toBe('Aviso da Fernanda:\n\n"Bom dia, gente."');
+    ).toBe('Aviso de Fernanda:\n\n"Bom dia, gente."');
+  });
+
+  /*
+   * "Aviso DA Thiago" e "Aviso da Fernanda Souza Lima" eram as duas formas de
+   * errar: o artigo chuta o genero, e o nome do cadastro inteiro nao e como
+   * ninguem se chama. Sete vendedoras leriam as duas.
+   */
+  it('nao chuta o genero de quem pediu', () => {
+    expect(RecadoDaGestaoService.montarTexto('Thiago', 'Bom dia.')).toBe(
+      'Aviso de Thiago:\n\n"Bom dia."',
+    );
+  });
+
+  it('usa o primeiro nome, como o aviso da vendedora faz', () => {
+    expect(
+      RecadoDaGestaoService.montarTexto('Fernanda Souza Lima', 'Bom dia.'),
+    ).toBe('Aviso de Fernanda:\n\n"Bom dia."');
   });
 
   it('sem nome de quem pediu, diz que o aviso e da gestao', () => {
@@ -101,6 +118,7 @@ describe('RecadoDaGestaoService', () => {
       'Bom dia.',
       expect.any(String),
       ['v1', 'v2'],
+      [],
     );
   });
 
