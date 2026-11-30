@@ -729,7 +729,16 @@ export type PrepararAvisoHandler = (input: {
 }>;
 
 export type EnviarAvisoHandler = (input: {
-  codigo: string;
+  /**
+   * O codigo da previa — OPCIONAL.
+   *
+   * Omitido significa "manda a previa que ela acabou de aprovar": o unico
+   * rascunho vivo dela. Existe porque a memoria da conversa guarda o texto
+   * das mensagens e NAO o resultado das ferramentas — no turno do "pode" o
+   * modelo ja nao tem o codigo, e exigi-lo obrigava uma volta inteira de
+   * preparo so para reave-lo.
+   */
+  codigo?: string;
 }) => Promise<{ mensagem: string }>;
 
 export type ConsultarAvisosHandler = (input: {

@@ -93,6 +93,52 @@ describe('RecadoDaGestaoService.handlers', () => {
     expect(r.mensagem).toMatch(/[A-HJ-NP-Z2-9]{6}/);
   });
 
+  // ======================================================================
+  // ELA CONFIRMOU DUAS VEZES — 30/11, no WhatsApp dele:
+  //
+  //   "Quero enviar: Feliz Natal!"  -> prévia, "Posso enviar?"
+  //   "pode"                        -> "Confirmando... Posso enviar?"
+  //   "pode"                        -> enviado
+  //
+  // O MOTIVO NÃO É O MODELO SER CHATO. A memória da conversa guarda só o
+  // TEXTO das mensagens, não o resultado das ferramentas — então no turno do
+  // "pode" ele já não tem o código, e precisa preparar de novo só para reavê-lo.
+  // E a prévia que eu devolvia mandava, SEMPRE, mostrar e perguntar. Então ele
+  // perguntava de novo, obediente.
+  //
+  // O CONSERTO USA O QUE JÁ EXISTE: o preparo sabe se o código NASCEU agora ou
+  // foi REAPROVEITADO. Reaproveitado significa que ela JÁ VIU esta prévia — e
+  // aí a instrução é outra: se ela confirmou, manda agora.
+  // ======================================================================
+
+  it('previa NOVA manda mostrar e perguntar uma vez', async () => {
+    const r = await h.prepararAviso({ texto: 'Feliz Natal!' });
+    expect(r.mensagem).toContain('pergunte UMA vez');
+    expect(r.codigoNovo).toBe('ABCDEF');
+  });
+
+  it('previa REAPROVEITADA manda enviar, e nao perguntar de novo', async () => {
+    repo.rascunhoDoDono.mockResolvedValue(
+      avisoFalso({ codigo: 'ABCDEF', texto: 'Feliz Natal!' }),
+    );
+    repo.destinatarios.mockResolvedValue(
+      SETE.map((v) => ({
+        vendedoraId: v.id,
+        estado: 'PREVISTO' as const,
+        enviadoEm: null,
+      })),
+    );
+
+    const r = await h.prepararAviso({ texto: 'Feliz Natal!' });
+
+    expect(r.mensagem).toContain('JÁ VIU');
+    expect(r.mensagem).toContain('ABCDEF');
+    expect(r.mensagem).not.toContain('pergunte UMA vez');
+    // E o codigo NAO e anunciado como novo: e isso que deixa o envio sair no
+    // mesmo turno, em vez de a trava recusar.
+    expect(r.codigoNovo).toBeUndefined();
+  });
+
   it('a previa lista os nomes de quem vai receber', async () => {
     const r = await h.prepararAviso({ texto: 'Bom dia, gente.' });
     expect(r.mensagem).toContain('Maria');
@@ -295,5 +341,85 @@ describe('RecadoDaGestaoService.handlers', () => {
     repo.enviados.mockResolvedValue([umAviso, umAviso, umAviso]);
     await h.consultarAvisos({});
     expect(vendedoras.buscarPorId).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * ENVIAR SEM O CÓDIGO — 30/11/2026, depois do "não queria confirmar 2 vezes".
+ *
+ * ============================================================================
+ * O MODELO SÓ PREPARAVA DE NOVO PORQUE NÃO TINHA O CÓDIGO.
+ *
+ * A memória da conversa guarda o TEXTO das mensagens, não o resultado das
+ * ferramentas. No turno do "pode", o código da prévia já não estava em lugar
+ * nenhum que o modelo pudesse ler — então ele preparava outra vez só para
+ * reavê-lo, e isso é o que abria espaço para ele perguntar de novo.
+ *
+ * Com o código OPCIONAL, a confirmação dela é UMA chamada: `enviar_aviso` sem
+ * argumento nenhum manda o único rascunho vivo dela. E é seguro porque rascunho
+ * vivo só existe se a prévia foi mostrada, e porque é no máximo UM por pessoa —
+ * garantido pelo índice único parcial da migração 78, não por um `if`.
+ * ============================================================================
+ */
+describe('RecadoDaGestaoService.handlers — enviar sem o código', () => {
+  let repo: jest.Mocked<IAvisosRepository>;
+  let enviarRecado: jest.Mocked<EnviarRecadoUseCase>;
+  let h: Required<FerramentasDoRecado>;
+
+  const VIVO = avisoFalso({ id: 'a-7', codigo: 'VIVO22', texto: 'Feliz Natal!' });
+
+  beforeEach(() => {
+    repo = {
+      rascunhar: jest.fn(),
+      rascunhoPorCodigo: jest.fn().mockResolvedValue(null),
+      rascunhoDoDono: jest.fn().mockResolvedValue(VIVO),
+      destinatarios: jest.fn().mockResolvedValue([]),
+      reservar: jest.fn(),
+      fecharDestinatario: jest.fn(),
+      enviados: jest.fn().mockResolvedValue([]),
+    } as unknown as jest.Mocked<IAvisosRepository>;
+
+    enviarRecado = {
+      selecionar: jest.fn(),
+      execute: jest.fn().mockResolvedValue({
+        enviadas: ['Aline'],
+        naoEntregues: [],
+        jaSaiu: false,
+      }),
+    } as unknown as jest.Mocked<EnviarRecadoUseCase>;
+
+    h = new RecadoDaGestaoService(repo, enviarRecado, {
+      buscarPorId: jest.fn(),
+    } as never).handlers('u1', 'Lucas', null) as Required<FerramentasDoRecado>;
+  });
+
+  it('sem código, manda o único rascunho vivo dela', async () => {
+    const r = await h.enviarAviso({});
+
+    expect(repo.rascunhoDoDono).toHaveBeenCalledWith('u1');
+    expect(enviarRecado.execute).toHaveBeenCalledWith({
+      aviso: VIVO,
+      solicitante: 'Lucas',
+    });
+    expect(r.mensagem).toContain('Enviado');
+  });
+
+  it('sem código e sem rascunho vivo: não manda e diz o que fazer', async () => {
+    repo.rascunhoDoDono.mockResolvedValue(null);
+
+    const r = await h.enviarAviso({});
+
+    expect(enviarRecado.execute).not.toHaveBeenCalled();
+    expect(r.mensagem).toContain('NÃO ENVIEI');
+  });
+
+  /* Com código, o caminho antigo continua: o dono E o código no WHERE. */
+  it('com código, segue perguntando pelo código daquele dono', async () => {
+    repo.rascunhoPorCodigo.mockResolvedValue(VIVO);
+
+    await h.enviarAviso({ codigo: 'vivo22 ' });
+
+    expect(repo.rascunhoPorCodigo).toHaveBeenCalledWith('u1', 'VIVO22');
+    expect(repo.rascunhoDoDono).not.toHaveBeenCalled();
   });
 });

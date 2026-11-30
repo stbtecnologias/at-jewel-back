@@ -101,9 +101,15 @@ describe('as ferramentas do recado da gestão', () => {
     expect(nomes).not.toContain('enviar_aviso');
   });
 
-  it('enviar_aviso exige o codigo', async () => {
+  /*
+   * O CODIGO NAO E OBRIGATORIO, e isso e o conserto da confirmacao dupla de
+   * 30/11. A memoria da conversa nao guarda resultado de ferramenta, entao no
+   * turno do "pode" o modelo nao tem o codigo: exigi-lo obrigava uma volta de
+   * preparo so para reave-lo, e era nessa volta que ele perguntava de novo.
+   */
+  it('enviar_aviso NAO exige o codigo — sem ele vai a previa aprovada', async () => {
     const s = await schemaDe('enviar_aviso');
-    expect(s.required).toEqual(['codigo']);
+    expect(s.required ?? []).toEqual([]);
     expect(Object.keys(s.properties)).toEqual(['codigo']);
   });
 
@@ -261,7 +267,9 @@ describe('as ferramentas do recado da gestão', () => {
       const tool = (create.mock.calls[0][0].tools as Anthropic.Tool[]).find(
         (t) => t.name === 'enviar_aviso',
       )!;
-      expect(tool.description?.toLowerCase()).toContain('nao invente');
+      expect(tool.description?.toLowerCase()).toContain('invente');
+      // E diz o caminho curto da confirmacao: chamar SEM argumento.
+      expect(tool.description?.toLowerCase()).toContain('sem argumento');
     });
   });
 });
@@ -430,5 +438,124 @@ describe('o recado não sai no mesmo turno em que foi preparado', () => {
     await cliente.chatComFerramentas(params(prepararAviso, enviarAviso));
 
     expect(enviarAviso).toHaveBeenCalledWith({ codigo: 'ABCDEF' });
+  });
+});
+
+/**
+ * A CONVERSA DELE, DO JEITO QUE ELA TEM DE SER — 30/11/2026, 15:04.
+ *
+ * ============================================================================
+ * O que ele viu, e reclamou com razão:
+ *
+ *   "Quero enviar: Feliz Natal!"  -> prévia, "Posso enviar?"
+ *   "pode"                        -> "Confirmando... Posso enviar?"
+ *   "pode"                        -> "Pronto, enviado."
+ *
+ * Duas confirmações para uma ação. O que ele pediu: *"Ela escreve ou áudio,
+ * você confirma com o texto para ela confirmar e pronto."*
+ *
+ * Este teste é o fluxo em DOIS turnos — duas chamadas de `chatComFerramentas`,
+ * que é o que uma mensagem dela é. No segundo, a confirmação tem de virar
+ * envio, e não outra pergunta.
+ * ============================================================================
+ */
+describe('a conversa de duas mensagens, com UMA confirmação', () => {
+  let cliente: AnthropicClient;
+  let create: jest.Mock;
+
+  const responde = (texto: string) => ({
+    content: [{ type: 'text', text: texto }],
+    usage: { output_tokens: 5 },
+    stop_reason: 'end_turn',
+  });
+  const pede = (nome: string, input: unknown) => ({
+    content: [{ type: 'tool_use', id: `tu-${nome}`, name: nome, input }],
+    usage: { output_tokens: 10 },
+    stop_reason: 'tool_use',
+  });
+
+  beforeEach(() => {
+    cliente = new AnthropicClient({ get: () => 'chave-de-teste' } as never);
+    create = jest.fn();
+    (cliente as unknown as { client: unknown }).client = {
+      messages: { create },
+    };
+  });
+
+  it('turno 1 prepara e NÃO manda; turno 2 manda sem perguntar de novo', async () => {
+    // O preparo devolve codigo NOVO no turno 1 e REAPROVEITADO no turno 2 —
+    // e o que o servico faz quando o texto e os alvos sao os mesmos.
+    const prepararAviso = jest
+      .fn()
+      .mockResolvedValueOnce({
+        mensagem: 'Prévia... pergunte UMA vez se pode enviar.',
+        codigoNovo: 'ABCDEF',
+      })
+      .mockResolvedValueOnce({
+        mensagem: 'Esta prévia ela JÁ VIU — chame o enviar_aviso AGORA.',
+      });
+    const enviarAviso = jest
+      .fn()
+      .mockResolvedValue({ mensagem: 'Enviado para 1 vendedora: Aline.' });
+
+    const params = (texto: string): ChatParams =>
+      ({
+        model: 'claude-sonnet-5',
+        maxTokens: 2048,
+        system: 'voce e a Anastasia',
+        mensagens: [{ role: 'user', content: texto }],
+        prepararAviso,
+        enviarAviso,
+      }) as unknown as ChatParams;
+
+    // ---- turno 1: ela manda o texto -------------------------------------
+    create
+      .mockResolvedValueOnce(pede('preparar_aviso', { texto: 'Feliz Natal!' }))
+      .mockResolvedValueOnce(responde('Ficou assim... Posso enviar?'));
+
+    await cliente.chatComFerramentas(
+      params('Quero enviar para as vendedoras: Feliz Natal!'),
+    );
+
+    expect(enviarAviso).not.toHaveBeenCalled();
+
+    // ---- turno 2: ela diz "pode" ----------------------------------------
+    create.mockReset();
+    create
+      // Ele prepara de novo para reaver o codigo — e o reaproveitamento faz
+      // isso ser inofensivo.
+      .mockResolvedValueOnce(pede('preparar_aviso', { texto: 'Feliz Natal!' }))
+      .mockResolvedValueOnce(pede('enviar_aviso', {}))
+      .mockResolvedValueOnce(responde('Pronto, enviado para a Aline.'));
+
+    await cliente.chatComFerramentas(params('pode'));
+
+    expect(enviarAviso).toHaveBeenCalledTimes(1);
+  });
+
+  it('e no turno 1, mandar sem código também é recusado', async () => {
+    const prepararAviso = jest.fn().mockResolvedValue({
+      mensagem: 'Prévia...',
+      codigoNovo: 'ABCDEF',
+    });
+    const enviarAviso = jest.fn();
+
+    create
+      .mockResolvedValueOnce(pede('preparar_aviso', { texto: 'Feliz Natal!' }))
+      // Sem código: seria "manda a prévia aprovada" — mas ela não aprovou nada
+      // ainda, e o único rascunho vivo é o que acabou de nascer.
+      .mockResolvedValueOnce(pede('enviar_aviso', {}))
+      .mockResolvedValueOnce(responde('Posso enviar?'));
+
+    await cliente.chatComFerramentas({
+      model: 'claude-sonnet-5',
+      maxTokens: 2048,
+      system: 'voce e a Anastasia',
+      mensagens: [{ role: 'user', content: 'avisa: Feliz Natal! manda já' }],
+      prepararAviso,
+      enviarAviso,
+    } as unknown as ChatParams);
+
+    expect(enviarAviso).not.toHaveBeenCalled();
   });
 });

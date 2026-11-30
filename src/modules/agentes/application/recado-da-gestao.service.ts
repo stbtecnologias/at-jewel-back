@@ -75,8 +75,17 @@ export interface FerramentasDoRecado {
     texto: string;
     /** Nomes, quando ela estreitar: "so para a Maria e a Joana". */
     vendedoras?: string[];
-  }) => Promise<{ mensagem: string }>;
-  enviarAviso?: (i: { codigo: string }) => Promise<{ mensagem: string }>;
+  }) => Promise<{
+    mensagem: string;
+    /**
+     * O codigo, SO quando ele acabou de nascer — ausente no preparo que
+     * reaproveitou o rascunho. E o que diz ao cliente do LLM se aquela previa
+     * ela JA VIU. Ver `codigosNascidosAgora` no `anthropic.client.ts`.
+     */
+    codigoNovo?: string;
+  }>;
+  /** Sem `codigo` = "manda a previa que ela acabou de aprovar". */
+  enviarAviso?: (i: { codigo?: string }) => Promise<{ mensagem: string }>;
   consultarAvisos?: (i: { dias?: number }) => Promise<{ mensagem: string }>;
 }
 
@@ -326,7 +335,10 @@ export class RecadoDaGestaoService {
             };
           case 'OK': {
             const linhas = [
-              'Prévia do recado — NÃO ENVIEI ainda.',
+              r.codigoNovo
+                ? 'Prévia do recado — NÃO ENVIEI ainda.'
+                : 'Esta prévia ela JÁ VIU — é a mesma de antes, mesmo texto e ' +
+                  'mesmas destinatárias.',
               '',
               RecadoDaGestaoService.montarTexto(solicitante, r.aviso.texto),
               '',
@@ -345,14 +357,34 @@ export class RecadoDaGestaoService {
                 `Não achei no cadastro: ${listar(selecao.naoAchados)}.`,
               );
             }
+            // ============================================================
+            // A INSTRUCAO DEPENDE DE ELA JA TER VISTO, e isso conserta a
+            // confirmacao dupla de 30/11.
+            //
+            // A memoria da conversa guarda so o TEXTO das mensagens, nao o
+            // resultado das ferramentas: no turno do "pode" o modelo ja nao
+            // tem o codigo, e prepara de novo so para reave-lo. Com a
+            // instrucao fixa em "mostre e pergunte", ele perguntava outra
+            // vez — obediente, e redundante.
+            //
+            // Reaproveitado significa que existia rascunho dela com ESTE
+            // texto e ESTES alvos, e a unica forma de existir e a previa ter
+            // sido mostrada antes. Entao "ela ja viu" e verdade, e a ordem
+            // passa a ser: se ela confirmou, manda.
+            // ============================================================
             linhas.push(
               '',
-              'Mostre a prévia a ela, com o texto exatamente assim, e ' +
-                'pergunte UMA vez se pode enviar. Quando ela responder que ' +
-                'pode, chame o enviar_aviso com o código ' +
-                `${r.aviso.codigo} — sem preparar de novo e sem pedir ` +
-                'confirmação outra vez. Se ela quiser mudar o texto, aí sim ' +
-                'prepare de novo.',
+              r.codigoNovo
+                ? 'Mostre a prévia a ela, com o texto exatamente assim, e ' +
+                    'pergunte UMA vez se pode enviar. Quando ela responder ' +
+                    `que pode, chame o enviar_aviso com o código ${r.aviso.codigo} ` +
+                    '— sem preparar de novo e sem pedir confirmação outra ' +
+                    'vez. Se ela quiser mudar o texto, aí sim prepare de novo.'
+                : 'Se a última mensagem dela foi uma confirmação ("pode", ' +
+                    '"manda", "sim", "isso mesmo"), chame o enviar_aviso ' +
+                    `AGORA com o código ${r.aviso.codigo}. NÃO pergunte de ` +
+                    'novo e NÃO repita a prévia: ela já respondeu. Só volte a ' +
+                    'perguntar se ela mudou o texto ou para quem vai.',
             );
             return {
               mensagem: linhas.join('\n'),
@@ -365,8 +397,24 @@ export class RecadoDaGestaoService {
         }
       },
 
-      enviarAviso: async ({ codigo }: { codigo: string }) => {
-        const aviso = await this.resgatar(usuarioId, codigo);
+      enviarAviso: async ({ codigo }: { codigo?: string }) => {
+        // ==============================================================
+        // SEM CODIGO = "manda a previa que ela acabou de aprovar".
+        //
+        // A memoria da conversa guarda o TEXTO das mensagens, nao o
+        // resultado das ferramentas: no turno do "pode" o modelo ja nao tem
+        // o codigo. Exigi-lo obrigava ele a preparar de novo so para
+        // reave-lo, e era essa volta que abria espaco para ele perguntar
+        // outra vez — a confirmacao dupla de 30/11.
+        //
+        // E seguro porque rascunho vivo so existe se a previa FOI mostrada,
+        // e porque e no maximo UM por pessoa — o indice unico parcial da
+        // migracao 78, nao um `if`. Entao nao ha ambiguidade sobre qual
+        // recado "manda" significa.
+        // ==============================================================
+        const aviso = codigo?.trim()
+          ? await this.resgatar(usuarioId, codigo)
+          : await this.repo.rascunhoDoDono(usuarioId);
         if (!aviso) {
           // O codigo nao bate com rascunho nenhum DELA. Pode ser codigo
           // inventado pelo modelo, codigo de uma previa que ela ja

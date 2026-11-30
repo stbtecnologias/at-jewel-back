@@ -1836,7 +1836,7 @@ const ENVIAR_AVISO_TOOL: Anthropic.Tool = {
   name: 'enviar_aviso',
   description:
     'Envia, pela Helena, o recado que o preparar_aviso ja montou. Use ASSIM QUE ela confirmar a previa ("pode", "pode mandar", "manda", "isso mesmo", "sim") — e so isso, sem preparar de novo e sem pedir mais nenhuma confirmacao. ' +
-    'So funciona com o codigo que o preparar_aviso devolveu. NAO INVENTE CODIGO e nao reaproveite codigo de uma previa que ela mandou ajustar. ' +
+    'NA CONFIRMACAO DELA, CHAME SEM ARGUMENTO NENHUM: eu mando a previa que ela acabou de aprovar. Passe o codigo apenas se tiver um na mao e quiser ser explicito — e nunca INVENTE um. ' +
     'Se nao houver previa, chame preparar_aviso primeiro e mostre a previa — nao envie direto. ' +
     'Depois, repasse o resultado como eu devolver, inclusive quem nao recebeu: nao diga que foi para todas se eu disser que uma ficou de fora.',
   input_schema: {
@@ -1844,10 +1844,10 @@ const ENVIAR_AVISO_TOOL: Anthropic.Tool = {
     properties: {
       codigo: {
         type: 'string',
-        description: 'O codigo que o preparar_aviso devolveu, como veio.',
+        description:
+          'O codigo que o preparar_aviso devolveu, como veio. OMITA na confirmacao dela: sem codigo eu mando a previa aprovada.',
       },
     },
-    required: ['codigo'],
   },
 };
 
@@ -3515,7 +3515,17 @@ export class AnthropicClient implements ILlmClient {
         // mesmo texto reaproveita o rascunho e devolve o MESMO codigo, que
         // nao esta neste conjunto — e a confirmacao dela anda.
         // ================================================================
-        if (tetos.codigosNascidosAgora.has(codigoPedido)) {
+        // SEM CODIGO, A TRAVA OLHA SE NASCEU ALGUM AGORA. Rascunho vivo e no
+        // maximo UM por pessoa, entao se um codigo nasceu neste turno o
+        // rascunho vivo E ele — e mandar sem codigo mandaria justamente a
+        // previa que ninguem leu.
+        const semCodigoEAcabouDePreparar =
+          !codigoPedido && tetos.codigosNascidosAgora.size > 0;
+
+        if (
+          semCodigoEAcabouDePreparar ||
+          tetos.codigosNascidosAgora.has(codigoPedido)
+        ) {
           toolResults.push({
             type: 'tool_result',
             tool_use_id: toolUse.id,
@@ -3530,9 +3540,9 @@ export class AnthropicClient implements ILlmClient {
         }
         toolResults.push(
           await this.executarLeitura(toolUse, undefined, async () => {
-            const e = toolUse.input as { codigo?: unknown };
             const r = await params.enviarAviso!({
-              codigo: String(e.codigo ?? '').slice(0, 12),
+              // Vazio segue vazio: e o "manda a previa aprovada".
+              codigo: codigoPedido || undefined,
             });
             return r.mensagem;
           }),
