@@ -1809,8 +1809,9 @@ const PREPARAR_AVISO_TOOL: Anthropic.Tool = {
   description:
     'Monta a PREVIA de um recado da gestao para as vendedoras e devolve um codigo. NAO ENVIA NADA. ' +
     'Use quando ela quiser avisar a equipe: "avisa as meninas que...", "manda um recado para as vendedoras", "comunica o recesso". ' +
-    'Use quando ela DER o texto: na primeira vez, e de novo se ela MUDAR o texto ou para quem vai. NAO prepare de novo so para enviar — para enviar, use o enviar_aviso com o codigo que eu ja devolvi. ' +
-    'NAO REESCREVA O TEXTO DELA: mande em "texto" exatamente o que ela digitou, com a pontuacao e o espacamento dela. Nao corrija, nao resuma, nao melhore. Eu monto o envelope ("Aviso da Fernanda:") e as aspas — nao os escreva. ' +
+    'Use quando ela DER o texto: na primeira vez, e de novo quando ela AJUSTAR. "ajusta o texto para X", "muda o texto", "troca para X", "deixa X em vez de Y" DEPOIS de uma previa de recado sao AJUSTE DO RECADO: prepare de novo com o texto novo, SEM PERGUNTAR se e recado ou capa de catalogo — a conversa ja disse. ' +
+    'NAO prepare de novo so para enviar — para enviar, use o enviar_aviso com o codigo que eu ja devolvi. ' +
+    'NAO REESCREVA O TEXTO DELA: mande em "texto" exatamente o que ela digitou, com a pontuacao e o espacamento dela. Nao corrija, nao resuma, nao melhore. Eu monto o envelope ("Aviso de Fernanda:") e as aspas — nao os escreva. ' +
     'Depois mostre a previa a ela do jeito que eu devolver e pergunte UMA VEZ se pode enviar. Uma confirmacao basta: nao invente segunda checagem, nao repita a previa, nao peca para ela confirmar de novo. ' +
     'Use "vendedoras" SO quando ela ESTREITAR ("so para a Maria e a Joana"). Se ela nao disser para quem, e para TODAS — nao pergunte para quem.',
   input_schema: {
@@ -1890,7 +1891,8 @@ const GESTAO_AJUSTAR_CATALOGO_TOOL: Anthropic.Tool = {
     'Use quando pedirem "muda o nome do catalogo para X", "troca o nome desse catalogo", "tira a AN2568 desse catalogo", "nao quero mais essa peca no catalogo". ' +
     'O NOME E O QUE VAI ESCRITO NA CAPA do PDF — mudar o nome muda a capa do proximo PDF. ' +
     'Em "tirar" mande os CODIGOS das pecas. Elas saem da edicao e do PDF, e da para devolver pelo painel: nada e apagado. ' +
-    'NAO use para criar catalogo (criar_catalogo), para gerar o PDF (gerar_pdf_do_catalogo) nem para trocar a capa — a capa nova ela manda como imagem, dizendo que e a capa.',
+    'NAO use para criar catalogo (criar_catalogo), para gerar o PDF (gerar_pdf_do_catalogo) nem para trocar a capa — a capa nova ela manda como imagem, dizendo que e a capa. ' +
+    'E NAO use para ajustar o texto de um RECADO para as vendedoras: "ajusta o texto" depois de uma previa de recado e preparar_aviso de novo, e nao mexe em catalogo nenhum. So entre aqui quando houver um CATALOGO na conversa.',
   input_schema: {
     type: 'object',
     properties: {

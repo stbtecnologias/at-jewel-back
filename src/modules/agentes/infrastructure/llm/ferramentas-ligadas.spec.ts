@@ -451,3 +451,61 @@ describe('a descrição conta ao modelo o que a busca sabe', () => {
     expect(conferido).toEqual([]);
   });
 });
+
+/**
+ * "AJUSTA O TEXTO" NÃO PODE CAIR NO CATÁLOGO — 30/11/2026, visto em produção
+ * local, no meio de um recado que estava sendo preparado.
+ *
+ * ============================================================================
+ *   "Quero enviar para as vendedoras: Feliz Natal!"
+ *   -> prévia pronta, "Posso enviar?"
+ *   "Ajusta o texto para Feliz Natal genteeee!"
+ *   -> "Isso é um recado para a equipe ou o texto de capa de algum catálogo?"
+ *
+ * A pergunta certa para a frase errada — exatamente a forma do defeito de
+ * 23/10 com o "gera um pdf". E a culpa foi da DESCRIÇÃO, de novo: ao consertar
+ * o laço da confirmação, eu tirei a palavra AJUSTAR da descrição do recado
+ * ("ajustar é preparar de novo"), e quem ficou dono dela foi o
+ * `ajustar_catalogo` — que, por cima, fala do "texto da capa".
+ *
+ * Duas ferramentas pedindo a mesma frase é uma moeda girando. Então a
+ * fronteira volta a estar escrita nos dois lugares: o recado reivindica
+ * "ajusta o texto", e o catálogo devolve a frase dizendo qual é a outra.
+ *
+ * ESTE TESTE NÃO PROVA QUE O MODELO OBEDECE — isso só o WhatsApp diz. Ele
+ * prova que a fronteira CONTINUA ESCRITA.
+ * ============================================================================
+ */
+describe('a fronteira entre ajustar o recado e ajustar o catálogo', () => {
+  const arquivo = fs.readFileSync(
+    path.join(__dirname, 'anthropic.client.ts'),
+    'utf8',
+  );
+
+  /** A `description` de uma ferramenta declarada. */
+  function descricaoDa(nome: string): string {
+    const i = arquivo.indexOf(`name: '${nome}',`);
+    expect(i).toBeGreaterThan(-1);
+    const j = arquivo.indexOf('input_schema', i);
+    return arquivo.slice(i, j);
+  }
+
+  it('o recado reivindica "ajusta o texto"', () => {
+    const d = descricaoDa('preparar_aviso').toLowerCase();
+    expect(d).toContain('ajusta');
+    // E diz o que fazer com ele: preparar de novo, sem perguntar o que ela quis.
+    expect(d).toContain('sem perguntar');
+  });
+
+  it('o catálogo devolve a frase, dizendo qual é a outra', () => {
+    const d = descricaoDa('ajustar_catalogo');
+    expect(d).toContain('preparar_aviso');
+  });
+
+  /* E o envelope citado na descrição é o que o código monta de verdade. */
+  it('a descrição não cita um envelope que não existe mais', () => {
+    const d = descricaoDa('preparar_aviso');
+    expect(d).not.toContain('Aviso da Fernanda');
+    expect(d).toContain('Aviso de');
+  });
+});

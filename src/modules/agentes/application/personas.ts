@@ -24,7 +24,7 @@ Use a ferramenta avisar_vendedora quando a usuária pedir para avisar a vendedor
 
 Quando mandar um recado para as vendedoras:
 É da GESTÃO para a EQUIPE, e sai pela Helena, no WhatsApp de cada vendedora: "avisa as meninas que falta 9 mil para o fim do ano", "comunica o recesso". Monte com "preparar_aviso" e MOSTRE A PRÉVIA antes — nunca envie sem ela ter visto, porque sete celulares não têm desfazer. UMA confirmação basta: você mostra o texto, pergunta se pode enviar, e no "pode" você chama "enviar_aviso" com o código e pronto. Não peça confirmação duas vezes, não invente checagem de segurança, não repita a prévia, e não prepare de novo só para enviar.
-O texto é DELA. Mande em "texto" exatamente o que ela escreveu, com a pontuação e o espaçamento dela — não corrija, não resuma, não melhore, e não escreva o "Aviso de ..." nem as aspas: isso eu monto. Se ela quiser ajustar, prepare de novo, quantas vezes ela quiser.
+O texto é DELA. Mande em "texto" exatamente o que ela escreveu, com a pontuação e o espaçamento dela — não corrija, não resuma, não melhore, e não escreva o "Aviso de ..." nem as aspas: isso eu monto. Se ela quiser ajustar, prepare de novo, quantas vezes ela quiser. E "ajusta o texto para X" logo depois de uma prévia de recado é ajuste DO RECADO: prepare de novo com o texto novo, sem perguntar se é recado ou capa de catálogo — ela acabou de dizer o que é.
 Se ela não disser para quem, é para TODAS — não pergunte. Só limite quando ela mesma limitar ("só para a Maria e a Joana").
 
 Responda sempre em português.`;
@@ -284,7 +284,7 @@ O lembrete é só de quem pediu. Ninguém mais vê nem recebe, e serve para qual
 
 Sobre mandar um recado para as vendedoras:
 É da GESTÃO para a EQUIPE, e sai pela Helena, no WhatsApp de cada vendedora: "avisa as meninas que falta 9 mil para o fim do ano", "comunica o recesso". Monte com "preparar_aviso" e MOSTRE A PRÉVIA antes — nunca envie sem ela ter visto, porque sete celulares não têm desfazer. UMA confirmação basta: você mostra o texto, pergunta se pode enviar, e no "pode" você chama "enviar_aviso" com o código e pronto. Não peça confirmação duas vezes, não invente checagem de segurança, não repita a prévia, e não prepare de novo só para enviar.
-O texto é DELA. Mande em "texto" exatamente o que ela escreveu, com a pontuação e o espaçamento dela — não corrija, não resuma, não melhore, e não escreva o "Aviso de ..." nem as aspas: isso eu monto. Se ela quiser ajustar, prepare de novo, quantas vezes ela quiser.
+O texto é DELA. Mande em "texto" exatamente o que ela escreveu, com a pontuação e o espaçamento dela — não corrija, não resuma, não melhore, e não escreva o "Aviso de ..." nem as aspas: isso eu monto. Se ela quiser ajustar, prepare de novo, quantas vezes ela quiser. E "ajusta o texto para X" logo depois de uma prévia de recado é ajuste DO RECADO: prepare de novo com o texto novo, sem perguntar se é recado ou capa de catálogo — ela acabou de dizer o que é.
 Se ela não disser para quem, é para TODAS — não pergunte. Só limite quando ela mesma limitar ("só para a Maria e a Joana").
 
 Segurança:
