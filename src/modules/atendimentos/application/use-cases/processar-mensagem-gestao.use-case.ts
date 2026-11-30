@@ -213,21 +213,29 @@ export class ProcessarMensagemGestaoUseCase {
       limparEHigienizar(msg.texto) ||
       '(me chamaram pelo nome no grupo, sem escrever mais nada)';
 
-    // ======================================================================
-    // AS VENDEDORAS QUE ELA ALCANCA — 28/09/2026. Vem do MESMO
-    // `EscopoVendasService` que a tela de Vendas usa: uma regra, duas portas.
-    // Sem isso, a gerente de um time veria o desempenho das vendedoras dos
-    // outros pelo WhatsApp e nao pelo painel — a mesma pergunta com resposta
-    // diferente conforme a porta.
-    //
-    // LIDA UMA VEZ, FORA DA MONTAGEM, desde 30/11: as ferramentas de negocio
-    // e o recado da gestao precisam da MESMA resposta. Duas leituras seriam
-    // duas idas ao banco para a mesma pergunta, e abririam a porta para elas
-    // discordarem no dia em que uma mudasse de argumento.
-    // ======================================================================
-    const equipe = await this.escopo.equipeDoUsuario(msg.usuarioId);
-
     try {
+      // ====================================================================
+      // AS VENDEDORAS QUE ELA ALCANCA — 28/09/2026. Vem do MESMO
+      // `EscopoVendasService` que a tela de Vendas usa: uma regra, duas
+      // portas. Sem isso, a gerente de um time veria o desempenho das
+      // vendedoras dos outros pelo WhatsApp e nao pelo painel — a mesma
+      // pergunta com resposta diferente conforme a porta.
+      //
+      // LIDA UMA VEZ, FORA DA MONTAGEM, desde 30/11: as ferramentas de
+      // negocio e o recado da gestao precisam da MESMA resposta. Duas
+      // leituras seriam duas idas ao banco para a mesma pergunta, e
+      // abririam a porta para elas discordarem no dia em que uma mudasse de
+      // argumento.
+      //
+      // E DENTRO DO `try`, QUE NAO E DETALHE. Isto vai ao banco. Fora do
+      // try, banco fora do ar faria a excecao subir por `execute()`, e o
+      // webhook ignora o que nao tem texto — a gestora ficaria esperando
+      // depois de ter visto o "digitando...". E a classe de defeito de
+      // 09/10, logo acima. Aqui dentro, o mesmo erro vira a frase de
+      // desculpa: ruim, mas e resposta.
+      // ====================================================================
+      const equipe = await this.escopo.equipeDoUsuario(msg.usuarioId);
+
       const { texto, fotos, arquivo, lista, semTexto } =
         await this.llm.chatComFerramentas({
           model: modeloDeIa(

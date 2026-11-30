@@ -314,3 +314,67 @@ describe('ProcessarMensagemGestaoUseCase — o recado da gestão', () => {
     expect(escopo.equipeDoUsuario).toHaveBeenCalledTimes(1);
   });
 });
+
+/**
+ * FALHA AO LER A EQUIPE NAO PODE VIRAR SILENCIO — 30/11/2026.
+ *
+ * ============================================================================
+ * DEFEITO QUE EU MESMO INTRODUZI NO MESMO DIA, ao icar a leitura da equipe
+ * para fora da montagem (ela passou a servir a dois montadores).
+ *
+ * A leitura ficou ANTES do `try`. O `EscopoVendasService` vai ao banco, e
+ * banco falha: com a leitura fora do try, a excecao sobe por `execute()` em
+ * vez de virar a frase de desculpa — e o webhook ignora o que nao tem texto.
+ * A gestora ficaria esperando depois de ter visto o "digitando...", que e
+ * EXATAMENTE a classe de defeito que este arquivo documenta em 09/10.
+ *
+ * Dentro do try, o mesmo erro vira "Nao consegui consultar isso agora", que e
+ * ruim mas e resposta.
+ * ============================================================================
+ */
+describe('ProcessarMensagemGestaoUseCase — a leitura da equipe que falha', () => {
+  it('erro ao ler a equipe vira frase de desculpa, e não exceção', async () => {
+    const llm = {
+      chatComFerramentas: jest
+        .fn()
+        .mockResolvedValue({ texto: 'ok', tokens: 1 }),
+      chat: jest.fn(),
+    };
+
+    const useCase = new ProcessarMensagemGestaoUseCase(
+      { montar: jest.fn(() => ({})) } as never,
+      { carregar: jest.fn(() => []), registrar: jest.fn() } as never,
+      { possui: jest.fn().mockResolvedValue(true) } as never,
+      {
+        equipeDoUsuario: jest
+          .fn()
+          .mockRejectedValue(new Error('banco fora do ar')),
+      } as never,
+      {
+        paraPrompt: jest.fn().mockResolvedValue(''),
+        handlers: jest.fn(() => ({})),
+      } as never,
+      { handlers: jest.fn(() => ({})) } as never,
+      { handlers: jest.fn(() => ({})) } as never,
+      llm as never,
+      { get: jest.fn(() => undefined) } as unknown as ConfigService,
+      { execute: jest.fn().mockResolvedValue(null) } as never,
+      {
+        guardar: jest.fn(),
+        guardarTexto: jest.fn(),
+        pegar: jest.fn(),
+        envelhecer: jest.fn(),
+      } as never,
+    );
+
+    const r = await useCase.execute({
+      usuarioId: 'ad-1',
+      nome: 'Fernanda',
+      role: 'ADMIN',
+      texto: 'avisa as meninas',
+    } as never);
+
+    expect(r.motivo).toBe('falha_agente');
+    expect(r.resposta.trim().length).toBeGreaterThan(0);
+  });
+});
