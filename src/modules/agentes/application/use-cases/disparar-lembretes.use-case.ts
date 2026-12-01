@@ -9,6 +9,7 @@ import { destinoDaVendedora } from '../../../vendedoras/domain/para-onde-falar';
 import type { AgenteDaCasa } from '../../../atendimento/domain/agente-da-casa';
 import { LEMBRETES_REPOSITORY } from '../../domain/ports/injection-tokens';
 import type {
+  CanalDoLembrete,
   DonoDoLembrete,
   ILembretesRepository,
   LembreteVencido,
@@ -111,7 +112,11 @@ export class DispararLembretesUseCase {
       return 'PERDIDO';
     }
 
-    const para = await this.paraOndeMandar(lembrete.dono, lembrete.id);
+    const para = await this.paraOndeMandar(
+      lembrete.dono,
+      lembrete.canal,
+      lembrete.id,
+    );
 
     if (para === 'DESLIGADO') {
       await this.lembretes.fechar(lembrete.id, 'PERDIDO');
@@ -149,6 +154,11 @@ export class DispararLembretesUseCase {
    * ouviria "me chama no outro numero" — a mesma razao do `avisar_vendedora`
    * desde 25/09.
    *
+   * E QUEM MANDA E O CANAL, NAO O TIPO DO DONO — migracao 80. Quem acumula os
+   * dois papeis tem dono USUARIO sempre, entao deduzir do dono fazia o pedido
+   * da Helena voltar pela Anastasia. Na Aline Pinho, cujo login esta num
+   * telefone DIFERENTE, isso entregava o aviso no outro aparelho.
+   *
    * DESLIGADO -> PERDIDO; SEM_DESTINO -> ADIADO. A distincao e a da migracao
    * 77: adiar e para o que pode mudar sozinho (um telefone que entra no
    * cadastro); conta desativada nao volta por conta propria, e o lembrete
@@ -160,9 +170,10 @@ export class DispararLembretesUseCase {
    */
   private async paraOndeMandar(
     dono: DonoDoLembrete,
+    canal: CanalDoLembrete,
     lembreteId: string,
   ): Promise<{ telefone: string; agente: AgenteDaCasa } | 'DESLIGADO' | 'SEM_DESTINO'> {
-    if (dono.tipo === 'USUARIO') {
+    if (canal === 'ANASTASIA' && dono.tipo === 'USUARIO') {
       const usuario = await this.admins.findById(dono.id);
 
       if (usuario && !usuario.ativo) {
@@ -180,14 +191,22 @@ export class DispararLembretesUseCase {
       return { telefone: usuario.telefone, agente: 'ANASTASIA' };
     }
 
-    const vendedora = await this.vendedoras.buscarPorId(dono.id);
+    // Canal HELENA: a vendedora e a dona, ou a VINCULADA ao dono — que e a
+    // mesma pessoa, so com o chapeu de gestao. Canal ANASTASIA com dono
+    // VENDEDORA nao existe (vendedora sem login nao alcanca aquele canal); se
+    // aparecer, entregar pela Helena e melhor que nao entregar.
+    const vendedora =
+      dono.tipo === 'VENDEDORA'
+        ? await this.vendedoras.buscarPorId(dono.id)
+        : await this.vendedoras.buscarPorAdminUserId(dono.id);
 
-    // Sumiu do cadastro: ADIADO, nao PERDIDO. O CASCADE da migracao 79 apaga
-    // os lembretes junto com a vendedora, entao chegar aqui com `null` e
-    // leitura de uma linha que esta saindo — nao e caso de encerrar na marra.
+    // Sumiu do cadastro, ou o vinculo foi desfeito entre o pedido e a hora:
+    // ADIADO, nao PERDIDO. O CASCADE da migracao 79 apaga os lembretes junto
+    // com a vendedora, entao chegar aqui com `null` e leitura de uma linha
+    // que esta saindo — ou de um cadastro que pode voltar.
     if (!vendedora) {
       this.logger.warn(
-        `Lembrete ${lembreteId}: a vendedora nao esta mais no cadastro.`,
+        `Lembrete ${lembreteId}: nao ha vendedora para entregar pela Helena.`,
       );
       return 'SEM_DESTINO';
     }

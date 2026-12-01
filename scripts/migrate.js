@@ -167,6 +167,7 @@ const MANIFESTO = {
   // A COLUNA, e nao o CHECK. As duas provariam a 79, mas a coluna e o que o
   // codigo le e escreve — e o marcador tem de falhar pelo motivo que importa.
   '79_lembretes_da_vendedora.sql':           { tipo: 'coluna',   alvo: 'lembretes.vendedora_id' },
+  '80_lembrete_por_onde_pediu.sql':          { tipo: 'coluna',   alvo: 'lembretes.canal' },
 };
 
 // ---------------------------------------------------------------------------

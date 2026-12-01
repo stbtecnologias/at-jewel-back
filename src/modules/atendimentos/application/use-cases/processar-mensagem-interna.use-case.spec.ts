@@ -666,10 +666,7 @@ describe('ProcessarMensagemInternaUseCase', () => {
       expect(params.system).toContain('LEMBRETE toca UMA vez');
       // O DONO SAI DO usuarioId, por closure: nenhuma ferramenta tem campo
       // "de quem" para o modelo preencher errado.
-      expect(lembretes.handlers).toHaveBeenCalledWith({
-        tipo: 'USUARIO',
-        id: 'ad-1',
-      });
+      expect(lembretes.handlers).toHaveBeenCalledWith({ tipo: 'USUARIO', id: 'ad-1' }, 'HELENA');
     });
 
     /**
@@ -694,10 +691,7 @@ describe('ProcessarMensagemInternaUseCase', () => {
       expect(params.guardarLembrete).toBeDefined();
       expect(params.meusLembretes).toBeDefined();
       expect(params.system).toContain('LEMBRETE toca UMA vez');
-      expect(lembretes.handlers).toHaveBeenCalledWith({
-        tipo: 'VENDEDORA',
-        id: 'vd-1',
-      });
+      expect(lembretes.handlers).toHaveBeenCalledWith({ tipo: 'VENDEDORA', id: 'vd-1' }, 'HELENA');
     });
 
     /* E SO O LEMBRETE. As ferramentas de gestao continuam atras da permissao:
@@ -752,10 +746,7 @@ describe('ProcessarMensagemInternaUseCase', () => {
 
         await escreve(instancia, GESTAO);
 
-        expect(lembretes.handlers).toHaveBeenCalledWith({
-          tipo: 'USUARIO',
-          id: 'ad-1',
-        });
+        expect(lembretes.handlers).toHaveBeenCalledWith({ tipo: 'USUARIO', id: 'ad-1' }, 'HELENA');
       });
 
       /* E SEM TER PASSADO PELA PORTA DA GESTAO. E o caso da Aline Pinho: o
@@ -769,10 +760,7 @@ describe('ProcessarMensagemInternaUseCase', () => {
 
         await escreve(instancia);
 
-        expect(lembretes.handlers).toHaveBeenCalledWith({
-          tipo: 'USUARIO',
-          id: 'ad-1',
-        });
+        expect(lembretes.handlers).toHaveBeenCalledWith({ tipo: 'USUARIO', id: 'ad-1' }, 'HELENA');
       });
 
       /* E TIRAR A PERMISSAO NAO PARTE A LISTA. Identidade nao depende de
@@ -786,10 +774,7 @@ describe('ProcessarMensagemInternaUseCase', () => {
 
         await escreve(instancia);
 
-        expect(lembretes.handlers).toHaveBeenCalledWith({
-          tipo: 'USUARIO',
-          id: 'ad-1',
-        });
+        expect(lembretes.handlers).toHaveBeenCalledWith({ tipo: 'USUARIO', id: 'ad-1' }, 'HELENA');
       });
 
       /* O INVERSO, QUE ERA O VAZAMENTO: telefone corporativo que por acaso
@@ -799,10 +784,7 @@ describe('ProcessarMensagemInternaUseCase', () => {
 
         await escreve(instancia, GESTAO);
 
-        expect(lembretes.handlers).toHaveBeenCalledWith({
-          tipo: 'VENDEDORA',
-          id: 'vd-1',
-        });
+        expect(lembretes.handlers).toHaveBeenCalledWith({ tipo: 'VENDEDORA', id: 'vd-1' }, 'HELENA');
         expect(lembretes.adotar).not.toHaveBeenCalled();
       });
 

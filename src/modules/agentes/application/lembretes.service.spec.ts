@@ -4,6 +4,7 @@ import {
   TETO_TEXTO,
 } from './lembretes.service';
 import type {
+  CanalDoLembrete,
   DonoDoLembrete,
   EstadoLembrete,
   ILembretesRepository,
@@ -41,17 +42,19 @@ const mesmoDono = (a: DonoDoLembrete, b: DonoDoLembrete) =>
   a.tipo === b.tipo && a.id === b.id;
 
 class RepoFalso implements ILembretesRepository {
-  linhas: Array<Lembrete & { dono: DonoDoLembrete }> = [];
+  linhas: Array<Lembrete & { dono: DonoDoLembrete; canal: CanalDoLembrete }> = [];
   private seq = 0;
 
   guardar(
     dono: DonoDoLembrete,
     texto: string,
     quando: Date,
+    canal: CanalDoLembrete,
   ): Promise<Lembrete> {
     const l = {
       id: `lem-${++this.seq}`,
       dono,
+      canal,
       texto,
       quando,
       estado: 'PENDENTE' as EstadoLembrete,
@@ -136,7 +139,9 @@ class RepoFalso implements ILembretesRepository {
   }
 }
 
-function semDono(l: Lembrete & { dono: DonoDoLembrete }): Lembrete {
+function semDono(
+  l: Lembrete & { dono: DonoDoLembrete; canal: CanalDoLembrete },
+): Lembrete {
   return { id: l.id, texto: l.texto, quando: l.quando, estado: l.estado };
 }
 
@@ -149,8 +154,8 @@ describe('LembretesService', () => {
     service = new LembretesService(repo as never);
   });
 
-  const meus = () => service.handlers(EU);
-  const dela = () => service.handlers(OUTRA_PESSOA);
+  const meus = () => service.handlers(EU, 'ANASTASIA');
+  const dela = () => service.handlers(OUTRA_PESSOA, 'ANASTASIA');
 
   describe('o isolamento', () => {
     beforeEach(async () => {
@@ -487,7 +492,7 @@ describe('o dono pode ser uma vendedora', () => {
   });
 
   it('guarda sob o dono VENDEDORA, e não sob um usuário', async () => {
-    await service.handlers(A_VENDEDORA).guardarLembrete({
+    await service.handlers(A_VENDEDORA, 'HELENA').guardarLembrete({
       texto: 'ligar para a Rosangela',
       quandoIso: DAQUI_A_UMA_HORA,
     });
@@ -496,15 +501,28 @@ describe('o dono pode ser uma vendedora', () => {
     expect(repo.linhas[0].dono).toEqual({ tipo: 'VENDEDORA', id: 'vend-1' });
   });
 
+  /* O CANAL E GRAVADO, e nao deduzido do dono depois. Para quem acumula os
+   * dois papeis as duas perguntas divergem, e e so o canal que diz onde ela
+   * estava quando pediu. */
+  it('grava o canal por onde ela pediu', async () => {
+    await service.handlers(EU, 'HELENA').guardarLembrete({
+      texto: 'ligar para a Rosangela',
+      quandoIso: DAQUI_A_UMA_HORA,
+    });
+
+    expect(repo.linhas[0].canal).toBe('HELENA');
+    expect(repo.linhas[0].dono).toEqual({ tipo: 'USUARIO', id: 'usuario-a' });
+  });
+
   /* O TIPO FAZ PARTE DA CHAVE, e não é decoração: sem ele, um id repetido
    * entre as duas tabelas juntaria duas pessoas na mesma lista. */
   it('mesmo id, tipos diferentes: listas diferentes', async () => {
     await service
-      .handlers({ tipo: 'USUARIO', id: 'x' })
+      .handlers({ tipo: 'USUARIO', id: 'x' }, 'ANASTASIA')
       .guardarLembrete({ texto: 'do usuário', quandoIso: DAQUI_A_UMA_HORA });
 
     const r = await service
-      .handlers({ tipo: 'VENDEDORA', id: 'x' })
+      .handlers({ tipo: 'VENDEDORA', id: 'x' }, 'HELENA')
       .meusLembretes();
 
     expect(r.linhas).toEqual(['Nenhum lembrete guardado.']);
@@ -516,13 +534,13 @@ describe('o dono pode ser uma vendedora', () => {
    * dono pronto e não tem como saber que dois donos são a mesma pessoa. */
   it('o teto vale também quando o dono é uma vendedora', async () => {
     for (let i = 0; i < TETO_PENDENTES; i++) {
-      await service.handlers(A_VENDEDORA).guardarLembrete({
+      await service.handlers(A_VENDEDORA, 'HELENA').guardarLembrete({
         texto: 'compromisso ' + i,
         quandoIso: DAQUI_A_UMA_HORA,
       });
     }
 
-    const r = await service.handlers(A_VENDEDORA).guardarLembrete({
+    const r = await service.handlers(A_VENDEDORA, 'HELENA').guardarLembrete({
       texto: 'mais um',
       quandoIso: DAQUI_A_UMA_HORA,
     });
@@ -533,7 +551,7 @@ describe('o dono pode ser uma vendedora', () => {
 
   describe('a adoção, quando a vendedora ganha login depois', () => {
     beforeEach(async () => {
-      await service.handlers(A_VENDEDORA).guardarLembrete({
+      await service.handlers(A_VENDEDORA, 'HELENA').guardarLembrete({
         texto: 'ligar para a Rosangela',
         quandoIso: DAQUI_A_UMA_HORA,
       });
@@ -543,14 +561,22 @@ describe('o dono pode ser uma vendedora', () => {
     it('move o que estava sob a vendedora para o login dela', async () => {
       expect(await service.adotar('usuario-a')).toBe(1);
 
-      const r = await service.handlers(EU).meusLembretes();
+      const r = await service.handlers(EU, 'ANASTASIA').meusLembretes();
       expect(r.linhas[0]).toContain('ligar para a Rosangela');
+    });
+
+    /* A ADOCAO MUDA O DONO E NAO O CANAL: ela continua recebendo por onde
+     * pediu. Era este o defeito que a coluna conserta. */
+    it('e a adoção não muda por onde o aviso vai sair', async () => {
+      await service.adotar('usuario-a');
+
+      expect(repo.linhas[0].canal).toBe('HELENA');
     });
 
     it('e some da lista da vendedora, que não é mais a dona', async () => {
       await service.adotar('usuario-a');
 
-      const r = await service.handlers(A_VENDEDORA).meusLembretes();
+      const r = await service.handlers(A_VENDEDORA, 'HELENA').meusLembretes();
       expect(r.linhas).toEqual(['Nenhum lembrete guardado.']);
     });
 
@@ -570,7 +596,7 @@ describe('o dono pode ser uma vendedora', () => {
 
       expect(await service.adotar('usuario-a')).toBe(0);
 
-      const r = await service.handlers(A_VENDEDORA).meusLembretes();
+      const r = await service.handlers(A_VENDEDORA, 'HELENA').meusLembretes();
       expect(r.linhas[0]).toContain('ligar para a Rosangela');
     });
   });

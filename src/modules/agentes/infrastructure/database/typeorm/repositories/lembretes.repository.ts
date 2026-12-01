@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, LessThanOrEqual, Repository } from 'typeorm';
 import type {
+  CanalDoLembrete,
   DonoDoLembrete,
   ILembretesRepository,
   Lembrete,
@@ -36,12 +37,14 @@ export class LembretesRepository implements ILembretesRepository {
     dono: DonoDoLembrete,
     texto: string,
     quando: Date,
+    canal: CanalDoLembrete,
   ): Promise<Lembrete> {
     const salvo = await this.repo.save(
       this.repo.create({
         ...ondeMora(dono),
         texto,
         quando,
+        canal,
         estado: 'PENDENTE',
       }),
     );
@@ -137,6 +140,7 @@ export class LembretesRepository implements ILembretesRepository {
       dono: (o.donoId
         ? { tipo: 'USUARIO', id: o.donoId }
         : { tipo: 'VENDEDORA', id: o.vendedoraId }) as DonoDoLembrete,
+      canal: o.canal,
       texto: o.texto,
       quando: o.quando,
     }));

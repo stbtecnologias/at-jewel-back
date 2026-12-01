@@ -25,6 +25,25 @@ export type EstadoLembrete = 'PENDENTE' | 'ENVIADO' | 'CANCELADO' | 'PERDIDO';
  * grava como USUARIO mesmo falando pela Helena. Uma pessoa, uma lista.
  * ==========================================================================
  */
+/**
+ * POR ONDE A PESSOA PEDIU — migracao 80, 01/12/2026.
+ *
+ * ==========================================================================
+ * NAO SE DEDUZ DO DONO, E A 80 NASCEU DE TENTAR.
+ *
+ * Ate ela o disparo escolhia o numero pelo tipo do dono: USUARIO saia pela
+ * Anastasia, VENDEDORA pela Helena. Para quem acumula os dois papeis o dono e
+ * sempre USUARIO — entao o lembrete pedido a HELENA voltava pela Anastasia.
+ *
+ * Na Nathalia, que tem um numero so, isso era errado de leve. Na Aline Pinho,
+ * cujo login esta num telefone DIFERENTE, o aviso chegava no outro aparelho.
+ *
+ * Sao duas perguntas distintas — "de quem e" e "por onde ela falou" — e elas
+ * divergem exatamente no caso em que o disparo precisava acertar.
+ * ==========================================================================
+ */
+export type CanalDoLembrete = 'HELENA' | 'ANASTASIA';
+
 export type DonoDoLembrete =
   | { tipo: 'USUARIO'; id: string }
   | { tipo: 'VENDEDORA'; id: string };
@@ -41,6 +60,8 @@ export interface Lembrete {
 export interface LembreteVencido {
   id: string;
   dono: DonoDoLembrete;
+  /** Por onde ela pediu — e por onde o aviso volta. */
+  canal: CanalDoLembrete;
   texto: string;
   quando: Date;
 }
@@ -68,7 +89,12 @@ export interface LembreteVencido {
  */
 export interface ILembretesRepository {
   /** Guarda um lembrete novo. Devolve o que ficou gravado. */
-  guardar(dono: DonoDoLembrete, texto: string, quando: Date): Promise<Lembrete>;
+  guardar(
+    dono: DonoDoLembrete,
+    texto: string,
+    quando: Date,
+    canal: CanalDoLembrete,
+  ): Promise<Lembrete>;
 
   /**
    * Os lembretes que ainda importam para o dono: PENDENTE e PERDIDO, do mais

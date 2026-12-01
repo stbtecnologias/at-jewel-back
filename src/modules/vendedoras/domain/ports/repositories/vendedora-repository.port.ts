@@ -21,6 +21,14 @@ export interface IVendedoraRepository {
   buscarPorEmailHash(hash: string): Promise<Vendedora | null>;
   buscarPorWhatsappHash(hash: string): Promise<Vendedora | null>;
   /**
+   * A vendedora VINCULADA a um login de painel — `admin_user_id`.
+   *
+   * E a afirmacao, feita no cadastro, de que o login e a vendedora sao a
+   * mesma pessoa. O disparo de lembrete a usa para entregar pela Helena o
+   * que foi pedido na Helena por quem acumula os dois papeis.
+   */
+  buscarPorAdminUserId(adminUserId: string): Promise<Vendedora | null>;
+  /**
    * O proximo codigo da casa: `VD-0001`, `VD-0002`...
    *
    * ====================================================================

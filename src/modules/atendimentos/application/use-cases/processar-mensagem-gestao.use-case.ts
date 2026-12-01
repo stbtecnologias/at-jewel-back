@@ -390,7 +390,10 @@ export class ProcessarMensagemGestaoUseCase {
           // E e o `usuarioId` que faz o escopo: ele entra por CLOSURE, entao
           // nenhuma das quatro ferramentas tem um campo "de quem" para o modelo
           // preencher errado.
-          ...this.lembretes.handlers({ tipo: 'USUARIO', id: msg.usuarioId }),
+          ...this.lembretes.handlers(
+            { tipo: 'USUARIO', id: msg.usuarioId },
+            'ANASTASIA',
+          ),
 
           // O RECADO DA GESTAO PARA A EQUIPE — 30/11/2026. Mesma familia dos
           // dois acima, e aqui pelo mesmo motivo: e sobre a PESSOA e o

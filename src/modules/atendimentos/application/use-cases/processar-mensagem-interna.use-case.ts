@@ -618,10 +618,10 @@ export class ProcessarMensagemInternaUseCase {
     if (!vendedora.id) return {};
 
     if (!vendedora.adminUserId) {
-      return this.lembretes.handlers({
-        tipo: 'VENDEDORA',
-        id: vendedora.id,
-      });
+      return this.lembretes.handlers(
+        { tipo: 'VENDEDORA', id: vendedora.id },
+        'HELENA',
+      );
     }
 
     // A ADOCAO, quando a vendedora ganhou login DEPOIS de ja ter lembretes:
@@ -648,10 +648,12 @@ export class ProcessarMensagemInternaUseCase {
       );
     }
 
-    return this.lembretes.handlers({
-      tipo: 'USUARIO',
-      id: vendedora.adminUserId,
-    });
+    // O CANAL E 'HELENA' MESMO COM DONO USUARIO, e e a razao da migracao 80:
+    // ela pediu aqui, e e aqui que o aviso tem de voltar.
+    return this.lembretes.handlers(
+      { tipo: 'USUARIO', id: vendedora.adminUserId },
+      'HELENA',
+    );
   }
 
   /**

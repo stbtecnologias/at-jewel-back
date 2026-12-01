@@ -7,7 +7,10 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { encryptedTransformer } from '../../../../../../shared/database/transformers/encrypted-column.transformer';
-import type { EstadoLembrete } from '../../../../domain/ports/repositories/lembretes-repository.port';
+import type {
+  CanalDoLembrete,
+  EstadoLembrete,
+} from '../../../../domain/ports/repositories/lembretes-repository.port';
 
 /** Ver a migracao 73. */
 @Entity('lembretes')
@@ -57,6 +60,14 @@ export class LembreteOrmEntity {
 
   @Column({ type: 'timestamptz' })
   quando: Date;
+
+  /**
+   * Por onde ela PEDIU — ver `CanalDoLembrete`. Sem default no banco, de
+   * proposito: caminho que esquecer de dizer o canal quebra na hora, em vez
+   * de gravar 'ANASTASIA' em silencio e trazer de volta o defeito da 80.
+   */
+  @Column({ type: 'varchar', length: 20 })
+  canal: CanalDoLembrete;
 
   @Column({ type: 'varchar', length: 20 })
   estado: EstadoLembrete;

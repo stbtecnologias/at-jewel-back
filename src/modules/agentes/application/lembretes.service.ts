@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { LEMBRETES_REPOSITORY } from '../domain/ports/injection-tokens';
 import type {
+  CanalDoLembrete,
   DonoDoLembrete,
   ILembretesRepository,
   Lembrete,
@@ -95,6 +96,7 @@ export class LembretesService {
     dono: DonoDoLembrete,
     texto: string,
     quandoIso: string,
+    canal: CanalDoLembrete,
   ): Promise<ResultadoGuardar> {
     const limpo = texto.trim().replace(/\s+/g, ' ');
     if (!limpo) return { status: 'VAZIO' };
@@ -111,7 +113,7 @@ export class LembretesService {
       return { status: 'CHEIO', teto: TETO_PENDENTES };
     }
 
-    const lembrete = await this.repo.guardar(dono, limpo, quando);
+    const lembrete = await this.repo.guardar(dono, limpo, quando, canal);
     // O TEXTO NAO ENTRA NO LOG. So o id — e o bastante para investigar.
     this.logger.log(`Lembrete ${lembrete.id} guardado.`);
     return { status: 'OK', lembrete };
@@ -187,7 +189,7 @@ export class LembretesService {
    * mesma regra de `mensagemDoAgendamento`: o veredito vem primeiro, para a
    * agente nao anunciar sucesso sobre um resultado negativo.
    */
-  handlers(dono: DonoDoLembrete) {
+  handlers(dono: DonoDoLembrete, canal: CanalDoLembrete) {
     const listaNumerada = (itens: Lembrete[]) =>
       itens.map((l, i) => `${i + 1}. ${linhaDe(l)}`);
 
@@ -199,7 +201,7 @@ export class LembretesService {
         texto: string;
         quandoIso: string;
       }) => {
-        const r = await this.guardar(dono, texto, quandoIso);
+        const r = await this.guardar(dono, texto, quandoIso, canal);
         switch (r.status) {
           case 'OK':
             return {

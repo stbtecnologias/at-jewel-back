@@ -86,6 +86,12 @@ export class VendedoraRepository implements IVendedoraRepository {
     return row ? this.toDomain(row) : null;
   }
 
+  /** A vendedora VINCULADA a um login — ver a porta. */
+  async buscarPorAdminUserId(adminUserId: string): Promise<Vendedora | null> {
+    const row = await this.repo.findOne({ where: { adminUserId } });
+    return row ? this.toDomain(row) : null;
+  }
+
   async proximoCodigoInterno(): Promise<string> {
     // Ordena pelo NUMERO e nao pelo texto: por texto, "VD-9" viria depois de
     // "VD-10" e a sequencia repetiria um codigo ja usado.

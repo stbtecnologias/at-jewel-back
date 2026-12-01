@@ -38,6 +38,7 @@ const A_VENDEDORA = {
 const umLembrete = (over: Partial<{ id: string; quando: Date; texto: string }> = {}) => ({
   id: over.id ?? 'lem-1',
   dono: { tipo: 'USUARIO' as const, id: DONO.id },
+  canal: 'ANASTASIA' as const,
   texto: over.texto ?? 'passar na Faby e pegar o bolo',
   quando: over.quando ?? new Date(AGORA.getTime() - 30_000),
 });
@@ -48,7 +49,10 @@ describe('DispararLembretesUseCase', () => {
     fechar: jest.Mock;
   };
   let admins: { findById: jest.Mock };
-  let vendedoras: { buscarPorId: jest.Mock };
+  let vendedoras: {
+    buscarPorId: jest.Mock;
+    buscarPorAdminUserId: jest.Mock;
+  };
   let whatsapp: { resolverChatId: jest.Mock; enviarTexto: jest.Mock };
   let useCase: DispararLembretesUseCase;
 
@@ -61,7 +65,10 @@ describe('DispararLembretesUseCase', () => {
       fechar: jest.fn().mockResolvedValue(undefined),
     };
     admins = { findById: jest.fn().mockResolvedValue(DONO) };
-    vendedoras = { buscarPorId: jest.fn().mockResolvedValue(A_VENDEDORA) };
+    vendedoras = {
+      buscarPorId: jest.fn().mockResolvedValue(A_VENDEDORA),
+      buscarPorAdminUserId: jest.fn().mockResolvedValue(A_VENDEDORA),
+    };
     whatsapp = {
       resolverChatId: jest.fn().mockResolvedValue('5585999990000@c.us'),
       enviarTexto: jest.fn().mockResolvedValue(undefined),
@@ -240,6 +247,7 @@ describe('DispararLembretesUseCase', () => {
     const daVendedora = (over: Partial<{ id: string; texto: string }> = {}) => ({
       ...umLembrete(over),
       dono: { tipo: 'VENDEDORA' as const, id: A_VENDEDORA.id },
+      canal: 'HELENA' as const,
     });
 
     it('sai pela Helena, no numero CORPORATIVO', async () => {
@@ -313,6 +321,46 @@ describe('DispararLembretesUseCase', () => {
 
       expect(r).toEqual({ enviados: 0, perdidos: 0 });
       expect(whatsapp.enviarTexto).not.toHaveBeenCalled();
+    });
+
+    /**
+     * ======================================================================
+     * QUEM ACUMULA OS DOIS PAPEIS RECEBE POR ONDE PEDIU — migracao 80.
+     *
+     * O dono dela e USUARIO, e ate a 80 isso bastava para o aviso sair pela
+     * Anastasia. Para a Aline Pinho, cujo login esta num telefone DIFERENTE
+     * do WhatsApp de vendedora, o lembrete pedido a Helena chegava no OUTRO
+     * aparelho. O canal e quem decide agora.
+     * ======================================================================
+     */
+    it('dono USUARIO mas canal HELENA: sai pela Helena, no número dela', async () => {
+      lembretes.vencidos.mockResolvedValue([
+        { ...umLembrete(), canal: 'HELENA' as const },
+      ]);
+
+      await useCase.execute(AGORA);
+
+      expect(vendedoras.buscarPorAdminUserId).toHaveBeenCalledWith(DONO.id);
+      expect(whatsapp.resolverChatId).toHaveBeenCalledWith(
+        A_VENDEDORA.whatsappExterno,
+      );
+      expect(whatsapp.enviarTexto.mock.calls[0][2]).toBe('ELENA');
+      // E nao foi procurar o telefone do login: nao e por la que ela pediu.
+      expect(admins.findById).not.toHaveBeenCalled();
+    });
+
+    /* E se o vinculo sumiu entre o pedido e a hora: ADIADO, nao PERDIDO. */
+    it('canal HELENA sem vendedora vinculada: não envia e NÃO fecha', async () => {
+      vendedoras.buscarPorAdminUserId.mockResolvedValue(null);
+      lembretes.vencidos.mockResolvedValue([
+        { ...umLembrete(), canal: 'HELENA' as const },
+      ]);
+
+      const r = await useCase.execute(AGORA);
+
+      expect(r).toEqual({ enviados: 0, perdidos: 0 });
+      expect(whatsapp.enviarTexto).not.toHaveBeenCalled();
+      expect(lembretes.fechar).not.toHaveBeenCalled();
     });
 
     it('o texto e o MESMO dos dois lados, e diz o atraso', async () => {
