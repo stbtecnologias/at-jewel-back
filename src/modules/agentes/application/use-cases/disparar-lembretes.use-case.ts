@@ -173,60 +173,96 @@ export class DispararLembretesUseCase {
     canal: CanalDoLembrete,
     lembreteId: string,
   ): Promise<{ telefone: string; agente: AgenteDaCasa } | 'DESLIGADO' | 'SEM_DESTINO'> {
-    if (canal === 'ANASTASIA' && dono.tipo === 'USUARIO') {
-      const usuario = await this.admins.findById(dono.id);
+    if (canal === 'HELENA') {
+      // A vendedora e a dona, ou a VINCULADA ao dono — que e a mesma pessoa,
+      // so com o chapeu de gestao.
+      const vendedora =
+        dono.tipo === 'VENDEDORA'
+          ? await this.vendedoras.buscarPorId(dono.id)
+          : await this.vendedoras.buscarPorAdminUserId(dono.id);
 
-      if (usuario && !usuario.ativo) {
-        this.logger.warn(
-          `Lembrete ${lembreteId} perdido: o dono esta desativado.`,
-        );
-        return 'DESLIGADO';
+      // ==================================================================
+      // SEM LOGIN NAO HA PARA ONDE CAIR, entao aqui vale o criterio da 79
+      // inteiro: desativada vira PERDIDO (conta desligada nao volta sozinha)
+      // e sem WhatsApp vira ADIADO (o cadastro pode ganhar o numero).
+      // ==================================================================
+      if (dono.tipo === 'VENDEDORA') {
+        if (!vendedora) {
+          this.logger.warn(
+            `Lembrete ${lembreteId}: a vendedora nao esta mais no cadastro.`,
+          );
+          return 'SEM_DESTINO';
+        }
+        if (!vendedora.ativo) {
+          this.logger.warn(
+            `Lembrete ${lembreteId} perdido: a vendedora esta desativada.`,
+          );
+          return 'DESLIGADO';
+        }
+        const destino = destinoDaVendedora(vendedora);
+        if (!destino) {
+          this.logger.warn(
+            `Lembrete ${lembreteId}: a vendedora nao tem WhatsApp cadastrado.`,
+          );
+          return 'SEM_DESTINO';
+        }
+        return { telefone: destino.numero, agente: 'ELENA' };
       }
-      if (!usuario?.telefone) {
-        this.logger.warn(
-          `Lembrete ${lembreteId}: o dono nao tem telefone cadastrado.`,
-        );
-        return 'SEM_DESTINO';
-      }
-      return { telefone: usuario.telefone, agente: 'ANASTASIA' };
+
+      // Corporativo primeiro, pessoal como queda — a MESMA funcao do recado e
+      // do `avisar_vendedora`, e nao uma segunda regra que discordaria um dia.
+      const destino = vendedora?.ativo ? destinoDaVendedora(vendedora) : null;
+      if (destino) return { telefone: destino.numero, agente: 'ELENA' };
+
+      // ==================================================================
+      // NAO DEU PELA HELENA, MAS HA LOGIN: CAI NELE — achado na revisao.
+      //
+      // O vinculo some (alguem limpa o campo na tela de vendedoras), ou a
+      // LINHA DE VENDEDORA e desativada enquanto a pessoa continua na casa.
+      // Desistir aqui perderia o lembrete de alguem que o sistema alcanca
+      // todo dia pela Anastasia — e desativar a linha de vendedora da
+      // Nathalia mataria METADE da lista dela, calada.
+      //
+      // "Entregar por onde da e melhor que nao entregar" ja era a regra
+      // escrita para o caso espelho; faltava valer dos dois lados. Quem
+      // decide se a PESSOA recebe continua sendo o `ativo` do login, abaixo.
+      // ==================================================================
+      this.logger.warn(
+        `Lembrete ${lembreteId}: sem vendedora alcancavel — caindo no login.`,
+      );
     }
 
-    // Canal HELENA: a vendedora e a dona, ou a VINCULADA ao dono — que e a
-    // mesma pessoa, so com o chapeu de gestao. Canal ANASTASIA com dono
-    // VENDEDORA nao existe (vendedora sem login nao alcanca aquele canal); se
-    // aparecer, entregar pela Helena e melhor que nao entregar.
-    const vendedora =
-      dono.tipo === 'VENDEDORA'
-        ? await this.vendedoras.buscarPorId(dono.id)
-        : await this.vendedoras.buscarPorAdminUserId(dono.id);
-
-    // Sumiu do cadastro, ou o vinculo foi desfeito entre o pedido e a hora:
-    // ADIADO, nao PERDIDO. O CASCADE da migracao 79 apaga os lembretes junto
-    // com a vendedora, entao chegar aqui com `null` e leitura de uma linha
-    // que esta saindo — ou de um cadastro que pode voltar.
-    if (!vendedora) {
+    // ======================================================================
+    // O LOGIN: o caminho da Anastasia, e a queda do caminho acima.
+    //
+    // E AQUI QUE A MIGRACAO 77 VALE INTEIRA: conta desligada nao recebe, e
+    // isso independe do canal. A pessoa saiu da casa; nao ha para onde cair.
+    // ======================================================================
+    if (dono.tipo !== 'USUARIO') {
+      // Canal ANASTASIA com dono VENDEDORA nao existe — vendedora sem login
+      // nao alcanca aquele canal, e `adotar` so move VENDEDORA -> USUARIO.
+      // Se aparecer, e cadastro impossivel: nao ha telefone a procurar.
       this.logger.warn(
-        `Lembrete ${lembreteId}: nao ha vendedora para entregar pela Helena.`,
+        `Lembrete ${lembreteId}: canal ${canal} com dono VENDEDORA — sem destino.`,
       );
       return 'SEM_DESTINO';
     }
-    if (!vendedora.ativo) {
+
+    const usuario = await this.admins.findById(dono.id);
+
+    if (usuario && !usuario.ativo) {
       this.logger.warn(
-        `Lembrete ${lembreteId} perdido: a vendedora esta desativada.`,
+        `Lembrete ${lembreteId} perdido: o dono esta desativado.`,
       );
       return 'DESLIGADO';
     }
-
-    // Corporativo primeiro, pessoal como queda — a MESMA funcao do recado e do
-    // `avisar_vendedora`, e nao uma segunda regra que discordaria um dia.
-    const destino = destinoDaVendedora(vendedora);
-    if (!destino) {
+    if (!usuario?.telefone) {
       this.logger.warn(
-        `Lembrete ${lembreteId}: a vendedora nao tem WhatsApp cadastrado.`,
+        `Lembrete ${lembreteId}: o dono nao tem telefone cadastrado.`,
       );
       return 'SEM_DESTINO';
     }
-    return { telefone: destino.numero, agente: 'ELENA' };
+    return { telefone: usuario.telefone, agente: 'ANASTASIA' };
   }
 }
 

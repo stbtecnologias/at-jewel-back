@@ -605,6 +605,7 @@ describe('ProcessarMensagemInternaUseCase', () => {
         handlers: jest.fn(() => LEMBRETES),
         adotar: jest.fn().mockResolvedValue(0),
       };
+      const permissoes = { possui: jest.fn().mockResolvedValue(opcoes.podeGerir) };
       const chamada = {
         chatComFerramentas: jest.fn().mockResolvedValue({ texto: 'ok', tokens: 1 }),
         chat: jest.fn(),
@@ -615,7 +616,7 @@ describe('ProcessarMensagemInternaUseCase', () => {
         // A de GESTAO devolve uma chave propria: e por ela que se prova que a
         // vendedora comum recebe o lembrete SEM receber o resto.
         { montar: jest.fn(() => ({ soDaGestao: jest.fn() })) } as never,
-        { possui: jest.fn().mockResolvedValue(opcoes.podeGerir) } as never,
+        permissoes as never,
         { equipeDoUsuario: jest.fn().mockResolvedValue(null) } as never,
         lembretes as never,
         { buscarCobrancaAguardando: jest.fn().mockResolvedValue(null) } as never,
@@ -632,7 +633,7 @@ describe('ProcessarMensagemInternaUseCase', () => {
         // RF36/RF37: o guarda do ultimo relatorio. Mudo aqui.
         { guardar: jest.fn(), pegar: jest.fn(), envelhecer: jest.fn() } as never,
       );
-      return { instancia, chamada, lembretes };
+      return { instancia, chamada, lembretes, permissoes };
     }
 
     const escreve = (
@@ -763,18 +764,30 @@ describe('ProcessarMensagemInternaUseCase', () => {
         expect(lembretes.handlers).toHaveBeenCalledWith({ tipo: 'USUARIO', id: 'ad-1' }, 'HELENA');
       });
 
-      /* E TIRAR A PERMISSAO NAO PARTE A LISTA. Identidade nao depende de
-       * permissao: se dependesse, mexer num papel migraria os lembretes de
-       * alguem para uma lista nova e vazia. */
-      it('tirar a permissão de gestão não muda de quem é o lembrete', async () => {
-        const { instancia, lembretes } = montar({
-          podeGerir: false,
+      /**
+       * IDENTIDADE NAO PASSA PELA PERMISSAO, e esta e a forma honesta de
+       * provar isso.
+       *
+       * A versao anterior deste teste montava `podeGerir: false` e esperava
+       * o mesmo dono — mas sem `gestao` a permissao nunca era consultada, e
+       * ele era copia do teste de cima, provando nada. (E `podeGerir: false`
+       * COM `gestao` e estado que a producao nao produz: o roteador so
+       * preenche `gestao` depois de ja ter exigido `agentes:anastasia`.)
+       *
+       * O que da para afirmar, e importa: o caminho do lembrete NAO CONSULTA
+       * permissao nenhuma. Se um dia consultar, mexer num papel migraria os
+       * lembretes de alguem para uma lista nova e vazia.
+       */
+      it('o caminho do lembrete não consulta permissão nenhuma', async () => {
+        const { instancia, lembretes, permissoes } = montar({
+          podeGerir: true,
           vendedora: VINCULADA,
         });
 
         await escreve(instancia);
 
         expect(lembretes.handlers).toHaveBeenCalledWith({ tipo: 'USUARIO', id: 'ad-1' }, 'HELENA');
+        expect(permissoes.possui).not.toHaveBeenCalled();
       });
 
       /* O INVERSO, QUE ERA O VAZAMENTO: telefone corporativo que por acaso
@@ -813,33 +826,6 @@ describe('ProcessarMensagemInternaUseCase', () => {
         await expect(escreve(instancia)).resolves.toBeDefined();
         expect(chamada.chatComFerramentas).toHaveBeenCalled();
       });
-    });
-
-    /**
-     * ========================================================================
-     * A PERMISSAO GOVERNA AS FERRAMENTAS DE GESTAO, E NAO O LEMBRETE.
-     *
-     * Ate 01/12 este teste dizia "sem a permissao, nem ferramenta nem frase" —
-     * e estava certo enquanto o lembrete SO existia para a gestao. Agora ela e
-     * vendedora reconhecida, entao o lembrete continua; o que a permissao
-     * segura e o resto.
-     *
-     * `podeGerir: false` COM `gestao` preenchido e um estado que a producao
-     * nao produz (o roteador nao preenche `gestao` sem a permissao), e por
-     * isso aqui ele vai SEM — que e como a pessoa realmente chega.
-     * ========================================================================
-     */
-    it('sem a permissão de gestão: o lembrete fica, o resto não', async () => {
-      const { instancia, chamada } = montar({ podeGerir: false });
-
-      await escreve(instancia);
-
-      const params = chamada.chatComFerramentas.mock.calls[0][0] as {
-        guardarLembrete?: unknown;
-        soDaGestao?: unknown;
-      };
-      expect(params.guardarLembrete).toBeDefined();
-      expect(params.soDaGestao).toBeUndefined();
     });
 
     /**

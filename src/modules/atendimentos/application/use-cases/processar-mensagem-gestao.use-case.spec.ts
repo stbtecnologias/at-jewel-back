@@ -106,6 +106,10 @@ describe('ProcessarMensagemGestaoUseCase — o arquivo e a tabela', () => {
    * ==========================================================================
    */
   describe('a adoção dos lembretes', () => {
+    /* ANTES, e nao "em algum momento": se ela montasse as ferramentas
+     * primeiro, o turno em que a pessoa ganha o vinculo responderia sobre a
+     * lista velha — e e justamente esse turno que esta adocao existe para
+     * acertar. Invertendo a ordem no codigo, este teste cai. */
     it('acontece antes de montar as ferramentas', async () => {
       await useCase.execute({
         usuarioId: 'ad-1',
@@ -115,6 +119,9 @@ describe('ProcessarMensagemGestaoUseCase — o arquivo e a tabela', () => {
       });
 
       expect(lembretes.adotar).toHaveBeenCalledWith('ad-1');
+      expect(lembretes.adotar.mock.invocationCallOrder[0]).toBeLessThan(
+        lembretes.handlers.mock.invocationCallOrder[0],
+      );
     });
 
     /* So o usuarioId entra: o vinculo e lido dentro do UPDATE, entao este

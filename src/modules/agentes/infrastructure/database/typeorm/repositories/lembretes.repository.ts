@@ -115,7 +115,18 @@ export class LembretesRepository implements ILembretesRepository {
     // vendedoras apontando para o mesmo login e cadastro invalido, e a
     // subconsulta estouraria em vez de so nao casar.
     // ====================================================================
-    const movidas: { id: string }[] = await this.repo.query(
+    // ====================================================================
+    // O RETORNO DE UM UPDATE CRU E `[linhas, rowCount]`, E NAO AS LINHAS.
+    //
+    // Achado na revisao de 01/12. O driver do Postgres no TypeORM faz, para
+    // UPDATE e DELETE, `result.raw = [raw.rows, raw.rowCount]`
+    // (`PostgresQueryRunner`), e `repo.query` devolve o `raw`. Tratar isso
+    // como a lista fazia `.length` valer 2 SEMPRE — zero movidas devolvia 2.
+    //
+    // O tipo nao protegia nada: `query<T = any>` so AFIRMA o tipo. Por isso
+    // ele esta escrito por extenso aqui, com a desestruturacao a vista.
+    // ====================================================================
+    const [movidas] = await this.repo.query<[{ id: string }[], number]>(
       `UPDATE lembretes SET vendedora_id = NULL, admin_user_id = $1
          WHERE vendedora_id = (
            SELECT id FROM vendedoras WHERE admin_user_id = $1 LIMIT 1

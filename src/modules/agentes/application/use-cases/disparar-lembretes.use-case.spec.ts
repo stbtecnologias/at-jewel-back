@@ -349,8 +349,21 @@ describe('DispararLembretesUseCase', () => {
       expect(admins.findById).not.toHaveBeenCalled();
     });
 
-    /* E se o vinculo sumiu entre o pedido e a hora: ADIADO, nao PERDIDO. */
-    it('canal HELENA sem vendedora vinculada: não envia e NÃO fecha', async () => {
+    /**
+     * ======================================================================
+     * O VINCULO SUMIU ENTRE O PEDIDO E A HORA: ENTREGA PELO QUE SOBROU.
+     *
+     * Achado na revisao. Desistir aqui perderia o lembrete de uma pessoa que
+     * o sistema alcanca: ela tem login ativo, com telefone, e conversa com a
+     * Anastasia todo dia. "Entregar por onde da e melhor que nao entregar" ja
+     * era a regra escrita para o espelho deste caso; faltava valer dos dois
+     * lados.
+     *
+     * E nao e um caso de laboratorio: basta alguem limpar o vinculo na tela
+     * de vendedoras numa sexta a tarde.
+     * ======================================================================
+     */
+    it('canal HELENA sem vendedora vinculada: cai no login, pela Anastasia', async () => {
       vendedoras.buscarPorAdminUserId.mockResolvedValue(null);
       lembretes.vencidos.mockResolvedValue([
         { ...umLembrete(), canal: 'HELENA' as const },
@@ -358,9 +371,59 @@ describe('DispararLembretesUseCase', () => {
 
       const r = await useCase.execute(AGORA);
 
+      expect(r.enviados).toBe(1);
+      expect(whatsapp.resolverChatId).toHaveBeenCalledWith(DONO.telefone);
+      expect(whatsapp.enviarTexto.mock.calls[0][2]).toBe('ANASTASIA');
+    });
+
+    /* E a vendedora DESATIVADA, com o login ainda ativo, tambem: desativar a
+     * linha de vendedora nao pode matar metade da lista de quem segue na
+     * casa. Quem decide se a PESSOA recebe e o `ativo` do login (migracao 77). */
+    it('vendedora desativada mas login ativo: cai no login', async () => {
+      vendedoras.buscarPorAdminUserId.mockResolvedValue({
+        ...A_VENDEDORA,
+        ativo: false,
+      });
+      lembretes.vencidos.mockResolvedValue([
+        { ...umLembrete(), canal: 'HELENA' as const },
+      ]);
+
+      const r = await useCase.execute(AGORA);
+
+      expect(r.enviados).toBe(1);
+      expect(whatsapp.enviarTexto.mock.calls[0][2]).toBe('ANASTASIA');
+    });
+
+    /* Mas o login DESLIGADO continua mandando: a pessoa saiu da casa, e a 77
+     * vale inteira. Nao ha para onde cair. */
+    it('login desativado: PERDIDO, mesmo com canal HELENA', async () => {
+      vendedoras.buscarPorAdminUserId.mockResolvedValue(null);
+      admins.findById.mockResolvedValue({ ...DONO, ativo: false });
+      lembretes.vencidos.mockResolvedValue([
+        { ...umLembrete(), canal: 'HELENA' as const },
+      ]);
+
+      const r = await useCase.execute(AGORA);
+
+      expect(r.perdidos).toBe(1);
+      expect(whatsapp.enviarTexto).not.toHaveBeenCalled();
+    });
+
+    /* O dono VENDEDORA nao tem para onde cair: sem login, nao ha segundo
+     * caminho, e o criterio da 79 continua valendo. */
+    it('dono VENDEDORA sem WhatsApp continua ADIADO, sem cair em lugar nenhum', async () => {
+      vendedoras.buscarPorId.mockResolvedValue({
+        ...A_VENDEDORA,
+        whatsappExterno: null,
+        whatsappInterno: null,
+      });
+      lembretes.vencidos.mockResolvedValue([daVendedora()]);
+
+      const r = await useCase.execute(AGORA);
+
       expect(r).toEqual({ enviados: 0, perdidos: 0 });
       expect(whatsapp.enviarTexto).not.toHaveBeenCalled();
-      expect(lembretes.fechar).not.toHaveBeenCalled();
+      expect(admins.findById).not.toHaveBeenCalled();
     });
 
     it('o texto e o MESMO dos dois lados, e diz o atraso', async () => {

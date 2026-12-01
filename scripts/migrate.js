@@ -168,6 +168,7 @@ const MANIFESTO = {
   // codigo le e escreve — e o marcador tem de falhar pelo motivo que importa.
   '79_lembretes_da_vendedora.sql':           { tipo: 'coluna',   alvo: 'lembretes.vendedora_id' },
   '80_lembrete_por_onde_pediu.sql':          { tipo: 'coluna',   alvo: 'lembretes.canal' },
+  '81_vinculo_de_vendedora_e_unico.sql':     { tipo: 'indice',   alvo: 'uq_vendedoras_admin_user_id' },
 };
 
 // ---------------------------------------------------------------------------
