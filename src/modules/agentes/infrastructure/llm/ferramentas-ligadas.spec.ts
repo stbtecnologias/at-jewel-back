@@ -509,3 +509,77 @@ describe('a fronteira entre ajustar o recado e ajustar o catálogo', () => {
     expect(d).toContain('Aviso de');
   });
 });
+
+/**
+ * ============================================================================
+ * O FECHAMENTO DA PERSONA NEGAVA O RECADO QUE ELA MESMA ENSINA —
+ * 01/12/2026, visto em PRODUCAO no primeiro teste depois do deploy.
+ *
+ * Ele escreveu, pela Anastasia:
+ *
+ *   "envia uma mensagem para a ALINE LOBATO: Feliz Natal!!!"
+ *
+ * e ela recusou:
+ *
+ *   "Esse canal e so da administracao, Lucas — eu nao envio mensagem para
+ *    vendedora como se fosse voce."
+ *
+ * ...para so entao se lembrar do recado e oferecer. Uma viagem inteira
+ * desperdicada numa frase que nao tinha ambiguidade nenhuma.
+ *
+ * DUAS CAUSAS, as duas minhas.
+ *
+ * A primeira: o ultimo paragrafo da `ANASTASIA_GESTAO_SYSTEM` — *"Nao
+ * conversa com clientes nem com vendedoras — este canal e so da
+ * administracao"* — e ANTERIOR ao recado. Em 30/11 eu acrescentei a secao do
+ * recado, que diz exatamente o contrario, e nao toquei no fechamento. Duas
+ * instrucoes minhas se contradizendo no mesmo prompt, e o modelo resolveu
+ * pela mais categorica.
+ *
+ * A segunda: todos os exemplos do recado estao no PLURAL — "avisa as
+ * meninas", "manda um recado para as vendedoras", "comunica o recesso".
+ * Recado para UMA pessoa nao se parecia com recado.
+ *
+ * A casa ja sabia a forma do conserto desde o "gera um pdf" de 23/10: a
+ * fronteira tem de estar escrita NOS DOIS lados, persona e ferramenta.
+ * ============================================================================
+ */
+describe('o fechamento da persona da gestão e o recado para UMA pessoa', () => {
+  const personas = fs.readFileSync(
+    path.join(__dirname, '../../application/personas.ts'),
+    'utf8',
+  );
+  const arquivo = fs.readFileSync(
+    path.join(__dirname, 'anthropic.client.ts'),
+    'utf8',
+  );
+
+  /** Só o texto da persona da gestão — o "O que você não faz:" existe em três. */
+  const daGestao = personas.slice(personas.indexOf('ANASTASIA_GESTAO_SYSTEM'));
+
+  const fechamento = daGestao.slice(daGestao.indexOf('O que você não faz:'));
+
+  it('o fechamento não nega, sem ressalva, o que a própria persona ensina', () => {
+    // Ele PODE continuar dizendo que ela não conversa com vendedora — desde
+    // que diga, ali mesmo, qual é a exceção. Quem lê o parágrafo sozinho é o
+    // modelo, e foi lendo esse parágrafo sozinho que ele recusou.
+    expect(fechamento).toMatch(/recado/i);
+    expect(fechamento).toMatch(/Helena/);
+  });
+
+  it('a persona reivindica o recado para UMA vendedora', () => {
+    const doRecado = daGestao.slice(
+      daGestao.indexOf('Sobre mandar um recado para as vendedoras:'),
+    );
+    const secao = doRecado.slice(0, doRecado.indexOf('\n\nSegurança:'));
+
+    expect(secao.toLowerCase()).toContain('manda uma mensagem para a');
+  });
+
+  it('e a descrição do preparar_aviso também', () => {
+    const i = arquivo.indexOf("name: 'preparar_aviso',");
+    const d = arquivo.slice(i, arquivo.indexOf('input_schema', i)).toLowerCase();
+
+    expect(d).toContain('manda uma mensagem para a');
+  });
+});

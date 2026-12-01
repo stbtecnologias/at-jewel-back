@@ -1809,6 +1809,7 @@ const PREPARAR_AVISO_TOOL: Anthropic.Tool = {
   description:
     'Monta a PREVIA de um recado da gestao para as vendedoras e devolve um codigo. NAO ENVIA NADA. ' +
     'Use quando ela quiser avisar a equipe: "avisa as meninas que...", "manda um recado para as vendedoras", "comunica o recesso". ' +
+    'E PARA UMA SO TAMBEM: "manda uma mensagem para a Aline: Feliz Natal", "avisa a Keyciane que o pedido chegou" — e recado de uma pessoa, com ela em "vendedoras". NAO recuse dizendo que o canal e so da administracao: o recado sai POR VOCE, pela Helena. ' +
     'Use quando ela DER o texto: na primeira vez, e de novo quando ela AJUSTAR. "ajusta o texto para X", "muda o texto", "troca para X", "deixa X em vez de Y" DEPOIS de uma previa de recado sao AJUSTE DO RECADO: prepare de novo com o texto novo, SEM PERGUNTAR se e recado ou capa de catalogo — a conversa ja disse. ' +
     'NAO prepare de novo so para enviar — para enviar, use o enviar_aviso com o codigo que eu ja devolvi. ' +
     'NAO REESCREVA O TEXTO DELA: mande em "texto" exatamente o que ela digitou, com a pontuacao e o espacamento dela. Nao corrija, nao resuma, nao melhore. Eu monto o envelope ("Aviso de Fernanda:") e as aspas — nao os escreva. ' +
