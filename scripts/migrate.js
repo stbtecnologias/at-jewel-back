@@ -164,6 +164,9 @@ const MANIFESTO = {
   // segunda prova as duas. O contrario nao serve — a `avisos` sozinha passaria
   // o verify com a 78 aplicada pela metade.
   '78_avisos.sql':                           { tipo: 'tabela',   alvo: 'avisos_destinatarios' },
+  // A COLUNA, e nao o CHECK. As duas provariam a 79, mas a coluna e o que o
+  // codigo le e escreve — e o marcador tem de falhar pelo motivo que importa.
+  '79_lembretes_da_vendedora.sql':           { tipo: 'coluna',   alvo: 'lembretes.vendedora_id' },
 };
 
 // ---------------------------------------------------------------------------
