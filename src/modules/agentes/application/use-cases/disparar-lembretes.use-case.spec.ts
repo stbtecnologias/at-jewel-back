@@ -426,6 +426,39 @@ describe('DispararLembretesUseCase', () => {
       expect(admins.findById).not.toHaveBeenCalled();
     });
 
+    /**
+     * ======================================================================
+     * CANAL 'ANASTASIA' COM DONO VENDEDORA — a linha que "nao existe".
+     *
+     * Uma vendedora sem login nao alcanca o canal da gestao, entao essa
+     * combinacao nao nasce de uso. Nasceu de MIGRACAO: o backfill da 80
+     * carimbou 'ANASTASIA' em tudo que ja estava na tabela, inclusive numa
+     * linha criada pela Helena horas antes, na copia local.
+     *
+     * E se nasceu uma vez por backfill, nasce de novo por restauracao de
+     * backup, importacao ou correcao a mao. Desistir dela faria o cron
+     * tentar por 12h e marcar PERDIDO — com a vendedora ali, alcancavel.
+     *
+     * "Entregar por onde da e melhor que nao entregar": quem e vendedora so
+     * tem um caminho, e o canal gravado nao muda isso.
+     * ======================================================================
+     */
+    it('canal ANASTASIA com dono VENDEDORA: entrega pela Helena mesmo assim', async () => {
+      lembretes.vencidos.mockResolvedValue([
+        { ...daVendedora(), canal: 'ANASTASIA' as const },
+      ]);
+
+      const r = await useCase.execute(AGORA);
+
+      expect(r.enviados).toBe(1);
+      expect(whatsapp.resolverChatId).toHaveBeenCalledWith(
+        A_VENDEDORA.whatsappExterno,
+      );
+      expect(whatsapp.enviarTexto.mock.calls[0][2]).toBe('ELENA');
+      // E nao vai procurar login nenhum: ela nao tem.
+      expect(admins.findById).not.toHaveBeenCalled();
+    });
+
     it('o texto e o MESMO dos dois lados, e diz o atraso', async () => {
       lembretes.vencidos.mockResolvedValue([
         {
