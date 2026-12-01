@@ -244,6 +244,31 @@ export class ProcessarMensagemGestaoUseCase {
       // ====================================================================
       const equipe = await this.escopo.equipeDoUsuario(msg.usuarioId);
 
+      // ==================================================================
+      // A ADOCAO TAMBEM ACONTECE AQUI — e nao so na Helena.
+      //
+      // Se ela so acontecesse la, quem ganhasse login e falasse PRIMEIRO
+      // com a Anastasia ouviria "nenhum lembrete guardado" sobre lembretes
+      // que existem e que VAO TOCAR, e "cancela o das 15" responderia "nao
+      // achei". A agente afirmando com confianca uma coisa falsa e a
+      // familia de defeito mais cara desta casa.
+      //
+      // SO O `usuarioId` ENTRA: o vinculo `vendedoras.admin_user_id` e lido
+      // dentro do proprio UPDATE, entao este chamador nao tem como adotar a
+      // lista de outra pessoa. Sem vendedora vinculada, move zero.
+      //
+      // COM CATCH PROPRIO: a adocao nao e necessaria para responder, e a
+      // falha dela nao deve virar a frase de desculpa do `catch` grande.
+      // ==================================================================
+      try {
+        await this.lembretes.adotar(msg.usuarioId);
+      } catch (err) {
+        this.logger.warn(
+          `Falha ao adotar os lembretes de ${msg.usuarioId}: ` +
+            `${err instanceof Error ? err.message : 'erro desconhecido'}`,
+        );
+      }
+
       const { texto, fotos, arquivo, lista, semTexto } =
         await this.llm.chatComFerramentas({
           model: modeloDeIa(

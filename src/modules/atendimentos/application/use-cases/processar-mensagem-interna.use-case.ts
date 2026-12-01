@@ -37,6 +37,7 @@ import {
   type ITranscricao,
 } from '../../../transcricao/domain/ports/transcricao.port';
 import { BuscarVendedoraPorWhatsappUseCase } from '../../../vendedoras/application/use-cases/buscar-vendedora-por-whatsapp.use-case';
+import type { Vendedora } from '../../../vendedoras/domain/entities/vendedora.entity';
 import { ATENDIMENTO_REPOSITORY } from '../../domain/ports/injection-tokens';
 import type { IAtendimentoRepository } from '../../domain/ports/repositories/atendimento-repository.port';
 import { RegistrarEventoUseCase } from '../../../agente-eventos/application/use-cases/registrar-evento.use-case';
@@ -242,10 +243,7 @@ export class ProcessarMensagemInternaUseCase {
     // `PERMISSAO_GESTAO`. Tirar o lembrete de dentro delas nao podia levar o
     // resto junto — e ha teste para isso.
     // ====================================================================
-    const deLembrete = await this.ferramentasDeLembrete(
-      vendedoraId,
-      msg.gestao,
-    );
+    const deLembrete = await this.ferramentasDeLembrete(vendedora);
 
     const system =
       `${ELENA_INTERNA_SYSTEM}\n\n` +
@@ -580,16 +578,29 @@ export class ProcessarMensagemInternaUseCase {
    * As ferramentas de lembrete — de TODA vendedora reconhecida.
    *
    * ========================================================================
-   * O DONO E A PESSOA, E NUNCA O CANAL.
+   * O DONO SAI DO VINCULO `vendedoras.admin_user_id`, E DE MAIS NADA.
    *
-   * Quem tem login de painel grava sob o LOGIN mesmo falando pela Helena. Se
-   * o criterio fosse o canal, a Nathalia, a Faby e a Aline Pinho passariam a
-   * ter duas listas — e a Aline Pinho, que tem 56 lembretes vivos, veria os
-   * dela sumirem deste canal.
+   * ========================================================================
+   * E POR QUE NAO `msg.gestao`, QUE ERA A PRIMEIRA VERSAO DISTO.
    *
-   * E A PERMISSAO NAO ENTRA AQUI. `PERMISSAO_GESTAO` governa as ferramentas
-   * de gestao, nao a identidade: se governasse, ligar e desligar uma
-   * permissao partiria a lista de alguem em duas.
+   * `msg.gestao` parece dizer "tem login", e nao diz. Ele so e preenchido
+   * quando AQUELE NUMERO esta em `admin_users`, E a conta esta ativa, E o
+   * papel tem `agentes:anastasia` (ver `BuscarAdminPorTelefoneUseCase`). Tres
+   * coisas que nao sao identidade. Com ele no lugar do vinculo:
+   *
+   *   - a Aline Pinho, que tem login num numero DIFERENTE do de vendedora,
+   *     nunca seria reconhecida como a mesma pessoa — e os 56 lembretes dela
+   *     sumiriam da Helena;
+   *   - tirar `agentes:anastasia` de um papel migraria os lembretes de quem
+   *     o tinha para uma lista nova e vazia, e "cancela o das 9" responderia
+   *     "nao achei" com o lembrete tocando mesmo assim;
+   *   - um telefone corporativo que por acaso tambem esteja num
+   *     `admin_users` de OUTRA pessoa daria a ela a lista pessoal da
+   *     vendedora.
+   *
+   * O vinculo e a AFIRMACAO de que e a mesma pessoa, feita no cadastro. E o
+   * mesmo campo que a tela de Vendas ja usa para a mesma pergunta.
+   * ========================================================================
    *
    * SEM `id` NAO CHEGA AQUI. A guarda no topo do `execute` devolve
    * 'ignorado_remetente_desconhecido' antes — linha de cadastro incompleta
@@ -602,21 +613,45 @@ export class ProcessarMensagemInternaUseCase {
    * ========================================================================
    */
   private async ferramentasDeLembrete(
-    vendedoraId: string,
-    gestao: MensagemInterna['gestao'],
+    vendedora: Vendedora,
   ): Promise<Record<string, unknown>> {
-    if (gestao) {
-      // A ADOCAO, quando a vendedora ganhou login DEPOIS de ja ter lembretes:
-      // o que estava sob ela passa para o login, para a lista nao se partir.
-      // Normalmente move zero, e e idempotente de proposito.
-      await this.lembretes.adotar(vendedoraId, gestao.usuarioId);
+    if (!vendedora.id) return {};
+
+    if (!vendedora.adminUserId) {
       return this.lembretes.handlers({
-        tipo: 'USUARIO',
-        id: gestao.usuarioId,
+        tipo: 'VENDEDORA',
+        id: vendedora.id,
       });
     }
 
-    return this.lembretes.handlers({ tipo: 'VENDEDORA', id: vendedoraId });
+    // A ADOCAO, quando a vendedora ganhou login DEPOIS de ja ter lembretes:
+    // o que estava sob ela passa para o login, para a lista nao se partir.
+    // Normalmente move zero, e e idempotente de proposito.
+    //
+    // ======================================================================
+    // E A FALHA DELA NAO PODE CALAR A CONVERSA.
+    //
+    // E uma ESCRITA, e escrita falha — um deadlock com a outra mensagem dela
+    // e o caminho mais provavel. Sem este catch a excecao sobe inteira: o
+    // `comDigitando` do roteador so tem `finally`, entao ela veria
+    // "digitando..." e depois NADA, nem a resposta de desculpa.
+    //
+    // A adocao nao e necessaria para responder — a proxima mensagem adota.
+    // E o mesmo defeito da leitura da equipe fora do `try`, de 30/11.
+    // ======================================================================
+    try {
+      await this.lembretes.adotar(vendedora.adminUserId);
+    } catch (err) {
+      this.logger.warn(
+        `Falha ao adotar os lembretes da vendedora ${vendedora.id}: ` +
+          `${err instanceof Error ? err.message : 'erro desconhecido'}`,
+      );
+    }
+
+    return this.lembretes.handlers({
+      tipo: 'USUARIO',
+      id: vendedora.adminUserId,
+    });
   }
 
   /**

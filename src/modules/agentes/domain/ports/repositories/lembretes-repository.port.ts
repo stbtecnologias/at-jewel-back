@@ -108,15 +108,27 @@ export interface ILembretesRepository {
   fechar(id: string, estado: 'ENVIADO' | 'PERDIDO'): Promise<void>;
 
   /**
-   * A ADOCAO: move para o usuario os lembretes que estavam sob a vendedora.
-   * Devolve quantos moveu.
+   * A ADOCAO: move para o usuario os lembretes que estavam sob A VENDEDORA
+   * VINCULADA A ELE. Devolve quantos moveu.
    *
    * Acontece quando a vendedora ganha login DEPOIS de ja ter lembretes. Sem
    * isso a lista dela se partiria em duas — metade sob cada chave — e e
    * justamente o que o desenho desta funcionalidade nao admite.
    *
+   * ========================================================================
+   * SO O USUARIO ENTRA, E O VINCULO E LIDO AQUI DENTRO.
+   *
+   * A primeira versao recebia os DOIS ids e confiava em quem chamava. Quem
+   * chamava deduzia "e a mesma pessoa" de coincidencia de TELEFONE — e
+   * telefone corporativo repetido num `admin_users` de outra pessoa entregava
+   * a lista pessoal de uma vendedora a essa outra pessoa, sem volta.
+   *
+   * `vendedoras.admin_user_id` e a AFIRMACAO de que e a mesma pessoa, feita
+   * no cadastro. Lendo-a aqui dentro, nao existe chamador capaz de errar.
+   * ========================================================================
+   *
    * IDEMPOTENTE de proposito: duas mensagens da mesma pessoa processadas em
    * paralelo chamam as duas, e a segunda tem de mover zero sem erro.
    */
-  adotar(vendedoraId: string, usuarioId: string): Promise<number>;
+  adotar(usuarioId: string): Promise<number>;
 }

@@ -42,6 +42,7 @@ describe('ProcessarMensagemGestaoUseCase — o arquivo e a tabela', () => {
 
   let llm: { chatComFerramentas: jest.Mock; chat: jest.Mock };
   let memoria: { carregar: jest.Mock; registrar: jest.Mock };
+  let lembretes: { handlers: jest.Mock; adotar: jest.Mock };
   let montarArquivo: { execute: jest.Mock };
   let ultimoRelatorio: {
     guardar: jest.Mock;
@@ -67,6 +68,10 @@ describe('ProcessarMensagemGestaoUseCase — o arquivo e a tabela', () => {
       // Sem rascunho vivo: o prompt fica como era.
       paraPrompt: jest.fn(async () => ''),
     };
+    lembretes = {
+      handlers: jest.fn(() => ({})),
+      adotar: jest.fn().mockResolvedValue(0),
+    };
     montarArquivo = { execute: jest.fn().mockResolvedValue(null) };
     ultimoRelatorio = {
       guardar: jest.fn(),
@@ -81,13 +86,66 @@ describe('ProcessarMensagemGestaoUseCase — o arquivo e a tabela', () => {
       { possui: jest.fn().mockResolvedValue(true) } as never,
       { equipeDoUsuario: jest.fn().mockResolvedValue(null) } as never,
       { paraPrompt: jest.fn().mockResolvedValue(''), handlers: jest.fn(() => ({})) } as never,
-      { handlers: jest.fn(() => ({})) } as never,
+      lembretes as never,
       recados as never,
       llm as never,
       { get: jest.fn(() => undefined) } as unknown as ConfigService,
       montarArquivo as never,
       ultimoRelatorio as never,
     );
+  });
+
+  /**
+   * ==========================================================================
+   * A ADOCAO TAMBEM ACONTECE AQUI — 01/12/2026, achado na revisao.
+   *
+   * A primeira versao so adotava na Helena. Quem ganhasse login e falasse
+   * PRIMEIRO com a Anastasia ouviria "nenhum lembrete guardado" sobre
+   * lembretes que existem e que vao TOCAR, e "cancela o das 15" responderia
+   * "nao achei" — a agente afirmando com confianca uma coisa falsa.
+   * ==========================================================================
+   */
+  describe('a adoção dos lembretes', () => {
+    it('acontece antes de montar as ferramentas', async () => {
+      await useCase.execute({
+        usuarioId: 'ad-1',
+        nome: 'Lucas',
+        role: 'SUPERADMIN',
+        texto: 'quais meus lembretes?',
+      });
+
+      expect(lembretes.adotar).toHaveBeenCalledWith('ad-1');
+    });
+
+    /* So o usuarioId entra: o vinculo e lido dentro do UPDATE, entao este
+     * chamador nao tem como adotar a lista de outra pessoa. */
+    it('passa só o usuário, nunca um id de vendedora', async () => {
+      await useCase.execute({
+        usuarioId: 'ad-1',
+        nome: 'Lucas',
+        role: 'SUPERADMIN',
+        texto: 'oi',
+      });
+
+      expect(lembretes.adotar).toHaveBeenCalledTimes(1);
+      expect(lembretes.adotar.mock.calls[0]).toHaveLength(1);
+    });
+
+    /* A falha dela nao vira a frase de desculpa: a adocao nao e necessaria
+     * para responder, e a proxima mensagem adota. */
+    it('se falhar, a conversa continua normalmente', async () => {
+      lembretes.adotar.mockRejectedValue(new Error('deadlock'));
+
+      const r = await useCase.execute({
+        usuarioId: 'ad-1',
+        nome: 'Lucas',
+        role: 'SUPERADMIN',
+        texto: 'oi',
+      });
+
+      expect(llm.chatComFerramentas).toHaveBeenCalled();
+      expect(r.resposta).toBe('ok');
+    });
   });
 
   /* ESTE É O TESTE DAS 14:57. */

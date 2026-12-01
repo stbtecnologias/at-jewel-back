@@ -125,8 +125,8 @@ export class LembretesService {
    * A ADOCAO — ver a porta. Fica aqui como passagem porque quem a dispara e o
    * canal da Helena, que so conhece o servico.
    */
-  adotar(vendedoraId: string, usuarioId: string): Promise<number> {
-    return this.repo.adotar(vendedoraId, usuarioId);
+  adotar(usuarioId: string): Promise<number> {
+    return this.repo.adotar(usuarioId);
   }
 
   /**

@@ -108,8 +108,16 @@ class RepoFalso implements ILembretesRepository {
     return Promise.resolve();
   }
 
-  /** A ADOCAO: move para o usuario o que estava sob a vendedora. */
-  adotar(vendedoraId: string, usuarioId: string): Promise<number> {
+  /**
+   * O VINCULO `vendedoras.admin_user_id`, que o repositorio real le dentro do
+   * proprio UPDATE. Sem ele nao ha adocao — e nao ha como adotar por engano.
+   */
+  vinculo = new Map<string, string>();
+
+  /** A ADOCAO: move para o usuario o que esta sob a vendedora VINCULADA a ele. */
+  adotar(usuarioId: string): Promise<number> {
+    const vendedoraId = this.vinculo.get(usuarioId);
+    if (!vendedoraId) return Promise.resolve(0);
     const alvos = this.linhas.filter(
       (l) => l.dono.tipo === 'VENDEDORA' && l.dono.id === vendedoraId,
     );
@@ -502,9 +510,11 @@ describe('o dono pode ser uma vendedora', () => {
     expect(r.linhas).toEqual(['Nenhum lembrete guardado.']);
   });
 
-  /* Foco da revisão 4: o teto conta o dono RESOLVIDO. Quem acumula os dois
-   * papéis tem UM teto, não um por chapéu — é a mesma pessoa. */
-  it('o teto conta o dono resolvido, e não um teto por chapéu', async () => {
+  /* O teto vale igual para o dono VENDEDORA. Que a MESMA pessoa não tenha
+   * dois tetos é outra afirmação, e ela se prova onde o dono é resolvido —
+   * no `ProcessarMensagemInternaUseCase`, não aqui: este serviço recebe UM
+   * dono pronto e não tem como saber que dois donos são a mesma pessoa. */
+  it('o teto vale também quando o dono é uma vendedora', async () => {
     for (let i = 0; i < TETO_PENDENTES; i++) {
       await service.handlers(A_VENDEDORA).guardarLembrete({
         texto: 'compromisso ' + i,
@@ -527,17 +537,18 @@ describe('o dono pode ser uma vendedora', () => {
         texto: 'ligar para a Rosangela',
         quandoIso: DAQUI_A_UMA_HORA,
       });
+      repo.vinculo.set('usuario-a', 'vend-1');
     });
 
     it('move o que estava sob a vendedora para o login dela', async () => {
-      expect(await service.adotar('vend-1', 'usuario-a')).toBe(1);
+      expect(await service.adotar('usuario-a')).toBe(1);
 
       const r = await service.handlers(EU).meusLembretes();
       expect(r.linhas[0]).toContain('ligar para a Rosangela');
     });
 
     it('e some da lista da vendedora, que não é mais a dona', async () => {
-      await service.adotar('vend-1', 'usuario-a');
+      await service.adotar('usuario-a');
 
       const r = await service.handlers(A_VENDEDORA).meusLembretes();
       expect(r.linhas).toEqual(['Nenhum lembrete guardado.']);
@@ -546,8 +557,21 @@ describe('o dono pode ser uma vendedora', () => {
     /* Foco da revisão 3: duas mensagens da mesma pessoa ao mesmo tempo
      * adotam as duas. A segunda tem de mover zero e não quebrar. */
     it('adotar de novo move zero e não quebra', async () => {
-      await service.adotar('vend-1', 'usuario-a');
-      await expect(service.adotar('vend-1', 'usuario-a')).resolves.toBe(0);
+      await service.adotar('usuario-a');
+      await expect(service.adotar('usuario-a')).resolves.toBe(0);
+    });
+
+    /* SEM VINCULO NAO HA ADOCAO. Era o buraco da primeira versao: ela adotava
+     * por COINCIDENCIA DE TELEFONE, e telefone corporativo repetido num
+     * `admin_users` de outra pessoa entregava a lista pessoal dela a essa
+     * outra pessoa — sem caminho de volta. */
+    it('sem vínculo não move nada, mesmo havendo lembretes de vendedora', async () => {
+      repo.vinculo.clear();
+
+      expect(await service.adotar('usuario-a')).toBe(0);
+
+      const r = await service.handlers(A_VENDEDORA).meusLembretes();
+      expect(r.linhas[0]).toContain('ligar para a Rosangela');
     });
   });
 });

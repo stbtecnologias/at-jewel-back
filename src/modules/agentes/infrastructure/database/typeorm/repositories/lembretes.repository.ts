@@ -94,14 +94,33 @@ export class LembretesRepository implements ILembretesRepository {
     return (r.affected ?? 0) > 0;
   }
 
-  async adotar(vendedoraId: string, usuarioId: string): Promise<number> {
-    // Um UPDATE so, e por isso idempotente: a segunda chamada nao acha mais
-    // linha com `vendedora_id` e devolve zero, sem erro e sem efeito.
-    const r = await this.repo.update(
-      { vendedoraId },
-      { vendedoraId: null, donoId: usuarioId },
+  async adotar(usuarioId: string): Promise<number> {
+    // ====================================================================
+    // O VINCULO E LIDO DENTRO DO PROPRIO UPDATE, e nao pelo chamador.
+    //
+    // Sem vendedora vinculada, a subconsulta devolve NULL, `vendedora_id =
+    // NULL` nunca e verdadeiro e o UPDATE afeta zero linhas. Nao ha como
+    // adotar por engano: a ausencia de vinculo e segura por construcao, e
+    // nao por um `if` que alguem pode esquecer.
+    //
+    // E e idempotente pelo mesmo motivo do original: na segunda chamada ja
+    // nao ha linha com `vendedora_id`, entao sao zero linhas e nenhum erro.
+    // Em concorrencia, o segundo UPDATE espera o primeiro, reavalia o WHERE
+    // com a coluna ja nula e nao casa com nada (READ COMMITTED).
+    //
+    // `LIMIT 1` pela mesma razao do `resolverVendedoraIdPorAdminUser`: duas
+    // vendedoras apontando para o mesmo login e cadastro invalido, e a
+    // subconsulta estouraria em vez de so nao casar.
+    // ====================================================================
+    const movidas: { id: string }[] = await this.repo.query(
+      `UPDATE lembretes SET vendedora_id = NULL, admin_user_id = $1
+         WHERE vendedora_id = (
+           SELECT id FROM vendedoras WHERE admin_user_id = $1 LIMIT 1
+         )
+       RETURNING id`,
+      [usuarioId],
     );
-    return r.affected ?? 0;
+    return movidas.length;
   }
 
   async vencidos(agora: Date, limite: number): Promise<LembreteVencido[]> {
