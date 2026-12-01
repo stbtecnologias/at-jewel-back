@@ -7,7 +7,29 @@
  */
 export type EstadoLembrete = 'PENDENTE' | 'ENVIADO' | 'CANCELADO' | 'PERDIDO';
 
-/** Um lembrete do ponto de vista do DONO. Nao carrega o id do dono: quem le ja e ele. */
+/**
+ * DE QUEM E O LEMBRETE — migracao 79, 01/12/2026.
+ *
+ * ==========================================================================
+ * O DONO E UMA PESSOA, E NAO UM uuid SOLTO.
+ *
+ * Ate a 79 o dono era sempre uma linha de `admin_users`, e por isso vendedora
+ * sem login de painel nao conseguia nem SER dona: a chave estrangeira a
+ * barrava antes de qualquer permissao.
+ *
+ * O TIPO FAZ PARTE DA CHAVE. Sem ele, dois uuid iguais em tabelas diferentes
+ * juntariam duas pessoas na mesma lista — e a lista de lembretes e o lugar
+ * onde isso seria pior, porque o conteudo e pessoal.
+ *
+ * E QUEM RESOLVE O TIPO NAO E O CANAL, E A PESSOA: quem tem login vinculado
+ * grava como USUARIO mesmo falando pela Helena. Uma pessoa, uma lista.
+ * ==========================================================================
+ */
+export type DonoDoLembrete =
+  | { tipo: 'USUARIO'; id: string }
+  | { tipo: 'VENDEDORA'; id: string };
+
+/** Um lembrete do ponto de vista do DONO. Nao carrega o dono: quem le ja e ele. */
 export interface Lembrete {
   id: string;
   texto: string;
@@ -18,7 +40,7 @@ export interface Lembrete {
 /** A forma que o CRON ve — a unica que carrega o dono, porque e ela que decide para quem mandar. */
 export interface LembreteVencido {
   id: string;
-  donoId: string;
+  dono: DonoDoLembrete;
   texto: string;
   quando: Date;
 }
@@ -46,7 +68,7 @@ export interface LembreteVencido {
  */
 export interface ILembretesRepository {
   /** Guarda um lembrete novo. Devolve o que ficou gravado. */
-  guardar(donoId: string, texto: string, quando: Date): Promise<Lembrete>;
+  guardar(dono: DonoDoLembrete, texto: string, quando: Date): Promise<Lembrete>;
 
   /**
    * Os lembretes que ainda importam para o dono: PENDENTE e PERDIDO, do mais
@@ -56,10 +78,10 @@ export interface ILembretesRepository {
    * ou falhou", nao um historico. Historico sem ninguem pedir e ruido, e a
    * lista precisa caber numa mensagem de WhatsApp.
    */
-  listar(donoId: string): Promise<Lembrete[]>;
+  listar(dono: DonoDoLembrete): Promise<Lembrete[]>;
 
   /** Quantos PENDENTES o dono tem. Serve ao teto — ver `LembretesService`. */
-  contarPendentes(donoId: string): Promise<number>;
+  contarPendentes(dono: DonoDoLembrete): Promise<number>;
 
   /**
    * Muda a hora. `PERDIDO` remarcado volta a `PENDENTE` — e o caso de "perdi
@@ -68,10 +90,10 @@ export interface ILembretesRepository {
    * `false` quando o id nao e do dono ou ja foi enviado/cancelado, e quem
    * chama usa isso para nao dizer "remarquei" sobre algo que nao remarcou.
    */
-  remarcar(id: string, donoId: string, quando: Date): Promise<boolean>;
+  remarcar(id: string, dono: DonoDoLembrete, quando: Date): Promise<boolean>;
 
   /** Cancela. Mesmo contrato do `remarcar` quanto ao `false`. */
-  cancelar(id: string, donoId: string): Promise<boolean>;
+  cancelar(id: string, dono: DonoDoLembrete): Promise<boolean>;
 
   /**
    * O que venceu, mais atrasado primeiro — a pergunta do cron.
@@ -84,4 +106,17 @@ export interface ILembretesRepository {
 
   /** Fecha o lembrete num estado terminal. Sem dono: quem chama e o cron. */
   fechar(id: string, estado: 'ENVIADO' | 'PERDIDO'): Promise<void>;
+
+  /**
+   * A ADOCAO: move para o usuario os lembretes que estavam sob a vendedora.
+   * Devolve quantos moveu.
+   *
+   * Acontece quando a vendedora ganha login DEPOIS de ja ter lembretes. Sem
+   * isso a lista dela se partiria em duas — metade sob cada chave — e e
+   * justamente o que o desenho desta funcionalidade nao admite.
+   *
+   * IDEMPOTENTE de proposito: duas mensagens da mesma pessoa processadas em
+   * paralelo chamam as duas, e a segunda tem de mover zero sem erro.
+   */
+  adotar(vendedoraId: string, usuarioId: string): Promise<number>;
 }

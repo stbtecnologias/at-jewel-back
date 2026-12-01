@@ -28,7 +28,7 @@ const DONO = {
 
 const umLembrete = (over: Partial<{ id: string; quando: Date; texto: string }> = {}) => ({
   id: over.id ?? 'lem-1',
-  donoId: DONO.id,
+  dono: { tipo: 'USUARIO' as const, id: DONO.id },
   texto: over.texto ?? 'passar na Faby e pegar o bolo',
   quando: over.quando ?? new Date(AGORA.getTime() - 30_000),
 });
@@ -186,7 +186,10 @@ describe('DispararLembretesUseCase', () => {
     };
     lembretes.vencidos.mockResolvedValue([
       umLembrete({ id: 'lem-1', texto: 'o meu' }),
-      { ...umLembrete({ id: 'lem-2', texto: 'o dela' }), donoId: outra.id },
+      {
+        ...umLembrete({ id: 'lem-2', texto: 'o dela' }),
+        dono: { tipo: 'USUARIO' as const, id: outra.id },
+      },
     ]);
     admins.findById.mockImplementation((id: string) =>
       Promise.resolve(id === DONO.id ? DONO : outra),

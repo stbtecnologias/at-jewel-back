@@ -12,20 +12,34 @@ import type { EstadoLembrete } from '../../../../domain/ports/repositories/lembr
 /** Ver a migracao 73. */
 @Entity('lembretes')
 @Index(['donoId', 'quando'])
+@Index(['vendedoraId', 'quando'])
 @Index(['quando'])
 export class LembreteOrmEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
   /**
-   * O dono, e a unica chave por onde se le.
+   * O dono QUANDO A PESSOA TEM LOGIN DE PAINEL.
    *
    * `admin_user_id` no banco e `donoId` aqui de proposito: no codigo a palavra
    * que importa e DONO, e chamar de `adminUserId` convidaria a tratar como
    * "mais uma coluna de auditoria" — que e o que ela nao e.
+   *
+   * ======================================================================
+   * DESDE A MIGRACAO 79 ELE E UM DOS DOIS DONOS POSSIVEIS, nunca os dois.
+   *
+   * O `ck_lembretes_um_dono` e um XOR no banco: ou este, ou `vendedoraId`.
+   * Quem acumula vendedora e gestao grava AQUI mesmo falando pela Helena —
+   * uma pessoa, uma lista. Quem resolve isso e a aplicacao; o CHECK so
+   * garante que o resultado nunca seja ambiguo.
+   * ======================================================================
    */
-  @Column({ name: 'admin_user_id', type: 'uuid' })
-  donoId: string;
+  @Column({ name: 'admin_user_id', type: 'uuid', nullable: true })
+  donoId: string | null;
+
+  /** O dono quando a pessoa e vendedora SEM login. Exclusivo com `donoId`. */
+  @Column({ name: 'vendedora_id', type: 'uuid', nullable: true })
+  vendedoraId: string | null;
 
   /**
    * [ENCRYPTED] O texto como a pessoa disse.

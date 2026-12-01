@@ -647,7 +647,10 @@ describe('ProcessarMensagemInternaUseCase', () => {
       expect(params.system).toContain('LEMBRETE toca UMA vez');
       // O DONO SAI DO usuarioId, por closure: nenhuma ferramenta tem campo
       // "de quem" para o modelo preencher errado.
-      expect(lembretes.handlers).toHaveBeenCalledWith('ad-1');
+      expect(lembretes.handlers).toHaveBeenCalledWith({
+        tipo: 'USUARIO',
+        id: 'ad-1',
+      });
     });
 
     /**

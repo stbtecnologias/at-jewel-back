@@ -104,7 +104,16 @@ export class DispararLembretesUseCase {
       return 'PERDIDO';
     }
 
-    const dono = await this.admins.findById(lembrete.donoId);
+    if (lembrete.dono.tipo !== 'USUARIO') {
+      // PROVISORIO — a entrega pela Helena entra na proxima tarefa deste
+      // plano. ADIADO e nao PERDIDO: nada se perde, e o teto de 12h encerra.
+      this.logger.warn(
+        `Lembrete ${lembrete.id}: dono VENDEDORA ainda nao e entregue aqui.`,
+      );
+      return 'ADIADO';
+    }
+
+    const dono = await this.admins.findById(lembrete.dono.id);
 
     // ======================================================================
     // O DESLIGADO NAO RECEBE MAIS — migracao 77, 09/11/2026.

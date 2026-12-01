@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { LEMBRETES_REPOSITORY } from '../domain/ports/injection-tokens';
 import type {
+  DonoDoLembrete,
   ILembretesRepository,
   Lembrete,
 } from '../domain/ports/repositories/lembretes-repository.port';
@@ -91,7 +92,7 @@ export class LembretesService {
   ) {}
 
   async guardar(
-    donoId: string,
+    dono: DonoDoLembrete,
     texto: string,
     quandoIso: string,
   ): Promise<ResultadoGuardar> {
@@ -106,18 +107,26 @@ export class LembretesService {
     // O TETO E CONFERIDO ANTES DE GRAVAR. Gravar e depois avisar deixaria o
     // quinquagesimo primeiro no banco, valendo, e a pessoa achando que nao
     // guardou — um lembrete que existe sem ninguem saber e pior que nenhum.
-    if ((await this.repo.contarPendentes(donoId)) >= TETO_PENDENTES) {
+    if ((await this.repo.contarPendentes(dono)) >= TETO_PENDENTES) {
       return { status: 'CHEIO', teto: TETO_PENDENTES };
     }
 
-    const lembrete = await this.repo.guardar(donoId, limpo, quando);
+    const lembrete = await this.repo.guardar(dono, limpo, quando);
     // O TEXTO NAO ENTRA NO LOG. So o id — e o bastante para investigar.
     this.logger.log(`Lembrete ${lembrete.id} guardado.`);
     return { status: 'OK', lembrete };
   }
 
-  listar(donoId: string): Promise<Lembrete[]> {
-    return this.repo.listar(donoId);
+  listar(dono: DonoDoLembrete): Promise<Lembrete[]> {
+    return this.repo.listar(dono);
+  }
+
+  /**
+   * A ADOCAO — ver a porta. Fica aqui como passagem porque quem a dispara e o
+   * canal da Helena, que so conhece o servico.
+   */
+  adotar(vendedoraId: string, usuarioId: string): Promise<number> {
+    return this.repo.adotar(vendedoraId, usuarioId);
   }
 
   /**
@@ -140,8 +149,11 @@ export class LembretesService {
    * sozinha; aqui o empate volta como pergunta.
    * ========================================================================
    */
-  async resolver(donoId: string, qual: string): Promise<ResolucaoLembrete> {
-    const abertos = await this.repo.listar(donoId);
+  async resolver(
+    dono: DonoDoLembrete,
+    qual: string,
+  ): Promise<ResolucaoLembrete> {
+    const abertos = await this.repo.listar(dono);
     if (abertos.length === 0) return { status: 'NAO_ENCONTRADO', abertos };
 
     const posicao = posicaoDe(qual);
@@ -175,7 +187,7 @@ export class LembretesService {
    * mesma regra de `mensagemDoAgendamento`: o veredito vem primeiro, para a
    * agente nao anunciar sucesso sobre um resultado negativo.
    */
-  handlers(usuarioId: string) {
+  handlers(dono: DonoDoLembrete) {
     const listaNumerada = (itens: Lembrete[]) =>
       itens.map((l, i) => `${i + 1}. ${linhaDe(l)}`);
 
@@ -187,7 +199,7 @@ export class LembretesService {
         texto: string;
         quandoIso: string;
       }) => {
-        const r = await this.guardar(usuarioId, texto, quandoIso);
+        const r = await this.guardar(dono, texto, quandoIso);
         switch (r.status) {
           case 'OK':
             return {
@@ -242,7 +254,7 @@ export class LembretesService {
       },
 
       meusLembretes: async () => {
-        const abertos = await this.listar(usuarioId);
+        const abertos = await this.listar(dono);
         return abertos.length === 0
           ? { linhas: ['Nenhum lembrete guardado.'] }
           : { linhas: listaNumerada(abertos) };
@@ -264,10 +276,10 @@ export class LembretesService {
         }
         const quando = interpretarInstante(quandoIso, DIAS_MAXIMOS)!;
 
-        const r = await this.resolver(usuarioId, qual);
+        const r = await this.resolver(dono, qual);
         if (r.status !== 'ACHOU') return { mensagem: naoAchei(r, listaNumerada) };
 
-        const ok = await this.repo.remarcar(r.lembrete.id, usuarioId, quando);
+        const ok = await this.repo.remarcar(r.lembrete.id, dono, quando);
         if (!ok) {
           return { mensagem: 'NÃO REMARQUEI — esse lembrete não está mais aberto.' };
         }
@@ -279,10 +291,10 @@ export class LembretesService {
       },
 
       cancelarLembrete: async ({ qual }: { qual: string }) => {
-        const r = await this.resolver(usuarioId, qual);
+        const r = await this.resolver(dono, qual);
         if (r.status !== 'ACHOU') return { mensagem: naoAchei(r, listaNumerada) };
 
-        const ok = await this.repo.cancelar(r.lembrete.id, usuarioId);
+        const ok = await this.repo.cancelar(r.lembrete.id, dono);
         if (!ok) {
           return { mensagem: 'NÃO CANCELEI — esse lembrete não está mais aberto.' };
         }

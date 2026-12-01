@@ -598,7 +598,7 @@ export class ProcessarMensagemInternaUseCase {
       // quatro ferramentas tem campo "de quem", entao nao ha o que o modelo
       // preencha errado — e o lembrete de uma nunca aparece para outra.
       // ====================================================================
-      ...this.lembretes.handlers(gestao.usuarioId),
+      ...this.lembretes.handlers({ tipo: 'USUARIO', id: gestao.usuarioId }),
       ...this.ferramentasGestao.montar({
         solicitante: nome,
         // O FATURAMENTO DA LOJA NAO ENTRA PELA HELENA. Quem o enxerga e

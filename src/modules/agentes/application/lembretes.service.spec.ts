@@ -4,6 +4,7 @@ import {
   TETO_TEXTO,
 } from './lembretes.service';
 import type {
+  DonoDoLembrete,
   EstadoLembrete,
   ILembretesRepository,
   Lembrete,
@@ -31,17 +32,26 @@ const DAQUI_A_UMA_HORA = new Date(Date.now() + 3_600_000).toISOString();
 const DAQUI_A_DUAS_HORAS = new Date(Date.now() + 7_200_000).toISOString();
 const ONTEM = new Date(Date.now() - 86_400_000).toISOString();
 
-const EU = 'usuario-a';
-const OUTRA_PESSOA = 'usuario-b';
+const EU: DonoDoLembrete = { tipo: 'USUARIO', id: 'usuario-a' };
+const OUTRA_PESSOA: DonoDoLembrete = { tipo: 'USUARIO', id: 'usuario-b' };
+const A_VENDEDORA: DonoDoLembrete = { tipo: 'VENDEDORA', id: 'vend-1' };
+
+/** O mesmo criterio do WHERE do repositorio real: tipo E id. */
+const mesmoDono = (a: DonoDoLembrete, b: DonoDoLembrete) =>
+  a.tipo === b.tipo && a.id === b.id;
 
 class RepoFalso implements ILembretesRepository {
-  linhas: Array<Lembrete & { donoId: string }> = [];
+  linhas: Array<Lembrete & { dono: DonoDoLembrete }> = [];
   private seq = 0;
 
-  guardar(donoId: string, texto: string, quando: Date): Promise<Lembrete> {
+  guardar(
+    dono: DonoDoLembrete,
+    texto: string,
+    quando: Date,
+  ): Promise<Lembrete> {
     const l = {
       id: `lem-${++this.seq}`,
-      donoId,
+      dono,
       texto,
       quando,
       estado: 'PENDENTE' as EstadoLembrete,
@@ -50,12 +60,12 @@ class RepoFalso implements ILembretesRepository {
     return Promise.resolve(semDono(l));
   }
 
-  listar(donoId: string): Promise<Lembrete[]> {
+  listar(dono: DonoDoLembrete): Promise<Lembrete[]> {
     return Promise.resolve(
       this.linhas
         .filter(
           (l) =>
-            l.donoId === donoId &&
+            mesmoDono(l.dono, dono) &&
             (l.estado === 'PENDENTE' || l.estado === 'PERDIDO'),
         )
         .sort((a, b) => a.quando.getTime() - b.quando.getTime())
@@ -63,23 +73,28 @@ class RepoFalso implements ILembretesRepository {
     );
   }
 
-  contarPendentes(donoId: string): Promise<number> {
+  contarPendentes(dono: DonoDoLembrete): Promise<number> {
     return Promise.resolve(
-      this.linhas.filter((l) => l.donoId === donoId && l.estado === 'PENDENTE')
-        .length,
+      this.linhas.filter(
+        (l) => mesmoDono(l.dono, dono) && l.estado === 'PENDENTE',
+      ).length,
     );
   }
 
-  remarcar(id: string, donoId: string, quando: Date): Promise<boolean> {
-    const alvo = this.aberto(id, donoId);
+  remarcar(
+    id: string,
+    dono: DonoDoLembrete,
+    quando: Date,
+  ): Promise<boolean> {
+    const alvo = this.aberto(id, dono);
     if (!alvo) return Promise.resolve(false);
     alvo.quando = quando;
     alvo.estado = 'PENDENTE';
     return Promise.resolve(true);
   }
 
-  cancelar(id: string, donoId: string): Promise<boolean> {
-    const alvo = this.aberto(id, donoId);
+  cancelar(id: string, dono: DonoDoLembrete): Promise<boolean> {
+    const alvo = this.aberto(id, dono);
     if (!alvo) return Promise.resolve(false);
     alvo.estado = 'CANCELADO';
     return Promise.resolve(true);
@@ -93,18 +108,27 @@ class RepoFalso implements ILembretesRepository {
     return Promise.resolve();
   }
 
+  /** A ADOCAO: move para o usuario o que estava sob a vendedora. */
+  adotar(vendedoraId: string, usuarioId: string): Promise<number> {
+    const alvos = this.linhas.filter(
+      (l) => l.dono.tipo === 'VENDEDORA' && l.dono.id === vendedoraId,
+    );
+    for (const l of alvos) l.dono = { tipo: 'USUARIO', id: usuarioId };
+    return Promise.resolve(alvos.length);
+  }
+
   /** O dono ENTRA NO FILTRO, como no WHERE do repositorio real. */
-  private aberto(id: string, donoId: string) {
+  private aberto(id: string, dono: DonoDoLembrete) {
     return this.linhas.find(
       (l) =>
         l.id === id &&
-        l.donoId === donoId &&
+        mesmoDono(l.dono, dono) &&
         (l.estado === 'PENDENTE' || l.estado === 'PERDIDO'),
     );
   }
 }
 
-function semDono(l: Lembrete & { donoId: string }): Lembrete {
+function semDono(l: Lembrete & { dono: DonoDoLembrete }): Lembrete {
   return { id: l.id, texto: l.texto, quando: l.quando, estado: l.estado };
 }
 
@@ -432,5 +456,98 @@ describe('LembretesService', () => {
 
     expect(r.mensagem).not.toMatch(/NÃO GUARDEI/);
     expect(repo.linhas).toHaveLength(1);
+  });
+});
+
+/**
+ * ============================================================================
+ * O DONO PODE SER UMA VENDEDORA — 01/12/2026, migracao 79.
+ *
+ * Ate aqui o dono era sempre um `admin_users`, e por isso vendedora sem login
+ * nao conseguia nem ser dona de uma linha. O que mudou nao foi permissao: foi
+ * a chave. E o criterio e A PESSOA, nunca o canal — quem tem login grava sob
+ * o login mesmo falando pela Helena.
+ * ============================================================================
+ */
+describe('o dono pode ser uma vendedora', () => {
+  let repo: RepoFalso;
+  let service: LembretesService;
+
+  beforeEach(() => {
+    repo = new RepoFalso();
+    service = new LembretesService(repo as never);
+  });
+
+  it('guarda sob o dono VENDEDORA, e não sob um usuário', async () => {
+    await service.handlers(A_VENDEDORA).guardarLembrete({
+      texto: 'ligar para a Rosangela',
+      quandoIso: DAQUI_A_UMA_HORA,
+    });
+
+    expect(repo.linhas).toHaveLength(1);
+    expect(repo.linhas[0].dono).toEqual({ tipo: 'VENDEDORA', id: 'vend-1' });
+  });
+
+  /* O TIPO FAZ PARTE DA CHAVE, e não é decoração: sem ele, um id repetido
+   * entre as duas tabelas juntaria duas pessoas na mesma lista. */
+  it('mesmo id, tipos diferentes: listas diferentes', async () => {
+    await service
+      .handlers({ tipo: 'USUARIO', id: 'x' })
+      .guardarLembrete({ texto: 'do usuário', quandoIso: DAQUI_A_UMA_HORA });
+
+    const r = await service
+      .handlers({ tipo: 'VENDEDORA', id: 'x' })
+      .meusLembretes();
+
+    expect(r.linhas).toEqual(['Nenhum lembrete guardado.']);
+  });
+
+  /* Foco da revisão 4: o teto conta o dono RESOLVIDO. Quem acumula os dois
+   * papéis tem UM teto, não um por chapéu — é a mesma pessoa. */
+  it('o teto conta o dono resolvido, e não um teto por chapéu', async () => {
+    for (let i = 0; i < TETO_PENDENTES; i++) {
+      await service.handlers(A_VENDEDORA).guardarLembrete({
+        texto: 'compromisso ' + i,
+        quandoIso: DAQUI_A_UMA_HORA,
+      });
+    }
+
+    const r = await service.handlers(A_VENDEDORA).guardarLembrete({
+      texto: 'mais um',
+      quandoIso: DAQUI_A_UMA_HORA,
+    });
+
+    expect(r.mensagem).toContain('NÃO GUARDEI');
+    expect(r.mensagem).toContain(String(TETO_PENDENTES));
+  });
+
+  describe('a adoção, quando a vendedora ganha login depois', () => {
+    beforeEach(async () => {
+      await service.handlers(A_VENDEDORA).guardarLembrete({
+        texto: 'ligar para a Rosangela',
+        quandoIso: DAQUI_A_UMA_HORA,
+      });
+    });
+
+    it('move o que estava sob a vendedora para o login dela', async () => {
+      expect(await service.adotar('vend-1', 'usuario-a')).toBe(1);
+
+      const r = await service.handlers(EU).meusLembretes();
+      expect(r.linhas[0]).toContain('ligar para a Rosangela');
+    });
+
+    it('e some da lista da vendedora, que não é mais a dona', async () => {
+      await service.adotar('vend-1', 'usuario-a');
+
+      const r = await service.handlers(A_VENDEDORA).meusLembretes();
+      expect(r.linhas).toEqual(['Nenhum lembrete guardado.']);
+    });
+
+    /* Foco da revisão 3: duas mensagens da mesma pessoa ao mesmo tempo
+     * adotam as duas. A segunda tem de mover zero e não quebrar. */
+    it('adotar de novo move zero e não quebra', async () => {
+      await service.adotar('vend-1', 'usuario-a');
+      await expect(service.adotar('vend-1', 'usuario-a')).resolves.toBe(0);
+    });
   });
 });
