@@ -3,8 +3,13 @@ import { ADMIN_USER_REPOSITORY } from '../../../auth/domain/ports/injection-toke
 import type { IAdminUserRepository } from '../../../auth/domain/ports/repositories/admin-user-repository.port';
 import { WHATSAPP_GATEWAY } from '../../../atendimento/domain/ports/injection-tokens';
 import type { IWhatsappGateway } from '../../../atendimento/domain/ports/whatsapp-gateway.port';
+import { VENDEDORA_REPOSITORY } from '../../../vendedoras/domain/ports/injection-tokens';
+import type { IVendedoraRepository } from '../../../vendedoras/domain/ports/repositories/vendedora-repository.port';
+import { destinoDaVendedora } from '../../../vendedoras/domain/para-onde-falar';
+import type { AgenteDaCasa } from '../../../atendimento/domain/agente-da-casa';
 import { LEMBRETES_REPOSITORY } from '../../domain/ports/injection-tokens';
 import type {
+  DonoDoLembrete,
   ILembretesRepository,
   LembreteVencido,
 } from '../../domain/ports/repositories/lembretes-repository.port';
@@ -52,6 +57,8 @@ export class DispararLembretesUseCase {
     private readonly lembretes: ILembretesRepository,
     @Inject(ADMIN_USER_REPOSITORY)
     private readonly admins: IAdminUserRepository,
+    @Inject(VENDEDORA_REPOSITORY)
+    private readonly vendedoras: IVendedoraRepository,
     @Inject(WHATSAPP_GATEWAY)
     private readonly whatsapp: IWhatsappGateway,
   ) {}
@@ -104,47 +111,15 @@ export class DispararLembretesUseCase {
       return 'PERDIDO';
     }
 
-    if (lembrete.dono.tipo !== 'USUARIO') {
-      // PROVISORIO — a entrega pela Helena entra na proxima tarefa deste
-      // plano. ADIADO e nao PERDIDO: nada se perde, e o teto de 12h encerra.
-      this.logger.warn(
-        `Lembrete ${lembrete.id}: dono VENDEDORA ainda nao e entregue aqui.`,
-      );
-      return 'ADIADO';
-    }
+    const para = await this.paraOndeMandar(lembrete.dono, lembrete.id);
 
-    const dono = await this.admins.findById(lembrete.dono.id);
-
-    // ======================================================================
-    // O DESLIGADO NAO RECEBE MAIS — migracao 77, 09/11/2026.
-    //
-    // PERDIDO, e nao ADIADO: adiar e para o que pode mudar sozinho (um
-    // telefone que entra no cadastro). Uma conta desativada nao volta por
-    // conta propria, e o lembrete ficaria sendo reavaliado a cada rodada ate
-    // o teto de atraso o matar — barulho no log por horas, com o mesmo fim.
-    //
-    // E O LEMBRETE CONTINUA EXISTINDO, fechado como perdido. E o oposto do
-    // DELETE, que o apagava: aqui da para ver que existiu, de quem era e que
-    // nao foi entregue. Era exatamente isso que o Lucas nao queria perder.
-    // ======================================================================
-    if (dono && !dono.ativo) {
+    if (para === 'DESLIGADO') {
       await this.lembretes.fechar(lembrete.id, 'PERDIDO');
-      this.logger.warn(
-        `Lembrete ${lembrete.id} perdido: o dono esta desativado.`,
-      );
       return 'PERDIDO';
     }
+    if (para === 'SEM_DESTINO') return 'ADIADO';
 
-    if (!dono?.telefone) {
-      // ADIADO e nao PERDIDO: o cadastro pode ganhar o telefone a qualquer
-      // momento, e ate la o teto de atraso e quem encerra.
-      this.logger.warn(
-        `Lembrete ${lembrete.id}: o dono nao tem telefone cadastrado.`,
-      );
-      return 'ADIADO';
-    }
-
-    const chatId = await this.whatsapp.resolverChatId(dono.telefone);
+    const chatId = await this.whatsapp.resolverChatId(para.telefone);
     if (!chatId) {
       this.logger.warn(
         `Lembrete ${lembrete.id}: o telefone do dono nao tem conta de WhatsApp.`,
@@ -152,13 +127,87 @@ export class DispararLembretesUseCase {
       return 'ADIADO';
     }
 
+    // O MESMO TEXTO DOS DOIS LADOS. Duas montagens divergiriam, e o sintoma
+    // seria a vendedora receber um lembrete com outra cara que a gestao.
     await this.whatsapp.enviarTexto(
       chatId,
       montarTexto(lembrete, atrasoMs, agora),
-      'ANASTASIA',
+      para.agente,
     );
     await this.lembretes.fechar(lembrete.id, 'ENVIADO');
     return 'ENVIADO';
+  }
+
+  /**
+   * Para onde vai, e POR QUAL NUMERO.
+   *
+   * ========================================================================
+   * O NUMERO IMPORTA TANTO QUANTO A HORA.
+   *
+   * O lembrete da vendedora tem de sair pela HELENA, que e o canal em que ela
+   * responde. Pelo numero da Anastasia, a resposta dela cairia na gestao e ela
+   * ouviria "me chama no outro numero" — a mesma razao do `avisar_vendedora`
+   * desde 25/09.
+   *
+   * DESLIGADO -> PERDIDO; SEM_DESTINO -> ADIADO. A distincao e a da migracao
+   * 77: adiar e para o que pode mudar sozinho (um telefone que entra no
+   * cadastro); conta desativada nao volta por conta propria, e o lembrete
+   * ficaria sendo reavaliado a cada rodada ate o teto de atraso o matar.
+   *
+   * E O LEMBRETE CONTINUA EXISTINDO, fechado como perdido — da para ver que
+   * existiu, de quem era e que nao foi entregue.
+   * ========================================================================
+   */
+  private async paraOndeMandar(
+    dono: DonoDoLembrete,
+    lembreteId: string,
+  ): Promise<{ telefone: string; agente: AgenteDaCasa } | 'DESLIGADO' | 'SEM_DESTINO'> {
+    if (dono.tipo === 'USUARIO') {
+      const usuario = await this.admins.findById(dono.id);
+
+      if (usuario && !usuario.ativo) {
+        this.logger.warn(
+          `Lembrete ${lembreteId} perdido: o dono esta desativado.`,
+        );
+        return 'DESLIGADO';
+      }
+      if (!usuario?.telefone) {
+        this.logger.warn(
+          `Lembrete ${lembreteId}: o dono nao tem telefone cadastrado.`,
+        );
+        return 'SEM_DESTINO';
+      }
+      return { telefone: usuario.telefone, agente: 'ANASTASIA' };
+    }
+
+    const vendedora = await this.vendedoras.buscarPorId(dono.id);
+
+    // Sumiu do cadastro: ADIADO, nao PERDIDO. O CASCADE da migracao 79 apaga
+    // os lembretes junto com a vendedora, entao chegar aqui com `null` e
+    // leitura de uma linha que esta saindo — nao e caso de encerrar na marra.
+    if (!vendedora) {
+      this.logger.warn(
+        `Lembrete ${lembreteId}: a vendedora nao esta mais no cadastro.`,
+      );
+      return 'SEM_DESTINO';
+    }
+    if (!vendedora.ativo) {
+      this.logger.warn(
+        `Lembrete ${lembreteId} perdido: a vendedora esta desativada.`,
+      );
+      return 'DESLIGADO';
+    }
+
+    // Corporativo primeiro, pessoal como queda — a MESMA funcao do recado e do
+    // `avisar_vendedora`, e nao uma segunda regra que discordaria um dia.
+    const destino = destinoDaVendedora(vendedora);
+    if (!destino) {
+      this.logger.warn(
+        `Lembrete ${lembreteId}: a vendedora nao tem WhatsApp cadastrado.`,
+      );
+      return 'SEM_DESTINO';
+    }
+    return { telefone: destino.numero, agente: 'ELENA' };
   }
 }
 

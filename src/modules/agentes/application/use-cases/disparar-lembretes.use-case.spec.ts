@@ -26,6 +26,15 @@ const DONO = {
   ativo: true,
 };
 
+/** A vendedora com os dois numeros — o corporativo ganha. Ver `destinoDaVendedora`. */
+const A_VENDEDORA = {
+  id: 'vend-1',
+  nome: 'KEYCIANE BARBOSA',
+  ativo: true,
+  whatsappExterno: '5585988880000',
+  whatsappInterno: '5585977770000',
+};
+
 const umLembrete = (over: Partial<{ id: string; quando: Date; texto: string }> = {}) => ({
   id: over.id ?? 'lem-1',
   dono: { tipo: 'USUARIO' as const, id: DONO.id },
@@ -39,6 +48,7 @@ describe('DispararLembretesUseCase', () => {
     fechar: jest.Mock;
   };
   let admins: { findById: jest.Mock };
+  let vendedoras: { buscarPorId: jest.Mock };
   let whatsapp: { resolverChatId: jest.Mock; enviarTexto: jest.Mock };
   let useCase: DispararLembretesUseCase;
 
@@ -51,6 +61,7 @@ describe('DispararLembretesUseCase', () => {
       fechar: jest.fn().mockResolvedValue(undefined),
     };
     admins = { findById: jest.fn().mockResolvedValue(DONO) };
+    vendedoras = { buscarPorId: jest.fn().mockResolvedValue(A_VENDEDORA) };
     whatsapp = {
       resolverChatId: jest.fn().mockResolvedValue('5585999990000@c.us'),
       enviarTexto: jest.fn().mockResolvedValue(undefined),
@@ -58,6 +69,7 @@ describe('DispararLembretesUseCase', () => {
     useCase = new DispararLembretesUseCase(
       lembretes as never,
       admins as never,
+      vendedoras as never,
       whatsapp as never,
     );
   });
@@ -212,5 +224,109 @@ describe('DispararLembretesUseCase', () => {
       'Lembrete: o dela',
       'ANASTASIA',
     );
+  });
+
+  /**
+   * ========================================================================
+   * O LEMBRETE DA VENDEDORA SAI PELA HELENA — 01/12/2026, migracao 79.
+   *
+   * O numero importa tanto quanto a hora: se o lembrete dela chegasse pelo
+   * numero da Anastasia, a resposta dela cairia no canal da gestao e ela
+   * ouviria "me chama no outro numero". E a mesma razao do `avisar_vendedora`
+   * desde 25/09.
+   * ========================================================================
+   */
+  describe('o lembrete de uma vendedora', () => {
+    const daVendedora = (over: Partial<{ id: string; texto: string }> = {}) => ({
+      ...umLembrete(over),
+      dono: { tipo: 'VENDEDORA' as const, id: A_VENDEDORA.id },
+    });
+
+    it('sai pela Helena, no numero CORPORATIVO', async () => {
+      lembretes.vencidos.mockResolvedValue([daVendedora()]);
+
+      const r = await useCase.execute(AGORA);
+
+      expect(r.enviados).toBe(1);
+      expect(whatsapp.resolverChatId).toHaveBeenCalledWith(
+        A_VENDEDORA.whatsappExterno,
+      );
+      expect(whatsapp.enviarTexto.mock.calls[0][2]).toBe('ELENA');
+      expect(lembretes.fechar).toHaveBeenCalledWith(daVendedora().id, 'ENVIADO');
+      // E o dono nao e procurado em admin_users: ela nao tem linha la.
+      expect(admins.findById).not.toHaveBeenCalled();
+    });
+
+    it('sem corporativo, cai no PESSOAL', async () => {
+      vendedoras.buscarPorId.mockResolvedValue({
+        ...A_VENDEDORA,
+        whatsappExterno: null,
+      });
+      lembretes.vencidos.mockResolvedValue([daVendedora()]);
+
+      await useCase.execute(AGORA);
+
+      expect(whatsapp.resolverChatId).toHaveBeenCalledWith(
+        A_VENDEDORA.whatsappInterno,
+      );
+    });
+
+    /* Foco da revisão 1: desativada nao recebe, e o lembrete fica no registro
+     * dizendo que nao foi entregue — o mesmo criterio da migracao 77 para
+     * usuario desligado. */
+    it('vendedora DESATIVADA: nao envia, e fecha como PERDIDO', async () => {
+      vendedoras.buscarPorId.mockResolvedValue({
+        ...A_VENDEDORA,
+        ativo: false,
+      });
+      lembretes.vencidos.mockResolvedValue([daVendedora()]);
+
+      const r = await useCase.execute(AGORA);
+
+      expect(r.perdidos).toBe(1);
+      expect(whatsapp.enviarTexto).not.toHaveBeenCalled();
+      expect(lembretes.fechar).toHaveBeenCalledWith(daVendedora().id, 'PERDIDO');
+    });
+
+    /* Foco da revisão 2: ADIADO e nao PERDIDO — o cadastro pode ganhar o
+     * numero a qualquer momento, e ate la o teto de 12h e quem encerra. */
+    it('vendedora SEM WhatsApp nenhum: nao envia e NAO fecha', async () => {
+      vendedoras.buscarPorId.mockResolvedValue({
+        ...A_VENDEDORA,
+        whatsappExterno: null,
+        whatsappInterno: null,
+      });
+      lembretes.vencidos.mockResolvedValue([daVendedora()]);
+
+      const r = await useCase.execute(AGORA);
+
+      expect(r).toEqual({ enviados: 0, perdidos: 0 });
+      expect(whatsapp.enviarTexto).not.toHaveBeenCalled();
+      expect(lembretes.fechar).not.toHaveBeenCalled();
+    });
+
+    it('vendedora que sumiu do cadastro: nao envia e NAO fecha', async () => {
+      vendedoras.buscarPorId.mockResolvedValue(null);
+      lembretes.vencidos.mockResolvedValue([daVendedora()]);
+
+      const r = await useCase.execute(AGORA);
+
+      expect(r).toEqual({ enviados: 0, perdidos: 0 });
+      expect(whatsapp.enviarTexto).not.toHaveBeenCalled();
+    });
+
+    it('o texto e o MESMO dos dois lados, e diz o atraso', async () => {
+      lembretes.vencidos.mockResolvedValue([
+        {
+          ...daVendedora({ texto: 'ligar para a Rosangela' }),
+          quando: new Date(AGORA.getTime() - 2 * 3_600_000),
+        },
+      ]);
+
+      await useCase.execute(AGORA);
+
+      expect(enviado()).toContain('ligar para a Rosangela');
+      expect(enviado()).toContain('só chegou agora');
+    });
   });
 });

@@ -33,7 +33,7 @@ export class LembretesScheduler {
 
   constructor(private readonly disparar: DispararLembretesUseCase) {}
 
-  @Cron(CronExpression.EVERY_MINUTE, { name: 'lembretes-da-gestao' })
+  @Cron(CronExpression.EVERY_MINUTE, { name: 'lembretes' })
   async varrer(): Promise<void> {
     if (this.rodando) {
       this.logger.warn('Rodada anterior ainda em andamento — pulando esta.');
