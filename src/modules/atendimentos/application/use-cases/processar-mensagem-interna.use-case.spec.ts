@@ -589,16 +589,24 @@ describe('ProcessarMensagemInternaUseCase', () => {
       cancelarLembrete: jest.fn(),
     };
 
-    function montar(opcoes: { podeGerir: boolean }) {
-      const lembretes = { handlers: jest.fn(() => LEMBRETES) };
+    function montar(opcoes: {
+      podeGerir: boolean;
+      vendedora?: { id?: string; nome: string; codigoErp: string; ativo: boolean };
+    }) {
+      const lembretes = {
+        handlers: jest.fn(() => LEMBRETES),
+        adotar: jest.fn().mockResolvedValue(0),
+      };
       const chamada = {
         chatComFerramentas: jest.fn().mockResolvedValue({ texto: 'ok', tokens: 1 }),
         chat: jest.fn(),
       };
       const instancia = new ProcessarMensagemInternaUseCase(
-        { execute: jest.fn().mockResolvedValue(VENDEDORA) } as never,
+        { execute: jest.fn().mockResolvedValue(opcoes.vendedora ?? VENDEDORA) } as never,
         { montar: jest.fn(() => ({})) } as never,
-        { montar: jest.fn(() => ({})) } as never,
+        // A de GESTAO devolve uma chave propria: e por ela que se prova que a
+        // vendedora comum recebe o lembrete SEM receber o resto.
+        { montar: jest.fn(() => ({ soDaGestao: jest.fn() })) } as never,
         { possui: jest.fn().mockResolvedValue(opcoes.podeGerir) } as never,
         { equipeDoUsuario: jest.fn().mockResolvedValue(null) } as never,
         lembretes as never,
@@ -654,10 +662,15 @@ describe('ProcessarMensagemInternaUseCase', () => {
     });
 
     /**
-     * AS OUTRAS SEIS. Sem `gestao` não há login de painel, e sem login não há
-     * dono possível para o lembrete — a tabela exige `admin_user_id`.
+     * ========================================================================
+     * AS OUTRAS, QUE ATE 01/12 NAO TINHAM — migracao 79.
+     *
+     * Era aqui que a Keyciane esbarrava: sem `gestao` nao havia dono possivel,
+     * porque a tabela exigia `admin_user_id`. Nao era permissao, era a chave
+     * estrangeira. Agora o dono pode ser a vendedora.
+     * ========================================================================
      */
-    it('a vendedora sem login não recebe a ferramenta NEM a promessa', async () => {
+    it('a vendedora sem login recebe a ferramenta E a frase', async () => {
       const { instancia, chamada, lembretes } = montar({ podeGerir: true });
 
       await escreve(instancia);
@@ -665,30 +678,110 @@ describe('ProcessarMensagemInternaUseCase', () => {
       const params = chamada.chatComFerramentas.mock.calls[0][0] as {
         system: string;
         guardarLembrete?: unknown;
+        meusLembretes?: unknown;
       };
-      expect(params.guardarLembrete).toBeUndefined();
-      // E A FRASE TAMBÉM NÃO VEM. É esta linha que impede a agente de
-      // prometer um aviso que ninguém guardou.
-      expect(params.system).not.toContain('LEMBRETE toca UMA vez');
+      expect(params.guardarLembrete).toBeDefined();
+      expect(params.meusLembretes).toBeDefined();
+      expect(params.system).toContain('LEMBRETE toca UMA vez');
+      expect(lembretes.handlers).toHaveBeenCalledWith({
+        tipo: 'VENDEDORA',
+        id: 'vd-1',
+      });
+    });
+
+    /* E SO O LEMBRETE. As ferramentas de gestao continuam atras da permissao:
+     * tirar o lembrete de dentro delas nao podia levar o resto junto. */
+    it('e NAO ganha as ferramentas de gestão junto', async () => {
+      const { instancia, chamada } = montar({ podeGerir: true });
+
+      await escreve(instancia);
+
+      const params = chamada.chatComFerramentas.mock.calls[0][0] as {
+        soDaGestao?: unknown;
+      };
+      expect(params.soDaGestao).toBeUndefined();
+    });
+
+    /* Foco da revisão 5: linha de cadastro incompleta não é pessoa — e a
+     * garantia é mais forte do que "não ganha a ferramenta": a mensagem nem
+     * chega ao modelo, pela guarda que já existia no topo do `execute`. */
+    it('vendedora sem id não vira dona de lembrete — nem fala com a agente', async () => {
+      const { instancia, chamada, lembretes } = montar({
+        podeGerir: true,
+        vendedora: { nome: 'Sem Id', codigoErp: 'X', ativo: true },
+      });
+
+      const r = await escreve(instancia);
+
+      expect(r.motivo).toBe('ignorado_remetente_desconhecido');
+      expect(chamada.chatComFerramentas).not.toHaveBeenCalled();
       expect(lembretes.handlers).not.toHaveBeenCalled();
     });
 
+    describe('quem acumula os dois papéis', () => {
+      /* UMA PESSOA, UMA LISTA: falando pela Helena, o dono continua sendo o
+       * LOGIN. Se fosse o canal, os lembretes que ela ja tem sumiriam daqui. */
+      it('guarda sob o LOGIN, mesmo falando pela Helena', async () => {
+        const { instancia, lembretes } = montar({ podeGerir: true });
+
+        await escreve(instancia, GESTAO);
+
+        expect(lembretes.handlers).toHaveBeenCalledWith({
+          tipo: 'USUARIO',
+          id: 'ad-1',
+        });
+      });
+
+      it('e as linhas antigas dela são adotadas na hora', async () => {
+        const { instancia, lembretes } = montar({ podeGerir: true });
+
+        await escreve(instancia, GESTAO);
+
+        expect(lembretes.adotar).toHaveBeenCalledWith('vd-1', 'ad-1');
+      });
+
+      /* Foco da revisão 3: duas mensagens ao mesmo tempo adotam as duas, e a
+       * segunda move zero. Nao pode quebrar a conversa. */
+      it('adotar que move zero não quebra a resposta', async () => {
+        const { instancia, chamada, lembretes } = montar({ podeGerir: true });
+        lembretes.adotar.mockResolvedValue(0);
+
+        await escreve(instancia, GESTAO);
+
+        expect(chamada.chatComFerramentas).toHaveBeenCalled();
+      });
+    });
+
     /**
-     * TER LOGIN NÃO É PODER USAR A AGENTE: quem decide é a permissão
-     * `agentes:anastasia`, a mesma chave da Anastasia. Sem ela, nem a
-     * ferramenta nem a frase entram.
+     * ========================================================================
+     * A PERMISSAO GOVERNA AS FERRAMENTAS DE GESTAO, E NAO A IDENTIDADE.
+     *
+     * Ate 01/12 este teste dizia "sem a permissao, nem ferramenta nem frase" —
+     * e estava certo enquanto o lembrete SO existia para a gestao. Agora ela e
+     * vendedora reconhecida, entao o lembrete continua; o que a permissao
+     * segura e o resto.
+     *
+     * E o dono continua sendo o LOGIN: identidade nao depende de permissao.
+     * Se dependesse, ligar e desligar uma permissao partiria a lista dela em
+     * duas — e e exatamente o que este desenho nao admite.
+     * ========================================================================
      */
-    it('login sem a permissão de gestão não ganha lembrete', async () => {
-      const { instancia, chamada } = montar({ podeGerir: false });
+    it('login sem a permissão de gestão: o lembrete fica, o resto não', async () => {
+      const { instancia, chamada, lembretes } = montar({ podeGerir: false });
 
       await escreve(instancia, GESTAO);
 
       const params = chamada.chatComFerramentas.mock.calls[0][0] as {
         system: string;
         guardarLembrete?: unknown;
+        soDaGestao?: unknown;
       };
-      expect(params.guardarLembrete).toBeUndefined();
-      expect(params.system).not.toContain('LEMBRETE toca UMA vez');
+      expect(params.guardarLembrete).toBeDefined();
+      expect(params.soDaGestao).toBeUndefined();
+      expect(lembretes.handlers).toHaveBeenCalledWith({
+        tipo: 'USUARIO',
+        id: 'ad-1',
+      });
     });
 
     /**

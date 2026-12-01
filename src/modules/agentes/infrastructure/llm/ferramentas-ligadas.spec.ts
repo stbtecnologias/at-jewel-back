@@ -583,3 +583,53 @@ describe('o fechamento da persona da gestão e o recado para UMA pessoa', () => 
     expect(d).toContain('manda uma mensagem para a');
   });
 });
+
+/**
+ * ============================================================================
+ * A FRASE DO LEMBRETE NA HELENA NAO FALA MAIS EM ACUMULAR GESTAO —
+ * 01/12/2026, migracao 79.
+ *
+ * Ate 30/11 o lembrete so existia para quem tinha login de painel, e a frase
+ * dizia "porque ela acumula a gestao de vendas". Com a 79 toda vendedora tem
+ * a ferramenta, e a frase passaria a explicar errado para a maioria.
+ *
+ * O MECANISMO DE COLAR A FRASE NAO MUDOU, e e ele que este teste protege de
+ * verdade: ela e anexada perguntando pelo HANDLER, nunca pelo papel. E o que
+ * garante que a promessa e a ferramenta nunca se separem.
+ * ============================================================================
+ */
+describe('a frase do lembrete na Helena', () => {
+  const personas = fs.readFileSync(
+    path.join(__dirname, '../../application/personas.ts'),
+    'utf8',
+  );
+  const usoInterno = fs.readFileSync(
+    path.join(
+      __dirname,
+      '../../../atendimentos/application/use-cases/processar-mensagem-interna.use-case.ts',
+    ),
+    'utf8',
+  );
+
+  const extra = personas.slice(
+    personas.indexOf('export const ELENA_LEMBRETE_EXTRA'),
+  );
+  const corpo = extra.slice(0, extra.indexOf('`;'));
+
+  it('não explica o lembrete por acumular gestão', () => {
+    expect(corpo).not.toContain('acumula a gestão de vendas');
+  });
+
+  it('e continua prometendo que quem avisa é ela', () => {
+    expect(corpo).toContain('LEMBRETE toca UMA vez');
+    expect(corpo).toContain('Nunca mande usar o despertador do celular');
+  });
+
+  /* A FRONTEIRA DE VERDADE: a frase é colada perguntando pelo HANDLER. Se um
+   * dia alguém trocar isso por um teste de papel, a promessa passa a poder
+   * existir sem a ferramenta — e é esse o defeito caro. */
+  it('é colada perguntando pelo handler, e não pelo papel', () => {
+    expect(usoInterno).toContain("'guardarLembrete' in deLembrete");
+    expect(usoInterno).toContain('ELENA_LEMBRETE_EXTRA');
+  });
+});

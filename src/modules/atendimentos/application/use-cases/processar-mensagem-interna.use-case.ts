@@ -230,6 +230,23 @@ export class ProcessarMensagemInternaUseCase {
     // `ELENA_LEMBRETE_EXTRA` — o porque esta no cabecalho dele.
     const deGestao = await this.ferramentasDeGestao(msg.gestao, primeiroNome);
 
+    // ====================================================================
+    // O LEMBRETE SAIU DE DENTRO DAS FERRAMENTAS DE GESTAO — 01/12/2026.
+    //
+    // Ate aqui ele so existia para quem acumulava login de painel, e nao por
+    // decisao de produto: a tabela exigia `admin_user_id`. A migracao 79 deu
+    // um segundo dono possivel, e a Keyciane deixou de esbarrar na chave
+    // estrangeira.
+    //
+    // AS FERRAMENTAS DE GESTAO FICARAM ONDE ESTAVAM, atras de
+    // `PERMISSAO_GESTAO`. Tirar o lembrete de dentro delas nao podia levar o
+    // resto junto — e ha teste para isso.
+    // ====================================================================
+    const deLembrete = await this.ferramentasDeLembrete(
+      vendedoraId,
+      msg.gestao,
+    );
+
     const system =
       `${ELENA_INTERNA_SYSTEM}\n\n` +
       `Você está falando com ${primeiroNome}. Agora são ${agoraLocal()} (fuso da loja) — ` +
@@ -237,7 +254,7 @@ export class ProcessarMensagemInternaUseCase {
       // A FERRAMENTA DECIDE A FRASE, e nao o papel. Perguntar pelo handler
       // garante que as duas nunca se separem: se um dia o lembrete sair
       // daqui, a promessa sai junto, sozinha.
-      ('guardarLembrete' in deGestao ? `\n\n${ELENA_LEMBRETE_EXTRA}` : '') +
+      ('guardarLembrete' in deLembrete ? `\n\n${ELENA_LEMBRETE_EXTRA}` : '') +
       // MANDAR EM ARQUIVO — a ferramenta existe aqui desde 21/10 e o prompt
       // nao dizia uma palavra sobre ela. Em 23/10 isso cobrou o preco: "gera
       // um pdf" depois de uma consulta caiu no CATALOGO, porque o unico
@@ -310,6 +327,7 @@ export class ProcessarMensagemInternaUseCase {
           // Anastasia usa. Nenhuma regra e reescrita aqui.
           // ================================================================
           ...deGestao,
+          ...deLembrete,
           // TODA CONSULTA PODE VIRAR ARQUIVO — RF36 e RF37, 21/10/2026.
           //
           // O ouvinte roda no funil por onde TODA leitura passa, entao nao ha
@@ -559,6 +577,49 @@ export class ProcessarMensagemInternaUseCase {
    * toa e acabar registrando relato de um contato que ninguem pediu.
    */
   /**
+   * As ferramentas de lembrete — de TODA vendedora reconhecida.
+   *
+   * ========================================================================
+   * O DONO E A PESSOA, E NUNCA O CANAL.
+   *
+   * Quem tem login de painel grava sob o LOGIN mesmo falando pela Helena. Se
+   * o criterio fosse o canal, a Nathalia, a Faby e a Aline Pinho passariam a
+   * ter duas listas — e a Aline Pinho, que tem 56 lembretes vivos, veria os
+   * dela sumirem deste canal.
+   *
+   * E A PERMISSAO NAO ENTRA AQUI. `PERMISSAO_GESTAO` governa as ferramentas
+   * de gestao, nao a identidade: se governasse, ligar e desligar uma
+   * permissao partiria a lista de alguem em duas.
+   *
+   * SEM `id` NAO CHEGA AQUI. A guarda no topo do `execute` devolve
+   * 'ignorado_remetente_desconhecido' antes — linha de cadastro incompleta
+   * nao e pessoa, e a mensagem dela nem vai ao modelo. Nao ha ramo para isso
+   * nesta funcao, de proposito: ramo morto sugere um caso que nao existe.
+   *
+   * O dono entra por CLOSURE, como na Anastasia: nenhuma das quatro
+   * ferramentas tem campo "de quem", entao nao ha o que o modelo preencha
+   * errado — e o lembrete de uma nunca aparece para outra.
+   * ========================================================================
+   */
+  private async ferramentasDeLembrete(
+    vendedoraId: string,
+    gestao: MensagemInterna['gestao'],
+  ): Promise<Record<string, unknown>> {
+    if (gestao) {
+      // A ADOCAO, quando a vendedora ganhou login DEPOIS de ja ter lembretes:
+      // o que estava sob ela passa para o login, para a lista nao se partir.
+      // Normalmente move zero, e e idempotente de proposito.
+      await this.lembretes.adotar(vendedoraId, gestao.usuarioId);
+      return this.lembretes.handlers({
+        tipo: 'USUARIO',
+        id: gestao.usuarioId,
+      });
+    }
+
+    return this.lembretes.handlers({ tipo: 'VENDEDORA', id: vendedoraId });
+  }
+
+  /**
    * As ferramentas de gestao de quem acumula os dois papeis.
    *
    * `{}` PARA QUASE TODO MUNDO, e e o caminho que nao custa nada: sem
@@ -583,22 +644,6 @@ export class ProcessarMensagemInternaUseCase {
     if (!podeGerir) return {};
 
     return {
-      // OS LEMBRETES PESSOAIS NA HELENA — 08/10/2026, pedido do Lucas.
-      //
-      // ====================================================================
-      // ELES FICAM FORA DO `montar()` AQUI PELO MESMO MOTIVO DE LA.
-      //
-      // O `FerramentasGestaoService` e o que a agente sabe sobre a LOJA;
-      // lembrete e o que ela sabe sobre a PESSOA. No canal da Anastasia os
-      // dois conjuntos sao somados lado a lado, e aqui ninguem havia somado
-      // o segundo — a Nathalia, que e gerente de vendas E vendedora com um
-      // numero so, cai na Helena pela ordem do roteador e ficava sem.
-      //
-      // O `usuarioId` entra por CLOSURE, como na Anastasia: nenhuma das
-      // quatro ferramentas tem campo "de quem", entao nao ha o que o modelo
-      // preencha errado — e o lembrete de uma nunca aparece para outra.
-      // ====================================================================
-      ...this.lembretes.handlers({ tipo: 'USUARIO', id: gestao.usuarioId }),
       ...this.ferramentasGestao.montar({
         solicitante: nome,
         // O FATURAMENTO DA LOJA NAO ENTRA PELA HELENA. Quem o enxerga e

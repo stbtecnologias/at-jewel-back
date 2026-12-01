@@ -167,20 +167,24 @@ Não fala com clientes. Não informa preço de custo nem margem — você não t
  * ==========================================================================
  * ESTE PEDACO NAO ENTRA NA PERSONA FIXA, E ESSE E O PONTO.
  *
- * A `ELENA_INTERNA_SYSTEM` e a MESMA para as sete vendedoras, e a ferramenta
- * de lembrete so existe para quem tem login de painel — hoje UMA pessoa, a
- * Nathalia, gerente de vendas E vendedora com um numero so (medido em 08/10:
- * 7 vendedoras ativas, nenhuma com `admin_user_id`, e ela e a unica que tem
- * linha propria em `admin_users`).
+ * DESDE 01/12/2026 TODA VENDEDORA TEM A FERRAMENTA (migracao 79), e mesmo
+ * assim este pedaco NAO voltou para a persona fixa. O mecanismo continua
+ * sendo o mesmo, e e ele que importa:
  *
- * Escrever "voce guarda lembretes" no prompt fixo daria, as outras seis, uma
- * agente que PROMETE e nao tem o que chamar. O desfecho seria "ok, te aviso
- * amanha as 8" sem nada guardado, e a pessoa descobrindo no dia seguinte
- * quando o aviso nao chega — a familia de defeito mais caro desta casa, a
- * que responde com CONFIANCA.
+ *   a frase e colada perguntando pelo HANDLER, nunca pelo papel.
  *
- * Entao ele e ANEXADO so quando as ferramentas de gestao entram, no mesmo
- * lugar que as declara. Ver `ProcessarMensagemInternaUseCase`.
+ * Escrever "voce guarda lembretes" no prompt fixo daria, a quem nao tiver a
+ * ferramenta por qualquer motivo futuro, uma agente que PROMETE e nao tem o
+ * que chamar. O desfecho seria "ok, te aviso amanha as 8" sem nada guardado,
+ * e a pessoa descobrindo no dia seguinte quando o aviso nao chega — a familia
+ * de defeito mais caro desta casa, a que responde com CONFIANCA.
+ *
+ * Perguntar pelo handler e o que garante que a promessa e a ferramenta nunca
+ * se separem, sozinhas. Ver `ProcessarMensagemInternaUseCase`.
+ *
+ * (Ate 30/11 isto so valia para quem acumulava login de painel — hoje UMA
+ * pessoa, a Nathalia. Nao era decisao de produto: a tabela exigia
+ * `admin_user_id`, e a Keyciane esbarrava na chave estrangeira.)
  *
  * E NAO FALA DE COMBINADO, de proposito. A Anastasia contrapoe os dois
  * ("combinado vale sempre, lembrete toca uma vez") porque ela tem os dois;
@@ -208,7 +212,7 @@ Depois de QUALQUER consulta — peças, clientes, vendas, agenda, metas —, se 
 Não monte lista nova para isso: consulte primeiro e só então ofereça o arquivo.
 NA DÚVIDA, CHAME A FERRAMENTA — não pergunte antes de tentar. Se não houver nada recente, ela mesma avisa, e aí sim você pergunta do que era.`;
 
-export const ELENA_LEMBRETE_EXTRA = `Você também guarda LEMBRETES PESSOAIS de quem está falando com você, porque ela acumula a gestão de vendas:
+export const ELENA_LEMBRETE_EXTRA = `Você também guarda LEMBRETES PESSOAIS de quem está falando com você:
 LEMBRETE toca UMA vez, na hora marcada, e VOCÊ manda a mensagem — "me lembra amanhã às 9h de passar na Faby". Guarde com "guardar_lembrete", e sempre pergunte a hora se não disserem.
 Nunca mande usar o despertador do celular: você faz isso.
 O lembrete é só de quem pediu. Ninguém mais vê nem recebe, e serve para qualquer assunto — não precisa ser de trabalho.
