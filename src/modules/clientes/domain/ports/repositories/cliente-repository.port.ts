@@ -32,17 +32,50 @@ export interface ClienteDaEpoca extends ClienteDaCarteira {
  * lugar nenhum.
  *
  * Com o discriminante, "a loja" so acontece quando alguem escreve LOJA.
+ *
+ * ==========================================================================
+ * E DESDE 02/12/2026 ELE RESPONDE **DUAS** PERGUNTAS.
+ *
+ * Ate aqui ele dizia so QUAIS CLIENTES entram na lista, e o numero era sempre
+ * o do cliente inteiro — somando a venda de todas as vendedoras. Isso era
+ * decisao de 20/08/2026 ("a pergunta e sobre o comportamento do cliente, e a
+ * carteira e o recorte"), e a gestao a revogou para toda pergunta que tem
+ * dona: *"ela pode ver o valor e a venda do que ela mesma vendeu; nao pode
+ * ver o que o cliente comprou sem ser venda dela"*.
+ *
+ * Entao o escopo passa a dizer tambem DE QUEM SAO OS NUMEROS. Sao duas
+ * perguntas, e elas divergem: 95 clientes da base compraram com mais de uma
+ * vendedora, e R$ 437.370,50 do que a Helena contava nao era de quem ouvia.
+ *
+ * O `vendedoraId` e o **UUID** (`movimentacoes.vendedora_id`), e nao o codigo
+ * do ERP: e a coluna que todo numero "do que ela vendeu" ja usa, o
+ * `consultar_vendas` inclusive. E e o que faz a soma de uma lista fechar com
+ * o que ela ouve quando pergunta quanto vendeu.
+ *
+ * Os quatro casos sao as quatro celulas da tabela do desenho. Nao ha um
+ * quinto, e nao ha valor ausente que signifique alguma coisa.
+ * ==========================================================================
  */
-export type EscopoDeEpoca =
+export type EscopoDeCliente =
+  /** A loja inteira, com o numero do cliente. So a gestao escreve este. */
+  | { tipo: 'LOJA' }
+  /** Os clientes dela, com o numero do cliente — o total, venha de quem vier. */
   | { tipo: 'CARTEIRA'; vendedoraCodigoErp: string }
-  | { tipo: 'LOJA' };
+  /** Os clientes dela, contando SO a venda dela. */
+  | {
+      tipo: 'CARTEIRA_POR_MIM';
+      vendedoraCodigoErp: string;
+      vendedoraId: string;
+    }
+  /** Quem comprou COM ELA, contando so a venda dela. */
+  | { tipo: 'VENDI_EU'; vendedoraId: string };
 
 /**
  * O MESMO discriminante, com o nome que ele sempre devia ter tido: ele nao e
  * da epoca, e de qualquer pergunta sobre cliente. `EscopoDeEpoca` fica como
  * apelido para nao mexer em cinco arquivos num commit que e sobre fidelidade.
  */
-export type EscopoDeCliente = EscopoDeEpoca;
+export type EscopoDeEpoca = EscopoDeCliente;
 
 /** Uma linha da lista de fidelidade. Sem telefone e sem e-mail. */
 export interface ClienteFiel {
