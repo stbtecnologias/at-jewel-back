@@ -615,15 +615,11 @@ export class ClienteRepository implements IClienteRepository {
     // seria responder outra coisa; vazio e a resposta honesta.
     if (janelas.length === 0) return { clientes: [], total: 0 };
 
-    // O RECORTE DA CARTEIRA SO EXISTE QUANDO O ESCOPO DIZ CARTEIRA. Nao ha
-    // caminho em que o filtro "cai" por um valor ausente — ele e escrito ou nao
-    // e, e o tipo obriga quem chama a dizer qual dos dois quer.
+    // O RECORTE SO EXISTE QUANDO O ESCOPO O ESCREVE. Nao ha caminho em que o
+    // filtro "cai" por um valor ausente — ele e escrito ou nao e, e o tipo
+    // obriga quem chama a dizer qual dos quatro casos quer.
     const params: unknown[] = [];
-    let daCarteira = '';
-    if (escopo.tipo === 'CARTEIRA') {
-      params.push(escopo.vendedoraCodigoErp);
-      daCarteira = `AND c.vendedora_codigo_erp = $${params.length}`;
-    }
+    const recorte = recorteDoEscopo(escopo, params);
     const faixas = janelas.map((j) => {
       params.push(j.de, j.ate);
       return `(v.data_movimentacao BETWEEN $${params.length - 1} AND $${params.length})`;
@@ -650,9 +646,9 @@ export class ClienteRepository implements IClienteRepository {
              COUNT(DISTINCT date_part('year', v.data_movimentacao)) AS anos,
              COUNT(*) OVER ()                                       AS total
       FROM clientes c
-      JOIN movimentacoes v ON v.cliente_id = c.id AND ${vendaEfetiva('v')}
+      JOIN movimentacoes v ON v.cliente_id = c.id AND ${vendaEfetiva('v')} ${recorte.vendas}
       WHERE c.ativo = TRUE
-        ${daCarteira}
+        ${recorte.clientes}
         AND (${faixas.join(' OR ')})
       GROUP BY c.id, c.nome
       ORDER BY quantidade DESC, valor_total DESC

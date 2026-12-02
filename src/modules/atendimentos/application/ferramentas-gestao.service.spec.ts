@@ -25,7 +25,6 @@ describe('FerramentasGestaoService', () => {
     semComprar: jest.Mock;
     maioresCompradores: jest.Mock;
     porEpoca: jest.Mock;
-    porEpocaDaLoja: jest.Mock;
   };
   let agendarGestao: { execute: jest.Mock };
   let auditoria: { listar: jest.Mock; detalhe: jest.Mock };
@@ -84,7 +83,6 @@ describe('FerramentasGestaoService', () => {
         .fn()
         .mockResolvedValue({ clientes: [], total: 0 }),
       porEpoca: jest.fn().mockResolvedValue({ clientes: [], total: 0 }),
-      porEpocaDaLoja: jest.fn().mockResolvedValue({ clientes: [], total: 0 }),
     };
     agendarGestao = { execute: jest.fn() };
     auditoria = {
@@ -959,7 +957,6 @@ describe('FerramentasGestaoService', () => {
       // O ponto do teste: a consulta da LOJA nao chega a rodar. Recusar depois
       // de consultar deixaria a clientela carregada em memoria, a um `return`
       // de distancia de vazar numa refatoracao.
-      expect(carteira.porEpocaDaLoja).not.toHaveBeenCalled();
       expect(carteira.porEpoca).not.toHaveBeenCalled();
     });
 
@@ -969,7 +966,7 @@ describe('FerramentasGestaoService', () => {
         .gestaoEpoca({ mes: 12, vendedora: '   ' });
 
       expect(r.status).toBe('EXIGE_VENDEDORA');
-      expect(carteira.porEpocaDaLoja).not.toHaveBeenCalled();
+      expect(carteira.porEpoca).not.toHaveBeenCalled();
     });
 
     it('o padrão do montar já é o escopo estreito — esquecer não abre nada', () => {
@@ -983,14 +980,16 @@ describe('FerramentasGestaoService', () => {
       expect(r.status).toBe('OK');
       // O ARQUIVO LEVA A LISTA INTEIRA — 27/10/2026: a consulta pede o
       // teto do arquivo, e a conversa fica com os vinte primeiros.
-      expect(carteira.porEpocaDaLoja).toHaveBeenCalledWith(
+      // O `porEpocaDaLoja` sumiu em 02/12/2026: a loja virou um caso ESCRITO
+      // do discriminante, que da a mesma garantia pelo tipo.
+      expect(carteira.porEpoca).toHaveBeenCalledWith(
+        { tipo: 'LOJA' },
         {
           mes: 12,
           dataComemorativa: undefined,
         },
         TETO_DE_LISTA,
       );
-      expect(carteira.porEpoca).not.toHaveBeenCalled();
     });
 
     it('COM vendedora, é a carteira dela — mesmo para quem vê a loja', async () => {
@@ -998,19 +997,21 @@ describe('FerramentasGestaoService', () => {
         .montar({ verLoja: true })
         .gestaoEpoca({ vendedora: 'Marina', dataComemorativa: 'Natal' });
 
+      // COM NOME, E A VENDA DELA — 02/12/2026. Antes era a carteira dela com
+      // o total do cliente; agora e o que aquela vendedora vendeu, que e o
+      // mesmo numero que ela ouve pela Helena.
       expect(carteira.porEpoca).toHaveBeenCalledWith(
-        'SEED-VD01',
+        { tipo: 'VENDI_EU', vendedoraId: 'vd-1' },
         {
           mes: undefined,
           dataComemorativa: 'Natal',
         },
         TETO_DE_LISTA,
       );
-      expect(carteira.porEpocaDaLoja).not.toHaveBeenCalled();
     });
 
     it('a linha diz em quantos ANOS a pessoa repetiu', async () => {
-      carteira.porEpocaDaLoja.mockResolvedValue({
+      carteira.porEpoca.mockResolvedValue({
         total: 2,
         clientes: [
           {

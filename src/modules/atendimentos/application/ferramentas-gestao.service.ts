@@ -1557,9 +1557,11 @@ export class FerramentasGestaoService {
           const r = await this.comVendedora(
             equipe,
             vendedora,
-            async (_id, codigoErp) => {
+            async (id) => {
+              // COM NOME, E A VENDA DELA — a mesma regra do
+              // `melhores_da_vendedora`, e o mesmo numero que ela ouve.
               const pagina = await this.carteira.porEpoca(
-                codigoErp,
+                { tipo: 'VENDI_EU', vendedoraId: id },
                 recorte,
                 TETO_DO_ARQUIVO,
               );
@@ -1617,7 +1619,11 @@ export class FerramentasGestaoService {
           return { ...r, total };
         }
 
-        const pagina = await this.carteira.porEpocaDaLoja(
+        // SEM NOME, A LOJA — e ela continua sendo escrita com todas as
+        // letras. O metodo `porEpocaDaLoja` sumiu em 02/12/2026 porque o
+        // discriminante passou a dar a mesma garantia pelo tipo.
+        const pagina = await this.carteira.porEpoca(
+          { tipo: 'LOJA' },
           recorte,
           TETO_DO_ARQUIVO,
         );

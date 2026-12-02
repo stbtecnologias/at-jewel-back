@@ -480,7 +480,7 @@ const CAMPOS_DE_EPOCA = {
 const EPOCA_TOOL: Anthropic.Tool = {
   name: 'clientes_por_epoca',
   description:
-    'Lista os clientes DA CARTEIRA DELA que mais compram numa EPOCA do ano, somando TODOS OS ANOS do historico. Use para "quem mais compra em outubro", "quem compra no Dia das Maes", "quem some no Natal". Informe UM dos dois: o mes OU a data comemorativa. So enxerga a carteira dela.',
+    'Lista os clientes que mais compram COM ELA numa EPOCA do ano, somando TODOS OS ANOS do historico e contando so as vendas que ela mesma fez. Use para "quem mais compra em outubro", "quem compra no Dia das Maes", "quem some no Natal". Informe UM dos dois: o mes OU a data comemorativa. Nao mostra o que o cliente comprou com outra vendedora.',
   input_schema: {
     type: 'object',
     properties: { ...CAMPOS_DE_EPOCA },

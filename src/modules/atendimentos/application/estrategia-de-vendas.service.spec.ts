@@ -56,7 +56,14 @@ describe('a estratégia de vendas', () => {
     expect(desempenho.vendas).toHaveBeenCalledWith('vd-1', 'MES', EM_OUTUBRO);
     expect(desempenho.metas).toHaveBeenCalledWith('vd-1');
     // O mês do ano é o de HOJE: é o que torna "quem compra agora" útil.
-    expect(carteira.porEpoca).toHaveBeenCalledWith('SEED-VD01', { mes: 10 });
+    //
+    // E desde 02/12/2026 a época conta só a venda DELA: o dossiê é o plano
+    // que ela vai executar, e um cliente que compra em outubro com outra
+    // vendedora não é oportunidade dela.
+    expect(carteira.porEpoca).toHaveBeenCalledWith(
+      { tipo: 'VENDI_EU', vendedoraId: 'vd-1' },
+      { mes: 10 },
+    );
     // E as peças dela, do ano — o perfil não se lê numa semana.
     expect(vendas.itens).toHaveBeenCalledWith('ANO', 8, 'vd-1', EM_OUTUBRO);
   });
@@ -121,14 +128,23 @@ describe('a estratégia de vendas', () => {
   // ==========================================================================
   // SEM CARTEIRA, O PLANO AINDA EXISTE — e isso não é detalhe: vendedora sem
   // código no ERP não tem carteira, e ainda assim vende.
+  //
+  // DESDE 02/12/2026 ELA GANHA MAIS DO QUE ISSO. A época passou a sair da
+  // VENDA, que liga pelo uuid: quem não tem código do ERP continua sem
+  // carteira — e portanto sem lista de parados —, mas as pessoas que
+  // compraram com ela naquele mês agora entram no plano dela. É o caso da
+  // Daniele Reis, que vendeu R$ 1,15 milhão com a carteira vazia.
   // ==========================================================================
-  it('sem código no ERP, não pergunta pela carteira e segue', async () => {
+  it('sem código no ERP, não pergunta pela carteira — mas a época é pela venda', async () => {
     const { servico, carteira } = montar();
 
     const texto = await servico.montar('vd-1', 'Camila', null, EM_OUTUBRO);
 
     expect(carteira.semComprar).not.toHaveBeenCalled();
-    expect(carteira.porEpoca).not.toHaveBeenCalled();
+    expect(carteira.porEpoca).toHaveBeenCalledWith(
+      { tipo: 'VENDI_EU', vendedoraId: 'vd-1' },
+      { mes: 10 },
+    );
     expect(texto).toContain('3 vendas');
   });
 

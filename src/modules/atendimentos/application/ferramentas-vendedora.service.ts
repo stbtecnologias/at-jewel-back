@@ -807,8 +807,12 @@ export class FerramentasVendedoraService {
         // O ARQUIVO LEVA A LISTA INTEIRA — 28/10/2026, igual à gestão.
         // Aqui basta UMA consulta: esta leitura não pagina, então a página
         // da conversa é um corte em memória sobre a mesma lista.
+        // A EPOCA E PERGUNTA DE DESEMPENHO, entao segue a venda — 02/12/2026.
+        // "Quem mais compra em outubro" virou "quem mais compra COMIGO em
+        // outubro": a mesma regra do `melhores_clientes`, e nao a excecao do
+        // `sem_comprar`.
         const { clientes, total } = await this.carteira.porEpoca(
-          codigoErp,
+          { tipo: 'VENDI_EU', vendedoraId },
           {
             mes,
             dataComemorativa: dataComemorativa as NomeComemorativo | undefined,

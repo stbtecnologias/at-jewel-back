@@ -153,50 +153,28 @@ export class ConsultarCarteiraVendedoraUseCase {
    * SEM RECORTE, VAZIO. Nem mes nem data = a pergunta nao ficou de pe. Devolver
    * a carteira inteira ordenada por compras seria responder OUTRA coisa — e a
    * agente apresentaria como se fosse a resposta certa.
+   *
+   * ======================================================================
+   * O `porEpocaDaLoja` SUMIU DAQUI — 02/12/2026.
+   *
+   * Ele era um metodo separado por UM motivo: garantir que "a loja" fosse
+   * escrita com todas as letras, porque "sem vendedora = a loja" seria um
+   * desastre mudo. O discriminante passou a dar essa garantia pelo TIPO —
+   * quem quer a loja escreve `{ tipo: 'LOJA' }` e nao ha valor ausente que
+   * signifique alguma coisa —, entao o metodo virou duplicata.
+   *
+   * A garantia continua; so o jeito de obte-la mudou.
+   * ======================================================================
    */
   async porEpoca(
-    vendedoraCodigoErp: string | null,
+    escopo: EscopoDeCliente,
     recorte: { mes?: number; dataComemorativa?: NomeComemorativo },
     limite?: number,
   ): Promise<PaginaDaEpoca> {
-    if (!vendedoraCodigoErp) return { clientes: [], total: 0 };
-
     const janelas = janelasDoRecorte(recorte);
+    if (janelas.length === 0) return { clientes: [], total: 0 };
 
-    return this.clientes.compradoresPorEpoca(
-      { tipo: 'CARTEIRA', vendedoraCodigoErp },
-      janelas,
-      limite ?? MAXIMO,
-    );
-  }
-
-  /**
-   * A MESMA PERGUNTA, PELA LOJA INTEIRA — 01/10/2026.
-   *
-   * ======================================================================
-   * METODO SEPARADO, E NAO O MESMO COM O CODIGO NULO.
-   *
-   * "Sem vendedora = a loja" seria um desastre mudo: no canal da vendedora o
-   * codigo chega NULO quando ela nao tem cadastro no ERP, e ela veria a loja
-   * inteira sem ninguem ter escrito isso em lugar nenhum.
-   *
-   * Quem chama este metodo esta dizendo LOJA com todas as letras — e quem
-   * chama e so a gestao, atras da guarda de `verLoja`.
-   * ======================================================================
-   */
-  async porEpocaDaLoja(
-    recorte: {
-      mes?: number;
-      dataComemorativa?: NomeComemorativo;
-    },
-    limite?: number,
-  ): Promise<PaginaDaEpoca> {
-    const janelas = janelasDoRecorte(recorte);
-    return this.clientes.compradoresPorEpoca(
-      { tipo: 'LOJA' },
-      janelas,
-      limite ?? MAXIMO,
-    );
+    return this.clientes.compradoresPorEpoca(escopo, janelas, limite ?? MAXIMO);
   }
 
   /**

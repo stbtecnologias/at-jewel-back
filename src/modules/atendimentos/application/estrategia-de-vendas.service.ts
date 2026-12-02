@@ -86,9 +86,9 @@ export class EstrategiaDeVendasService {
               0,
             )
           : Promise.resolve({ clientes: [], total: 0 }),
-        codigoErp
-          ? this.carteira.porEpoca(codigoErp, { mes })
-          : Promise.resolve({ clientes: [], total: 0 }),
+        // A EPOCA SEGUE A VENDA DELA, como no `melhores_clientes`. Aqui nao
+        // ha guarda de codigo: a venda liga pelo uuid, e toda vendedora tem.
+        this.carteira.porEpoca({ tipo: 'VENDI_EU', vendedoraId }, { mes }),
         this.vendas.itens('ANO', POR_BLOCO, vendedoraId, agora),
       ]);
 
