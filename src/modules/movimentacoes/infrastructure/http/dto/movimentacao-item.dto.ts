@@ -70,7 +70,22 @@ export class MovimentacaoItemDto {
   @Max(VALOR_MAXIMO)
   quantidade: number;
 
-  @IsNumber({ maxDecimalPlaces: 2 })
+  /**
+   * ========================================================================
+   * SEIS CASAS, E NAO DUAS — 02/12/2026, pedido do integrador.
+   *
+   * O ERP RATEIA O DESCONTO DO DOCUMENTO ENTRE OS ITENS, e com duas casas a
+   * soma dos itens nao fecha com o total da venda. Ele mandou `504.092085`
+   * e levou 400 em tres itens de um documento so.
+   *
+   * O TETO CONTINUA EXISTINDO, e e a coluna que o define: `numeric(19,6)`
+   * desde a migracao 82. Sem teto aqui, a setima casa seria arredondada
+   * pelo Postgres em silencio — e silencio e exatamente o que este conserto
+   * veio tirar do caminho. As duas pontas andam juntas: se um dia a coluna
+   * mudar de escala, este numero muda no mesmo commit.
+   * ========================================================================
+   */
+  @IsNumber({ maxDecimalPlaces: 6 })
   @Min(-VALOR_MAXIMO)
   @Max(VALOR_MAXIMO)
   valorUnitario: number;

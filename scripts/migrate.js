@@ -169,6 +169,9 @@ const MANIFESTO = {
   '79_lembretes_da_vendedora.sql':           { tipo: 'coluna',   alvo: 'lembretes.vendedora_id' },
   '80_lembrete_por_onde_pediu.sql':          { tipo: 'coluna',   alvo: 'lembretes.canal' },
   '81_vinculo_de_vendedora_e_unico.sql':     { tipo: 'indice',   alvo: 'uq_vendedoras_admin_user_id' },
+  // 82 nao cria objeto: muda a ESCALA de uma coluna que ja existe. O marcador
+  // e a propria escala — `coluna` diria "existe" antes e depois da migracao.
+  '82_valor_unitario_com_rateio.sql':         { tipo: 'consulta', alvo: "SELECT 1 FROM information_schema.columns WHERE table_name = 'movimentacoes_itens' AND column_name = 'valor_unitario' AND numeric_scale = 6" },
 };
 
 // ---------------------------------------------------------------------------

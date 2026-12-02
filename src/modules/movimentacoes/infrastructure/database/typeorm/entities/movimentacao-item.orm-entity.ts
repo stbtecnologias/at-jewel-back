@@ -44,7 +44,9 @@ export class MovimentacaoItemOrmEntity {
   @Column({ type: 'decimal', precision: 10, scale: 4 })
   quantidade: string;
 
-  @Column({ name: 'valor_unitario', type: 'decimal', precision: 15, scale: 2 })
+  // SEIS CASAS desde a migracao 82 — o ERP rateia o desconto do documento
+  // entre os itens, e com duas a soma dos itens nao fecha com o total.
+  @Column({ name: 'valor_unitario', type: 'decimal', precision: 19, scale: 6 })
   valorUnitario: string;
 
   @Column({ type: 'boolean', default: true })

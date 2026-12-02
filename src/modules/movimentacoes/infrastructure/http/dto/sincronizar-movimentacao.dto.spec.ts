@@ -184,3 +184,121 @@ describe('a movimentação que o ERP manda sem vendedora', () => {
     expect(mensagens(corpo).length).toBeGreaterThan(0);
   });
 });
+
+/**
+ * O VALOR UNITARIO COM O RATEIO DO DESCONTO — 02/12/2026.
+ *
+ * ==========================================================================
+ * TRES ITENS RECUSADOS, E A CULPA ERA DE QUATRO CASAS DECIMAIS.
+ *
+ * O integrador mandou, e o Lucas colou a resposta em 02/12:
+ *
+ *   {"statusCode":400,"message":[
+ *     "itens.0.valorUnitario must be a number conforming to the specified
+ *      constraints", ... ]}
+ *
+ * O `@IsNumber({ maxDecimalPlaces: 2 })` recusava `504.092085`.
+ *
+ * POR QUE ELE PRECISA DAS CASAS, nas palavras dele: *"quando ha descontos em
+ * uma operacao (venda) com varios itens ha um rateio do valor unitario; caso
+ * nao tenha varias casas decimais, quando somar os itens podera existir
+ * diferenca no valor total da venda em comparacao com a soma dos itens"*.
+ *
+ * E O 400 ESTAVA PROTEGENDO OS DOIS LADOS. A coluna era `numeric(15,2)`:
+ * afrouxar so o validador faria o Postgres arredondar `504.092085` para
+ * `504,09` **na gravacao, sem erro**, e a conta dele continuaria sem fechar
+ * — agora com 200 na resposta. Por isso a migracao 82 anda junto deste
+ * commit: os dois portoes, ou nenhum.
+ * ==========================================================================
+ */
+
+/** O payload do integrador, copiado como veio em 02/12/2026. */
+const COM_RATEIO = {
+  idErpMovimentacao: '000000265774',
+  numero: 208.0,
+  dataMovimentacao: '2024-05-10T10:35:18',
+  idEmpresa: '9ee6f101-31c7-4152-955c-c692972bd196',
+  idOperacao: '044da52b-8499-4c8f-9d37-f97cdb6370da',
+  idGrupoOrigem: 'd50433dd-dcbe-46f9-89ce-f908423a4244',
+  idGrupoDestino: '8d55f505-fe18-41cd-893f-6bb2130b501f',
+  idEntidadeOrigem: 'dd334e1c-f013-4353-aba1-95f87a08d2ce',
+  idEntidadeDestino: '6c443532-3354-41b8-875f-bf6d6c891fa4',
+  idVendedora: 'd21a6c3d-331b-46ab-a4dd-6ca6b5294d49',
+  valor: 21550.0,
+  entrada: 0.0,
+  saida: 1.0,
+  itens: [
+    {
+      idErpItem: '000000265774',
+      nItem: 1.0,
+      quantidade: 24.0,
+      valorUnitario: 504.092085,
+      idProduto: '96d88d87-cb7a-4724-8243-b5fce55e305c',
+    },
+    {
+      idErpItem: '000000265774',
+      nItem: 2.0,
+      quantidade: 24.0,
+      valorUnitario: 342.062502,
+      idProduto: '904a361e-8735-4f47-9b37-a62e359ddc8c',
+    },
+    {
+      idErpItem: '000000265774',
+      nItem: 3.0,
+      quantidade: 2.0,
+      valorUnitario: 621.145,
+      idProduto: 'e3b4851f-ec46-4508-8e5b-535e109f1dd2',
+    },
+  ],
+  pagamentos: [
+    {
+      idErpPagamento: '000000265774',
+      valor: 21550.0,
+      debitoCredito: 'D',
+      idErpFormaPagamento: '5181fb52-e8ad-4524-b35e-c96b5663aa70',
+    },
+  ],
+};
+
+describe('o valor unitário com o rateio do desconto', () => {
+  it('o payload do integrador, como veio, entra', () => {
+    expect(mensagens(COM_RATEIO)).toEqual([]);
+  });
+
+  it('o valor chega inteiro, sem arredondar no caminho', () => {
+    const dto = instancia(COM_RATEIO);
+    expect(dto.itens?.[0].valorUnitario).toBe(504.092085);
+    expect(dto.itens?.[2].valorUnitario).toBe(621.145);
+  });
+
+  /**
+   * SEIS, E NAO "QUANTAS VIEREM". O teto existe para o numero caber na
+   * coluna: `numeric(19,6)` desde a migracao 82. Sem teto, a setima casa
+   * seria arredondada pelo Postgres em silencio — que e o defeito que este
+   * commit inteiro existe para tirar do caminho.
+   */
+  it('seis casas passam, sete são recusadas', () => {
+    const com = (valorUnitario: number) => ({
+      ...COM_RATEIO,
+      itens: [{ ...COM_RATEIO.itens[0], valorUnitario }],
+    });
+
+    expect(mensagens(com(504.092085))).toEqual([]);
+    expect(mensagens(com(504.0920851))).toContain(
+      'itens.0.valorUnitario must be a number conforming to the specified constraints',
+    );
+  });
+
+  /** A quantidade nao mudou: continua em quatro casas, como a coluna. */
+  it('a quantidade continua com quatro casas', () => {
+    const com = (quantidade: number) => ({
+      ...COM_RATEIO,
+      itens: [{ ...COM_RATEIO.itens[0], quantidade }],
+    });
+
+    expect(mensagens(com(1.2345))).toEqual([]);
+    expect(mensagens(com(1.23456))).toContain(
+      'itens.0.quantidade must be a number conforming to the specified constraints',
+    );
+  });
+});
