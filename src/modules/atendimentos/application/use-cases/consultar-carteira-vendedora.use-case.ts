@@ -296,11 +296,9 @@ export class ConsultarCarteiraVendedoraUseCase {
    * anos viessem dos dados, a tabela mudaria de colunas conforme a linha.
    */
   async comprasPorAno(
-    vendedoraCodigoErp: string | null,
+    escopo: EscopoDeCliente,
     opcoes: { de: Date; ate: Date; limite?: number },
   ): Promise<PaginaDeComprasPorAno> {
-    if (!vendedoraCodigoErp) return { clientes: [], anos: [], total: 0 };
-
     const ate = fimDoDia(opcoes.ate) ?? opcoes.ate;
     const anos: number[] = [];
     for (
@@ -312,12 +310,12 @@ export class ConsultarCarteiraVendedoraUseCase {
     }
 
     const [linhas, total] = await Promise.all([
-      this.clientes.comprasPorAnoDaCarteira(vendedoraCodigoErp, {
+      this.clientes.comprasPorAnoDaCarteira(escopo, {
         de: opcoes.de,
         ate,
         limite: opcoes.limite ?? MAXIMO,
       }),
-      this.clientes.contarClientesComCompraNaCarteira(vendedoraCodigoErp, {
+      this.clientes.contarClientesComCompraNaCarteira(escopo, {
         de: opcoes.de,
         ate,
       }),

@@ -78,6 +78,25 @@ function montar(opcoes: {
 }
 
 describe('compras por cliente, ano a ano', () => {
+  /**
+   * D7 — A MESMA REGRA DO `melhores_da_vendedora`, 02/12/2026.
+   *
+   * E pergunta de desempenho com nome de vendedora, entao conta so o que
+   * ELA vendeu. Ficar de fora faria dois numeros para a mesma pessoa: a
+   * gestao veria 'as compras dos clientes da Ylka' somando a venda de
+   * outras, e a Ylka veria outra coisa pela Helena.
+   */
+  it('com nome de vendedora, conta so a venda dela', async () => {
+    const { servico, comprasPorAno } = montar({});
+
+    await servico.montar({}).gestaoClientesPorAno({ vendedora: 'ylka' });
+
+    expect(comprasPorAno.mock.calls[0][0]).toEqual({
+      tipo: 'VENDI_EU',
+      vendedoraId: 'vd-1',
+    });
+  });
+
   it('a tabela tem duas colunas por ano, mais o total', async () => {
     const { servico, relatorio } = montar({});
 

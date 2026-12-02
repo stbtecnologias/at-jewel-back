@@ -1805,13 +1805,18 @@ export class FerramentasGestaoService {
         const r = await this.comVendedora(
           equipe,
           vendedora,
-          async (_id, codigoErp) => {
-            const pagina = await this.carteira.comprasPorAno(codigoErp, {
-              de: datas.de,
-              ate: datas.ate,
-              // O ARQUIVO LEVA TODO MUNDO; a conversa fica com os vinte.
-              limite: TETO_DO_ARQUIVO,
-            });
+          async (id) => {
+            // D7, 02/12/2026: e pergunta de desempenho COM NOME, entao conta
+            // so o que ela vendeu — a mesma regra do `melhores_da_vendedora`.
+            const pagina = await this.carteira.comprasPorAno(
+              { tipo: 'VENDI_EU', vendedoraId: id },
+              {
+                de: datas.de,
+                ate: datas.ate,
+                // O ARQUIVO LEVA TODO MUNDO; a conversa fica com os vinte.
+                limite: TETO_DO_ARQUIVO,
+              },
+            );
             total = pagina.total;
             anos = pagina.anos;
 

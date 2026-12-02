@@ -975,9 +975,21 @@ export class ClienteRepository implements IClienteRepository {
    * fim traria um cliente com 2025 e sem 2026, que e pior que nao traze-lo.
    */
   async comprasPorAnoDaCarteira(
-    vendedoraCodigoErp: string,
+    escopo: EscopoDeCliente,
     opcoes: { de: Date; ate: Date; limite: number },
   ): Promise<CompraDeClientePorAno[]> {
+    // O RECORTE DA VENDA ENTRA NOS DOIS LUGARES em que a movimentacao
+    // aparece: o `EXISTS` que escolhe os clientes e o `JOIN` que soma as
+    // pecas. Num so, a lista e a conta discordariam.
+    const params: unknown[] = [];
+    const recorte = recorteDoEscopo(escopo, params);
+    params.push(opcoes.de);
+    const pDe = '$' + params.length;
+    params.push(opcoes.ate);
+    const pAte = '$' + params.length;
+    params.push(opcoes.limite);
+    const pLimite = '$' + params.length;
+
     const linhas = await this.repo.manager.query<
       {
         cliente_id: string;
@@ -991,16 +1003,17 @@ export class ClienteRepository implements IClienteRepository {
       WITH alvo AS (
         SELECT c.id, c.nome
           FROM clientes c
-         WHERE c.vendedora_codigo_erp = $1
-           AND c.ativo
+         WHERE c.ativo
+           ${recorte.clientes}
            AND EXISTS (
                  SELECT 1
                    FROM movimentacoes v
                   WHERE v.cliente_id = c.id
                     AND v.ativo
-                    AND v.data_movimentacao BETWEEN $2 AND $3)
+                    ${recorte.vendas}
+                    AND v.data_movimentacao BETWEEN ${pDe} AND ${pAte})
          ORDER BY c.nome
-         LIMIT $4
+         LIMIT ${pLimite}
       )
       SELECT a.id                                        AS cliente_id,
              a.nome                                      AS nome,
@@ -1014,13 +1027,13 @@ export class ClienteRepository implements IClienteRepository {
              COALESCE(sum(i.quantidade * i.valor_unitario) FILTER (WHERE ${ehVenda('v')}), 0)
                - COALESCE(sum(i.quantidade * i.valor_unitario) FILTER (WHERE ${ehDevolucao('v')}), 0) AS valor
         FROM alvo a
-        JOIN movimentacoes v ON v.cliente_id = a.id AND v.ativo
+        JOIN movimentacoes v ON v.cliente_id = a.id AND v.ativo ${recorte.vendas}
         JOIN movimentacoes_itens i ON i.movimentacao_id = v.id AND i.ativo
-       WHERE v.data_movimentacao BETWEEN $2 AND $3
+       WHERE v.data_movimentacao BETWEEN ${pDe} AND ${pAte}
        GROUP BY a.id, a.nome, ano
        ORDER BY a.nome, ano
       `,
-      [vendedoraCodigoErp, opcoes.de, opcoes.ate, opcoes.limite],
+      params,
     );
 
     return linhas.map((l) => ({
@@ -1033,23 +1046,32 @@ export class ClienteRepository implements IClienteRepository {
   }
 
   async contarClientesComCompraNaCarteira(
-    vendedoraCodigoErp: string,
+    escopo: EscopoDeCliente,
     opcoes: { de: Date; ate: Date },
   ): Promise<number> {
+    // O MESMO ESCOPO DA LISTA, SEMPRE — ver `contarCompradoresDaCarteira`.
+    const params: unknown[] = [];
+    const recorte = recorteDoEscopo(escopo, params);
+    params.push(opcoes.de);
+    const pDe = '$' + params.length;
+    params.push(opcoes.ate);
+    const pAte = '$' + params.length;
+
     const linhas = await this.repo.manager.query<{ total: string }[]>(
       `
       SELECT count(*) AS total
         FROM clientes c
-       WHERE c.vendedora_codigo_erp = $1
-         AND c.ativo
+       WHERE c.ativo
+         ${recorte.clientes}
          AND EXISTS (
                SELECT 1
                  FROM movimentacoes v
                 WHERE v.cliente_id = c.id
                   AND v.ativo
-                  AND v.data_movimentacao BETWEEN $2 AND $3)
+                  ${recorte.vendas}
+                  AND v.data_movimentacao BETWEEN ${pDe} AND ${pAte})
       `,
-      [vendedoraCodigoErp, opcoes.de, opcoes.ate],
+      params,
     );
     return Number(linhas[0]?.total ?? 0);
   }

@@ -30,6 +30,9 @@ const JANELA = {
   ate: new Date('2026-12-31T00:00:00'),
 };
 
+/** O escopo desde 02/12/2026: conta só o que aquela vendedora vendeu. */
+const ESCOPO = { tipo: 'VENDI_EU', vendedoraId: 'vd-ylka' } as const;
+
 describe('comprasPorAno', () => {
   it('uma linha por cliente e por ano vira UMA linha por cliente', async () => {
     const { uc } = montar(
@@ -41,7 +44,7 @@ describe('comprasPorAno', () => {
       2,
     );
 
-    const r = await uc.comprasPorAno('SEED-VD09', JANELA);
+    const r = await uc.comprasPorAno(ESCOPO, JANELA);
 
     expect(r.clientes).toHaveLength(2);
     expect(r.clientes[0]).toEqual({
@@ -68,7 +71,7 @@ describe('comprasPorAno', () => {
       1,
     );
 
-    const r = await uc.comprasPorAno('SEED-VD09', JANELA);
+    const r = await uc.comprasPorAno(ESCOPO, JANELA);
 
     expect(r.anos).toEqual([2025, 2026]);
     expect(r.clientes[0].porAno[2025]).toBeUndefined();
@@ -77,7 +80,7 @@ describe('comprasPorAno', () => {
   it('a janela cobre o último dia inteiro, e a contagem olha a mesma', async () => {
     const { uc, clientes } = montar([], 0);
 
-    await uc.comprasPorAno('SEED-VD09', JANELA);
+    await uc.comprasPorAno(ESCOPO, JANELA);
 
     const daLista = clientes.comprasPorAnoDaCarteira.mock.calls[0][1];
     const daContagem = clientes.contarClientesComCompraNaCarteira.mock.calls[0][1];
@@ -89,19 +92,18 @@ describe('comprasPorAno', () => {
   it('o teto é o da conversa, e o arquivo pede o seu', async () => {
     const { uc, clientes } = montar([], 0);
 
-    await uc.comprasPorAno('SEED-VD09', JANELA);
+    await uc.comprasPorAno(ESCOPO, JANELA);
     expect(clientes.comprasPorAnoDaCarteira.mock.calls[0][1].limite).toBe(20);
 
-    await uc.comprasPorAno('SEED-VD09', { ...JANELA, limite: 500 });
+    await uc.comprasPorAno(ESCOPO, { ...JANELA, limite: 500 });
     expect(clientes.comprasPorAnoDaCarteira.mock.calls[1][1].limite).toBe(500);
   });
 
-  it('vendedora sem código no ERP não tem carteira — e não consulta', async () => {
-    const { uc, clientes } = montar([], 0);
-
-    const r = await uc.comprasPorAno(null, JANELA);
-
-    expect(r).toEqual({ clientes: [], anos: [], total: 0 });
-    expect(clientes.comprasPorAnoDaCarteira).not.toHaveBeenCalled();
-  });
+  /**
+   * O CASO DO CÓDIGO NULO SAIU DAQUI — 02/12/2026.
+   *
+   * A lista passou a sair da VENDA, que liga pelo uuid, e não da
+   * carteira: não há mais valor que possa faltar. Quem não vendeu recebe
+   * vazio porque não vendeu, e isso é o repositório quem responde.
+   */
 });

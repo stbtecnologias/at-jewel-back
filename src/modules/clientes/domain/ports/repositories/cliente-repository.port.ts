@@ -363,13 +363,13 @@ export interface IClienteRepository {
    * porque aqui se procura um nome, nao um ranking.
    */
   comprasPorAnoDaCarteira(
-    vendedoraCodigoErp: string,
+    escopo: EscopoDeCliente,
     opcoes: { de: Date; ate: Date; limite: number },
   ): Promise<CompraDeClientePorAno[]>;
 
   /** Quantos clientes da carteira compraram na janela — para o "de N". */
   contarClientesComCompraNaCarteira(
-    vendedoraCodigoErp: string,
+    escopo: EscopoDeCliente,
     opcoes: { de: Date; ate: Date },
   ): Promise<number>;
 
