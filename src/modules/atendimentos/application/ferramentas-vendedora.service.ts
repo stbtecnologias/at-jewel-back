@@ -847,13 +847,34 @@ export class FerramentasVendedoraService {
         };
       },
 
-      melhoresClientes: async ({ categoria, ultimosMeses }) => {
+      melhoresClientes: async ({ categoria, ultimosMeses, de, ate }) => {
+        // ================================================================
+        // QUEM COMPROU COM ELA, E O VALOR QUE ELA FEZ — 02/12/2026.
+        //
+        // Ate aqui a lista saia da CARTEIRA e o valor somava a venda de
+        // todas. A gestao pediu o contrario, e o efeito e maior do que o
+        // pedido: a Keyciane vendeu para 231 clientes e a carteira dela tem
+        // 156; a Daniele Reis vendeu R$ 1,15 milhao com a carteira vazia, e
+        // ouvia que nao tinha cliente nenhum.
+        //
+        // NAO HA CAMPO "DE QUEM": o uuid vem por closure, como nos
+        // lembretes. O nome que o modelo escrever e ignorado.
+        // ================================================================
+        //
+        // O PERIODO FECHADO — a gestao ja tinha, este canal nao. Sem ele
+        // "quem sao meus melhores clientes ESTE ANO" cai numa janela
+        // deslizante, e a soma nunca fecha com o `consultar_vendas`.
+        const datas = datasDeRecorte(de, ate);
         // O ARQUIVO LEVA A LISTA INTEIRA — 28/10/2026, igual à gestão.
         const { clientes, total } = await this.carteira.maioresCompradores(
-          codigoErp,
+          { tipo: 'VENDI_EU', vendedoraId },
           {
             categoria,
-            ultimosMeses,
+            // AS DUAS PONTAS GANHAM: pedir "2025" e `ultimosMeses` ao mesmo
+            // tempo daria uma janela que ninguem pediu.
+            ultimosMeses: datas ? undefined : ultimosMeses,
+            de: datas?.de,
+            ate: datas?.ate,
             limite: TETO_DE_LISTA,
           },
         );

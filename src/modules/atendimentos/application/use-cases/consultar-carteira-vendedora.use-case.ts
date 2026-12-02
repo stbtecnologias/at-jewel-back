@@ -225,7 +225,7 @@ export class ConsultarCarteiraVendedoraUseCase {
    * ======================================================================
    */
   async maioresCompradores(
-    vendedoraCodigoErp: string | null,
+    escopo: EscopoDeCliente,
     opcoes: {
       categoria?: string;
       ultimosMeses?: number;
@@ -235,8 +235,11 @@ export class ConsultarCarteiraVendedoraUseCase {
       limite?: number;
     },
   ): Promise<PaginaDaCarteira> {
-    if (!vendedoraCodigoErp) return { clientes: [], total: 0 };
-
+    // A GUARDA DE CODIGO NULO SAIU — 02/12/2026. Ela existia porque a lista
+    // vinha da carteira, e sem codigo nao ha carteira. Agora a lista vem da
+    // VENDA, que liga pelo uuid: quem nao vendeu recebe vazio porque nao
+    // vendeu, e nao porque falta cadastro no ERP. Quem nao tem escopo nao
+    // chega aqui — o tipo nao deixa.
     let desde: Date | undefined = opcoes.de;
     if (!desde && opcoes.ultimosMeses && opcoes.ultimosMeses > 0) {
       desde = new Date();
@@ -247,13 +250,13 @@ export class ConsultarCarteiraVendedoraUseCase {
     const ate = fimDoDia(opcoes.de ? opcoes.ate : undefined);
 
     const [clientes, total] = await Promise.all([
-      this.clientes.maioresCompradoresDaCarteira(vendedoraCodigoErp, {
+      this.clientes.maioresCompradoresDaCarteira(escopo, {
         categoria: opcoes.categoria,
         desde,
         ate,
         limite: opcoes.limite ?? MAXIMO,
       }),
-      this.clientes.contarCompradoresDaCarteira(vendedoraCodigoErp, {
+      this.clientes.contarCompradoresDaCarteira(escopo, {
         categoria: opcoes.categoria,
         desde,
         ate,

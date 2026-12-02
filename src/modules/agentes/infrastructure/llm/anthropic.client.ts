@@ -487,10 +487,18 @@ const EPOCA_TOOL: Anthropic.Tool = {
   },
 };
 
+/**
+ * OS MELHORES CLIENTES DELA — e "dela" mudou de sentido em 02/12/2026.
+ *
+ * Era a CARTEIRA, com o total do cliente somando a venda de todas. Agora e
+ * QUEM COMPROU COM ELA, com o valor que ela fez. A descricao tem de dizer
+ * isso: ela e o que faz o modelo escolher esta ferramenta e e o que ele
+ * repete quando explica a resposta.
+ */
 const MELHORES_TOOL: Anthropic.Tool = {
   name: 'melhores_clientes',
   description:
-    'Lista os clientes DA CARTEIRA DELA que mais compraram, do maior para o menor. Sem categoria conta COMPRAS ("quem mais compra de mim"); com categoria conta PECAS daquele tipo ("quem comprou mais aneis"). So enxerga a carteira dela.',
+    'Lista os clientes que mais compraram COM ELA, do maior para o menor, contando so as vendas que ela mesma fez. Sem categoria conta COMPRAS ("quem mais compra de mim"); com categoria conta PECAS daquele tipo ("quem comprou mais aneis comigo"). Nao mostra o que o cliente comprou com outra vendedora.',
   input_schema: {
     type: 'object',
     properties: {
@@ -502,7 +510,16 @@ const MELHORES_TOOL: Anthropic.Tool = {
       ultimos_meses: {
         type: 'integer',
         description:
-          'Recorte de periodo, em meses. Omita para considerar o historico inteiro.',
+          'Recorte de periodo, em meses, contado de hoje para tras. Para um ano ou um mes FECHADO use `de` e `ate`.',
+      },
+      de: {
+        type: 'string',
+        description:
+          'Inicio do periodo, AAAA-MM-DD. Com `ate`, faz o recorte fechado: "este ano" e de=2026-01-01, ate=2026-12-31.',
+      },
+      ate: {
+        type: 'string',
+        description: 'Fim do periodo, AAAA-MM-DD. Sempre junto com `de`.',
       },
     },
   },
@@ -5368,13 +5385,17 @@ export class AnthropicClient implements ILlmClient {
               const entrada = toolUse.input as {
                 categoria?: string;
                 ultimos_meses?: number;
+                de?: string;
+                ate?: string;
               };
               const { clientes } = await params.melhoresClientes!({
                 categoria: entrada.categoria,
                 ultimosMeses: entrada.ultimos_meses,
+                de: entrada.de ? String(entrada.de) : undefined,
+                ate: entrada.ate ? String(entrada.ate) : undefined,
               });
               if (clientes.length === 0) {
-                return 'Nenhuma compra encontrada na carteira dela com esse recorte. Diga isso em uma frase.';
+                return 'Nenhuma venda sua encontrada com esse recorte. Diga isso em uma frase.';
               }
               return (
                 `Maiores compradores:\n${clientes.map((c) => `- ${c.linha}`).join(`\n`)}\n\n` +

@@ -297,15 +297,20 @@ export interface IClienteRepository {
   ): Promise<number>;
 
   /**
-   * Os maiores compradores da carteira, opcionalmente de uma categoria de
-   * produto ("Anel", "Colar").
+   * Os maiores compradores, opcionalmente de uma categoria de produto
+   * ("Anel", "Colar"). Quem entra e quanto conta saem do `escopo`.
    *
-   * Conta TODAS as compras do cliente, nao so as vendas daquela vendedora: a
-   * pergunta e sobre o comportamento do cliente, e a carteira e o recorte
-   * (decisao do Lucas, 20/08/2026).
+   * ========================================================================
+   * ATE 02/12/2026 ISTO CONTAVA TODAS AS COMPRAS DO CLIENTE.
+   *
+   * Era decisao de 20/08/2026 — *"a pergunta e sobre o comportamento do
+   * cliente, e a carteira e o recorte"* —, e a gestao a revogou para toda
+   * pergunta que tem dona. Com `VENDI_EU` a lista e "quem comprou comigo" e
+   * o numero e o que ELA vendeu; com `LOJA` nada mudou.
+   * ========================================================================
    */
   maioresCompradoresDaCarteira(
-    vendedoraCodigoErp: string,
+    escopo: EscopoDeCliente,
     opcoes: {
       categoria?: string;
       desde?: Date;
@@ -315,9 +320,9 @@ export interface IClienteRepository {
     },
   ): Promise<ClienteDaCarteira[]>;
 
-  /** Quantos clientes da carteira compraram, no mesmo recorte. */
+  /** Quantos compraram, no MESMO escopo e no mesmo recorte da lista. */
   contarCompradoresDaCarteira(
-    vendedoraCodigoErp: string,
+    escopo: EscopoDeCliente,
     opcoes: { categoria?: string; desde?: Date; ate?: Date },
   ): Promise<number>;
 

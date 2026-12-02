@@ -28,6 +28,7 @@ import {
   RecorteDeFidelidade,
   TierCliente,
 } from '../../../../domain/ports/repositories/cliente-repository.port';
+import { recorteDoEscopo } from './recorte-do-escopo';
 import { ClienteOrmEntity } from '../entities/cliente.orm-entity';
 import { ClientePerfilOrmEntity } from '../entities/cliente-perfil.orm-entity';
 
@@ -435,10 +436,13 @@ export class ClienteRepository implements IClienteRepository {
   }
 
   async contarCompradoresDaCarteira(
-    vendedoraCodigoErp: string,
+    escopo: EscopoDeCliente,
     opcoes: { categoria?: string; desde?: Date; ate?: Date },
   ): Promise<number> {
-    const params: unknown[] = [vendedoraCodigoErp];
+    // O MESMO ESCOPO DA LISTA, SEMPRE. Com recortes diferentes a agente diz
+    // "10 de 156" sobre uma lista de 231, e a frase parece certa.
+    const params: unknown[] = [];
+    const recorte = recorteDoEscopo(escopo, params);
     let joinItens = '';
     let filtroCategoria = '';
 
@@ -467,9 +471,9 @@ export class ClienteRepository implements IClienteRepository {
       `
       SELECT COUNT(DISTINCT c.id) AS total
       FROM clientes c
-      JOIN movimentacoes v ON v.cliente_id = c.id AND ${vendaEfetiva('v')}${joinItens}
-      WHERE c.vendedora_codigo_erp = $1
-        AND c.ativo = TRUE
+      JOIN movimentacoes v ON v.cliente_id = c.id AND ${vendaEfetiva('v')} ${recorte.vendas}${joinItens}
+      WHERE c.ativo = TRUE
+        ${recorte.clientes}
         ${filtroCategoria}
         ${filtroData}
       `,
@@ -479,7 +483,7 @@ export class ClienteRepository implements IClienteRepository {
   }
 
   async maioresCompradoresDaCarteira(
-    vendedoraCodigoErp: string,
+    escopo: EscopoDeCliente,
     opcoes: {
       categoria?: string;
       desde?: Date;
@@ -490,7 +494,8 @@ export class ClienteRepository implements IClienteRepository {
     // Com categoria a contagem e de ITENS (quantos aneis); sem categoria, de
     // COMPRAS. Sao perguntas diferentes: "quem comprou mais aneis" e "quem
     // mais compra de mim".
-    const params: unknown[] = [vendedoraCodigoErp];
+    const params: unknown[] = [];
+    const recorte = recorteDoEscopo(escopo, params);
     let joinItens = '';
     let filtroCategoria = '';
     let quantidade = 'COUNT(DISTINCT v.id)';
@@ -538,9 +543,9 @@ export class ClienteRepository implements IClienteRepository {
              ${quantidade}     AS quantidade,
              ${valor}          AS valor_total
       FROM clientes c
-      JOIN movimentacoes v ON v.cliente_id = c.id AND ${vendaEfetiva('v')}${joinItens}
-      WHERE c.vendedora_codigo_erp = $1
-        AND c.ativo = TRUE
+      JOIN movimentacoes v ON v.cliente_id = c.id AND ${vendaEfetiva('v')} ${recorte.vendas}${joinItens}
+      WHERE c.ativo = TRUE
+        ${recorte.clientes}
         ${filtroCategoria}
         ${filtroData}
       GROUP BY c.id, c.nome

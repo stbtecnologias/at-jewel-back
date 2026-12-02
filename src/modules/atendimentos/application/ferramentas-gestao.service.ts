@@ -1685,17 +1685,24 @@ export class FerramentasGestaoService {
         const r = await this.comVendedora(
           equipe,
           vendedora,
-          async (_id, codigoErp) => {
-            const pagina = await this.carteira.maioresCompradores(codigoErp, {
-              categoria,
-              // AS DUAS PONTAS GANHAM: pedir "2025" e `ultimosMeses` ao
-              // mesmo tempo daria uma janela que ninguem pediu.
-              ultimosMeses: datas ? undefined : ultimosMeses,
-              de: datas?.de,
-              ate: datas?.ate,
-              // O ARQUIVO LEVA TODO MUNDO — ver `TETO_DO_ARQUIVO`.
-              limite: TETO_DO_ARQUIVO,
-            });
+          async (id) => {
+            // O MESMO ESCOPO QUE A HELENA MONTA — 02/12/2026. A pergunta
+            // aqui SEMPRE tem nome (`melhores_da_vendedora` exige), entao
+            // nao existe caso LOJA: e sempre o que aquela pessoa vendeu, e
+            // o numero tem de ser o mesmo que ela ouve no canal dela.
+            const pagina = await this.carteira.maioresCompradores(
+              { tipo: 'VENDI_EU', vendedoraId: id },
+              {
+                categoria,
+                // AS DUAS PONTAS GANHAM: pedir "2025" e `ultimosMeses` ao
+                // mesmo tempo daria uma janela que ninguem pediu.
+                ultimosMeses: datas ? undefined : ultimosMeses,
+                de: datas?.de,
+                ate: datas?.ate,
+                // O ARQUIVO LEVA TODO MUNDO — ver `TETO_DO_ARQUIVO`.
+                limite: TETO_DO_ARQUIVO,
+              },
+            );
             total = pagina.total;
             const unidade = categoria ? 'peça' : 'compra';
             const plural = (q: number) =>

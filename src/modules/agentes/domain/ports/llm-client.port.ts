@@ -399,6 +399,10 @@ export type ClientesPorEpocaHandler = (input: {
 export type MelhoresClientesHandler = (input: {
   categoria?: string;
   ultimosMeses?: number;
+  /** Inicio do periodo fechado, AAAA-MM-DD — 02/12/2026, como na gestao. */
+  de?: string;
+  /** Fim do periodo fechado. Sempre junto com `de`. */
+  ate?: string;
 }) => Promise<ConsultarCarteiraLlmResultado>;
 
 /**

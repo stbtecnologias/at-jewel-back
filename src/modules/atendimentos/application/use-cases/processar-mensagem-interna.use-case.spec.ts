@@ -266,11 +266,24 @@ describe('ProcessarMensagemInternaUseCase', () => {
         expect(chamada[0]).toBe('SEED-VD01');
       }
       expect(carteira.semComprar).toHaveBeenCalledWith('SEED-VD01', expect.any(Date), 0, TETO_DE_LISTA);
-      expect(carteira.maioresCompradores).toHaveBeenCalledWith('SEED-VD01', {
-        categoria: 'Anel',
-        ultimosMeses: undefined,
-        limite: TETO_DE_LISTA,
-      });
+      // ====================================================================
+      // E O MELHORES PASSOU A SER PELA VENDA, NÃO PELA CARTEIRA — 02/12/2026.
+      //
+      // A prova continua a mesma e muda de campo: a identidade que chega à
+      // consulta é a da vendedora reconhecida PELO TELEFONE, agora pelo uuid
+      // dela. Um `vendedoraId` vindo de outro lugar entregaria a lista de
+      // outra pessoa, e a frase sairia igualzinha.
+      // ====================================================================
+      expect(carteira.maioresCompradores).toHaveBeenCalledWith(
+        { tipo: 'VENDI_EU', vendedoraId: VENDEDORA.id },
+        {
+          categoria: 'Anel',
+          ultimosMeses: undefined,
+          de: undefined,
+          ate: undefined,
+          limite: TETO_DE_LISTA,
+        },
+      );
     });
 
     // A UNICA ferramenta que escreve. O id e o codigo vem os dois do

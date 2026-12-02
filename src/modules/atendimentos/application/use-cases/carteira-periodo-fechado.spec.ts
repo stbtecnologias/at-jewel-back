@@ -21,6 +21,9 @@ function montar() {
   };
 }
 
+/** O escopo desde 02/12/2026: a lista e 'quem comprou comigo'. */
+const ESCOPO = { tipo: 'VENDI_EU', vendedoraId: 'vd-ylka' } as const;
+
 describe('maioresCompradores com as duas pontas', () => {
   /* ========================================================================
    * O ÚLTIMO DIA INTEIRO, E NÃO A MEIA-NOITE DELE.
@@ -32,7 +35,7 @@ describe('maioresCompradores com as duas pontas', () => {
   it('o fim da janela cobre o último dia inteiro', async () => {
     const { uc, clientes } = montar();
 
-    await uc.maioresCompradores('SEED-VD09', {
+    await uc.maioresCompradores(ESCOPO, {
       de: new Date('2025-01-01T00:00:00'),
       ate: new Date('2025-12-31T00:00:00'),
     });
@@ -45,7 +48,7 @@ describe('maioresCompradores com as duas pontas', () => {
   it('a contagem olha a MESMA janela da lista', async () => {
     const { uc, clientes } = montar();
 
-    await uc.maioresCompradores('SEED-VD09', {
+    await uc.maioresCompradores(ESCOPO, {
       de: new Date('2025-01-01T00:00:00'),
       ate: new Date('2025-12-31T00:00:00'),
     });
@@ -61,7 +64,7 @@ describe('maioresCompradores com as duas pontas', () => {
   it('sem o começo, o fim é ignorado', async () => {
     const { uc, clientes } = montar();
 
-    await uc.maioresCompradores('SEED-VD09', {
+    await uc.maioresCompradores(ESCOPO, {
       ate: new Date('2025-12-31T00:00:00'),
     });
 
@@ -71,7 +74,7 @@ describe('maioresCompradores com as duas pontas', () => {
   it('sem período, nada muda — e o teto continua sendo vinte', async () => {
     const { uc, clientes } = montar();
 
-    await uc.maioresCompradores('SEED-VD09', {});
+    await uc.maioresCompradores(ESCOPO, {});
 
     const opcoes = clientes.maioresCompradoresDaCarteira.mock.calls[0][1];
     expect(opcoes.desde).toBeUndefined();
@@ -82,7 +85,7 @@ describe('maioresCompradores com as duas pontas', () => {
   it('o arquivo pede mais que a conversa', async () => {
     const { uc, clientes } = montar();
 
-    await uc.maioresCompradores('SEED-VD09', { limite: 500 });
+    await uc.maioresCompradores(ESCOPO, { limite: 500 });
 
     expect(clientes.maioresCompradoresDaCarteira.mock.calls[0][1].limite).toBe(
       500,

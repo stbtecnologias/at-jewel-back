@@ -694,15 +694,21 @@ describe('FerramentasGestaoService', () => {
         ultimosMeses: 12,
       });
 
-      expect(carteira.maioresCompradores).toHaveBeenCalledWith('SEED-VD01', {
-        categoria: 'Anel',
-        ultimosMeses: 12,
-        de: undefined,
-        ate: undefined,
-        // O ARQUIVO LEVA TODO MUNDO — 27/10/2026. A conversa continua com
-        // vinte; quem pede o teto da casa e o relatorio.
-        limite: TETO_DE_LISTA,
-      });
+      // O ESCOPO É O DA VENDA, E NÃO O DA CARTEIRA — 02/12/2026. A gestão
+      // perguntando "os melhores da Marina" tem de ouvir o mesmo número que
+      // a Marina ouve no canal dela.
+      expect(carteira.maioresCompradores).toHaveBeenCalledWith(
+        { tipo: 'VENDI_EU', vendedoraId: 'vd-1' },
+        {
+          categoria: 'Anel',
+          ultimosMeses: 12,
+          de: undefined,
+          ate: undefined,
+          // O ARQUIVO LEVA TODO MUNDO — 27/10/2026. A conversa continua com
+          // vinte; quem pede o teto da casa e o relatorio.
+          limite: TETO_DE_LISTA,
+        },
+      );
       expect(r.total).toBe(27);
       // Com categoria a unidade e PECA, nao compra — sao perguntas diferentes.
       expect(r.linhas[0]).toContain('peças');
