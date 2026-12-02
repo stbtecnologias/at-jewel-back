@@ -79,11 +79,11 @@ describe('os clientes por fidelidade', () => {
     const montar = (codigoErp: string | null = 'SEED-VD01') =>
       servico.montar({ vendedoraId: 'vd-1', codigoErp });
 
-    it('consulta a CARTEIRA dela, pelo código que veio por closure', async () => {
+    it('consulta o que ELA VENDEU, pelo uuid que veio por closure', async () => {
       await montar().clientesPorFidelidade({ nivel: 'Ouro' });
 
       expect(carteira.porFidelidade).toHaveBeenCalledWith({
-        escopo: { tipo: 'CARTEIRA', vendedoraCodigoErp: 'SEED-VD01' },
+        escopo: { tipo: 'VENDI_EU', vendedoraId: 'vd-1' },
         nivel: 'Ouro',
         mesesSemComprar: undefined,
         deslocamento: undefined,
@@ -98,13 +98,41 @@ describe('os clientes por fidelidade', () => {
       expect(ferramenta.length).toBe(1);
     });
 
-    it('sem código no ERP devolve VAZIO, e nunca a loja', async () => {
-      const r = await montar(null).clientesPorFidelidade({});
+    /**
+     * SEM CÓDIGO NO ERP ELA CONTINUA TENDO VENDA — 02/12/2026.
+     *
+     * A guarda antiga existia porque a lista saía da CARTEIRA, e sem código
+     * não há carteira. Agora o nível sai da VENDA, que liga pelo uuid — e
+     * toda vendedora tem um. O que não pode, nem aqui nem nunca, é o escopo
+     * CAIR para LOJA por falta de um valor.
+     */
+    it('sem código no ERP ela ainda consulta pelo uuid, e nunca a loja', async () => {
+      await montar(null).clientesPorFidelidade({});
 
-      // O teste que pega a "simplificação": se alguém fizer o escopo cair
-      // para LOJA quando o código é nulo, esta chamada acontece.
+      expect(carteira.porFidelidade).toHaveBeenCalledWith(
+        expect.objectContaining({
+          escopo: { tipo: 'VENDI_EU', vendedoraId: 'vd-1' },
+        }),
+      );
+      expect(carteira.porFidelidade).not.toHaveBeenCalledWith(
+        expect.objectContaining({ escopo: { tipo: 'LOJA' } }),
+      );
+    });
+
+    /**
+     * FOCO DA REVISÃO 3 — "Sem compras" NÃO EXISTE NA MEDIDA DELA.
+     *
+     * Quem está na lista comprou com ela: é o que `VENDI_EU` quer dizer. Pedir
+     * esse nível aqui não é pergunta inválida, é pergunta que não se aplica —
+     * e lista vazia soaria como "você não tem nenhum", que é o mesmo defeito
+     * que o `nivelDesconhecido` existe para evitar.
+     */
+    it('"Sem compras" não se aplica no canal dela, e ela diz isso', async () => {
+      const r = await montar().clientesPorFidelidade({ nivel: 'Sem compras' });
+
       expect(carteira.porFidelidade).not.toHaveBeenCalled();
-      expect(r.linhas).toEqual([]);
+      expect(r.nivelNaoSeAplica).toBe(true);
+      expect(r.nivelDesconhecido).toBeUndefined();
       expect(r.total).toBe(0);
     });
 
@@ -144,6 +172,10 @@ describe('os clientes por fidelidade', () => {
       // Sem isto a agente explicaria "Ouro é quem compra muito" ou chutaria
       // um número — e a gestora compararia com o cartão do painel.
       expect(r.cortes).toContain('6 compras ou mais');
+      // E O CORTE DIZ DE QUE MEDIDA SE FALA — 02/12/2026. O número do corte
+      // não muda; o que muda é o que se conta, e sem isto a vendedora
+      // compararia o Ouro dela com o Ouro do painel, que é outro.
+      expect(r.cortes).toContain('com você');
     });
   });
 
@@ -229,14 +261,17 @@ describe('os clientes por fidelidade', () => {
       expect(r.semVendedora).toBe(19);
     });
 
-    it('COM nome, recorta na carteira dela — e não na loja', async () => {
+    it('COM nome, conta o que ELA vendeu — e não a loja', async () => {
       const r = await servico
         .montar()
         .gestaoFidelidade({ nivel: 'Ouro', vendedora: 'Marina' });
 
+      // 02/12/2026: era a carteira dela com o total do cliente; agora é o
+      // que aquela vendedora vendeu, e é o mesmo número que ela ouve pela
+      // Helena quando pergunta dos próprios clientes Ouro.
       expect(carteira.porFidelidade).toHaveBeenCalledWith(
         expect.objectContaining({
-          escopo: { tipo: 'CARTEIRA', vendedoraCodigoErp: 'SEED-VD01' },
+          escopo: { tipo: 'VENDI_EU', vendedoraId: 'vd-1' },
         }),
       );
       expect(r.vendedora).toBe('Marina');
@@ -271,7 +306,16 @@ describe('os clientes por fidelidade', () => {
       expect(r.status).toBe('NAO_ENCONTRADA');
     });
 
-    it('vendedora sem código no ERP devolve vazio, e nunca a loja', async () => {
+    /**
+     * VENDEDORA SEM CÓDIGO NO ERP — mudou de resposta em 02/12/2026.
+     *
+     * Antes devolvia vazio sem consultar, porque a lista saía da carteira e
+     * sem código não há carteira. Agora o nível sai da VENDA, que liga pelo
+     * uuid: ela é consultada como qualquer outra, e recebe vazio se não
+     * vendeu. O que o teste continua guardando é o essencial — o escopo
+     * NUNCA cai para LOJA por falta de um valor.
+     */
+    it('vendedora sem código no ERP consulta pelo uuid, e nunca a loja', async () => {
       resolverVendedora.execute.mockResolvedValue({
         status: 'OK',
         id: 'vd-1',
@@ -279,13 +323,16 @@ describe('os clientes por fidelidade', () => {
         codigoErp: null,
       });
 
-      const r = await servico
-        .montar()
-        .gestaoFidelidade({ vendedora: 'Marina' });
+      await servico.montar().gestaoFidelidade({ vendedora: 'Marina' });
 
-      expect(carteira.porFidelidade).not.toHaveBeenCalled();
-      expect(r.linhas).toEqual([]);
-      expect(r.total).toBe(0);
+      expect(carteira.porFidelidade).toHaveBeenCalledWith(
+        expect.objectContaining({
+          escopo: { tipo: 'VENDI_EU', vendedoraId: 'vd-1' },
+        }),
+      );
+      expect(carteira.porFidelidade).not.toHaveBeenCalledWith(
+        expect.objectContaining({ escopo: { tipo: 'LOJA' } }),
+      );
     });
 
     it('nível inventado não consulta, mesmo com vendedora', async () => {

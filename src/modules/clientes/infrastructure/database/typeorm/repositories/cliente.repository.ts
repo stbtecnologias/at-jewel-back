@@ -698,15 +698,27 @@ export class ClienteRepository implements IClienteRepository {
     escopo: EscopoDeCliente,
     recorte: RecorteDeFidelidade,
   ): Promise<PaginaDeFidelidade> {
-    // O RECORTE DA CARTEIRA SÓ EXISTE QUANDO O ESCOPO DIZ CARTEIRA — mesmo
-    // motivo do `compradoresPorEpoca`: não há caminho em que o filtro "caia"
-    // por um valor ausente e a vendedora passe a ver a loja inteira.
+    // O RECORTE SÓ EXISTE QUANDO O ESCOPO O ESCREVE — mesmo motivo do
+    // `compradoresPorEpoca`: não há caminho em que o filtro "caia" por um
+    // valor ausente e a vendedora passe a ver a loja inteira.
+    //
+    // O APELIDO DA MOVIMENTAÇÃO AQUI É `m`, e não `v` — `v` é a vendedora.
     const params: unknown[] = [];
-    let daCarteira = '';
-    if (escopo.tipo === 'CARTEIRA') {
-      params.push(escopo.vendedoraCodigoErp);
-      daCarteira = `AND c.vendedora_codigo_erp = $${params.length}`;
-    }
+    const doEscopo = recorteDoEscopo(escopo, params, 'c', 'm');
+
+    // ====================================================================
+    // "QUEM COMPROU COMIGO" É FILTRO DE AGREGADO, E NÃO `INNER JOIN`.
+    //
+    // O `LEFT JOIN` tem de ficar: é por ele que a devolução entra na conta
+    // do `receitaLiquida`. Trocar por `INNER` com `vendaEfetiva` na condição
+    // deixaria a devolução de fora e o valor sairia maior que o real; sem
+    // `vendaEfetiva`, um cliente que só devolveu entraria como "Sem compras".
+    //
+    // Filtrar `compras > 0` depois do agrupamento diz exatamente o que
+    // `VENDI_EU` quer dizer — e é o que faz "Sem compras" não existir na
+    // medida dela, que é quem a lista descreve.
+    // ====================================================================
+    const soQuemComprouComigo = doEscopo.exigeVenda ? 'AND a.compras > 0' : '';
 
     // O NÍVEL É DERIVADO, então ele filtra DEPOIS do agrupamento — por isso
     // a consulta tem duas camadas, e não um WHERE a mais.
@@ -749,9 +761,9 @@ export class ClienteRepository implements IClienteRepository {
                MAX(m.data_movimentacao) FILTER (WHERE ${vendaEfetiva('m')})
                                                                        AS ultima_compra
         FROM clientes c
-        LEFT JOIN movimentacoes m ON m.cliente_id = c.id
+        LEFT JOIN movimentacoes m ON m.cliente_id = c.id ${doEscopo.vendas}
         WHERE c.ativo = TRUE
-          ${daCarteira}
+          ${doEscopo.clientes}
         GROUP BY c.id, c.nome, c.vendedora_codigo_erp
       ),
       comNivel AS (
@@ -771,6 +783,7 @@ export class ClienteRepository implements IClienteRepository {
       FROM comNivel a
       LEFT JOIN vendedoras v ON v.codigo_erp = a.vendedora_codigo_erp
       WHERE TRUE
+        ${soQuemComprouComigo}
         ${doNivel}
         ${adormecido}
       ORDER BY a.ordem DESC, a.compras DESC, a.valor_liquido DESC, a.nome ASC

@@ -956,52 +956,67 @@ export class FerramentasVendedoraService {
       },
 
       /**
-       * OS CLIENTES OURO DA CARTEIRA DELA — 09/10/2026.
+       * OS CLIENTES OURO DELA — 09/10/2026, e "dela" mudou em 02/12/2026.
        *
        * ================================================================
-       * SEM `codigo_erp` NAO HA CARTEIRA, E A RESPOSTA E VAZIA — NAO A LOJA.
+       * ESTA E A UNICA DAS QUATRO QUE **CLASSIFICA** EM CIMA DO RECORTE.
        *
-       * O escopo e escrito como `{ tipo: 'CARTEIRA' }`, nunca derivado de um
-       * valor ausente: vendedora sem cadastro no ERP chega aqui com
-       * `codigoErp` nulo, e "nulo = a loja" faria ela ver a base inteira sem
-       * ninguem ter decidido isso.
+       * As outras filtram linhas; esta deriva o nivel da CONTAGEM. Entao
+       * mudar o recorte muda a classificacao, e nao so o numero: um cliente
+       * Ouro da casa pode ser Bronze aqui. E consequencia direta da regra —
+       * o nivel passou a contar as compras COM ELA — e esta aceita.
+       *
+       * O escopo e escrito, nunca derivado de um valor ausente: "nulo = a
+       * loja" faria a vendedora ver a base inteira sem ninguem ter decidido
+       * isso. O que mudou e que nao ha mais valor que possa faltar — o uuid
+       * sempre existe.
        * ================================================================
        */
       clientesPorFidelidade: async ({ nivel, mesesSemComprar, aPartirDe }) => {
         const pedido = nivelDaPergunta(nivel);
+        const vazio = {
+          linhas: [] as string[],
+          total: 0,
+          deslocamento: 0,
+          semVendedora: 0,
+        };
         // NIVEL ESCRITO E NAO RECONHECIDO: nao consulta. Filtrar por um nivel
         // inexistente devolveria lista vazia, e vazio soa como "voce nao tem
         // nenhum" — que e falso.
         if (nivel && !pedido) {
           return {
-            linhas: [],
-            total: 0,
-            deslocamento: 0,
-            semVendedora: 0,
+            ...vazio,
             cortes: nivelEmPalavras('Ouro'),
             nivelDesconhecido: true,
           };
         }
-        if (!codigoErp) {
+        // ================================================================
+        // "SEM COMPRAS" NAO EXISTE NA MEDIDA DELA — 02/12/2026.
+        //
+        // Quem esta na lista comprou com ela: e o que `VENDI_EU` quer dizer.
+        // Pedir esse nivel nao e pergunta invalida, e pergunta que NAO SE
+        // APLICA — e devolver lista vazia soaria como "voce nao tem nenhum",
+        // o mesmo defeito que o `nivelDesconhecido` existe para evitar.
+        // ================================================================
+        if (pedido === 'Sem compras') {
           return {
-            linhas: [],
-            total: 0,
-            deslocamento: 0,
-            semVendedora: 0,
-            cortes: nivelEmPalavras(pedido ?? 'Ouro'),
+            ...vazio,
+            cortes: nivelEmPalavras('Ouro'),
+            nivelNaoSeAplica: true,
           };
         }
+        const escopo = { tipo: 'VENDI_EU', vendedoraId } as const;
         // O ARQUIVO LEVA A LISTA INTEIRA — 28/10/2026, igual à gestão: duas
         // consultas em paralelo, porque esta leitura PAGINA.
         const [r, tudo] = await Promise.all([
           this.carteira.porFidelidade({
-            escopo: { tipo: 'CARTEIRA', vendedoraCodigoErp: codigoErp },
+            escopo,
             nivel: pedido ?? undefined,
             mesesSemComprar,
             deslocamento: aPartirDe,
           }),
           this.carteira.porFidelidade({
-            escopo: { tipo: 'CARTEIRA', vendedoraCodigoErp: codigoErp },
+            escopo,
             nivel: pedido ?? undefined,
             mesesSemComprar,
             deslocamento: 0,
@@ -1059,9 +1074,12 @@ export class FerramentasVendedoraService {
           total: r.total,
           deslocamento: r.deslocamento,
           semVendedora: r.semVendedora,
+          // O CORTE DIZ DE QUE MEDIDA SE FALA — 02/12/2026. O numero nao
+          // mudou; o que mudou e o que se conta. Sem o "com voce" ela
+          // compararia o Ouro dela com o Ouro do painel, que e outro.
           cortes: pedido
-            ? `${pedido}, ${nivelEmPalavras(pedido)}`
-            : `todos os niveis — Ouro e ${nivelEmPalavras('Ouro')}`,
+            ? `${pedido}, ${nivelEmPalavras(pedido)} com você`
+            : `todos os niveis — Ouro e ${nivelEmPalavras('Ouro')} com você`,
         };
       },
 

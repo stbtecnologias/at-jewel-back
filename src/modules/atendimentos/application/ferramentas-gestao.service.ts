@@ -2155,19 +2155,21 @@ export class FerramentasGestaoService {
         const r = await this.comVendedora(
           equipe,
           vendedora,
-          async (_id, codigoErp) => {
-            // Vendedora sem cadastro no ERP não tem carteira. Lista vazia, e
-            // não a loja: ver `ConsultarCarteiraVendedoraUseCase`.
-            if (!codigoErp) return [];
+          async (id) => {
+            // COM NOME, E O QUE ELA VENDEU — 02/12/2026. Era a carteira dela
+            // com o total do cliente; agora e a venda dela, que e o mesmo
+            // numero que ela ouve pela Helena. A guarda de codigo nulo saiu
+            // junto: o uuid sempre existe.
+            const escopo = { tipo: 'VENDI_EU', vendedoraId: id } as const;
             const [p, tudo] = await Promise.all([
               this.carteira.porFidelidade({
-                escopo: { tipo: 'CARTEIRA', vendedoraCodigoErp: codigoErp },
+                escopo,
                 nivel: pedido ?? undefined,
                 mesesSemComprar,
                 deslocamento: aPartirDe,
               }),
               this.carteira.porFidelidade({
-                escopo: { tipo: 'CARTEIRA', vendedoraCodigoErp: codigoErp },
+                escopo,
                 nivel: pedido ?? undefined,
                 mesesSemComprar,
                 deslocamento: 0,

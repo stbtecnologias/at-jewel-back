@@ -442,9 +442,18 @@ export interface FidelidadeLlmResultado {
    * "nao ha nenhum" — a forma de erro mais cara deste projeto.
    */
   nivelDesconhecido?: boolean;
+  /**
+   * O nivel existe, mas NAO SE APLICA a esta medida — 02/12/2026.
+   *
+   * So acontece com "Sem compras" no canal da vendedora: ali a lista e
+   * "quem comprou comigo", e quem esta nela comprou. Devolver vazio soaria
+   * como "voce nao tem nenhum", que e o mesmo defeito do `nivelDesconhecido`
+   * — e por isso sao dois campos, e nao um: as frases sao diferentes.
+   */
+  nivelNaoSeAplica?: boolean;
 }
 
-/** Da VENDEDORA: so a carteira dela, e sem parametro de escopo nenhum. */
+/** Da VENDEDORA: so o que ela vendeu, e sem parametro de escopo nenhum. */
 export type ClientesPorFidelidadeHandler = (input: {
   nivel?: string;
   mesesSemComprar?: number;

@@ -583,14 +583,43 @@ const CAMPOS_DE_FIDELIDADE = {
  * que `melhores_clientes` e `melhores_da_vendedora` ja formam.
  * ==========================================================================
  */
+/**
+ * ==========================================================================
+ * "SEM COMPRAS" SAI DO ENUM DELA — 02/12/2026.
+ *
+ * Desde hoje a lista do canal da vendedora e "quem comprou COM ELA", e o
+ * nivel conta as compras dela. Nessa medida "Sem compras" nao existe: quem
+ * esta na lista comprou. Oferecer o valor ao modelo seria convidar uma
+ * pergunta que a ferramenta so pode recusar.
+ *
+ * O enum continua saindo da constante, filtrado — e nunca escrito a mao,
+ * pelo motivo documentado em `CAMPOS_DE_FIDELIDADE`.
+ * ==========================================================================
+ */
+const CAMPOS_DE_FIDELIDADE_DELA = {
+  ...CAMPOS_DE_FIDELIDADE,
+  nivel: {
+    ...CAMPOS_DE_FIDELIDADE.nivel,
+    enum: NIVEIS_DE_FIDELIDADE.filter((n) => n !== 'Sem compras'),
+    description:
+      'O nivel pedido, contando SO as compras feitas com ela. Omita para ' +
+      `trazer todos, do mais fiel para o menos. Ouro e ${nivelEmPalavras('Ouro')}, ` +
+      `Prata ${nivelEmPalavras('Prata')}, Bronze ${nivelEmPalavras('Bronze')}.`,
+  },
+};
+
 const FIDELIDADE_TOOL: Anthropic.Tool = {
   name: 'meus_clientes_por_fidelidade',
   description:
-    'Lista os clientes DA CARTEIRA DELA por nivel de fidelidade — Ouro, Prata, Bronze — com quantas compras, quanto ja gastou e quando comprou pela ultima vez. ' +
-    `O nivel e por NUMERO DE COMPRAS: Ouro e ${nivelEmPalavras('Ouro')}. E a mesma classificacao do painel. ` +
+    'Lista os clientes que compraram COM ELA por nivel de fidelidade — Ouro, Prata, Bronze — com quantas compras fizeram com ela, quanto gastaram com ela e quando foi a ultima. ' +
+    `O nivel e por NUMERO DE COMPRAS COM ELA: Ouro e ${nivelEmPalavras('Ouro')}. ` +
+    'POR ISSO PODE DIVERGIR DO PAINEL, que conta as compras do cliente na loja inteira — se ela comparar, explique a diferenca. ' +
     'Use para "quais sao meus clientes Ouro", "quem sao meus melhores clientes por fidelidade", "algum Ouro parou de comprar". ' +
     'O valor mostrado JA ABATE devolucao. Nao traz telefone.',
-  input_schema: { type: 'object', properties: { ...CAMPOS_DE_FIDELIDADE } },
+  input_schema: {
+    type: 'object',
+    properties: { ...CAMPOS_DE_FIDELIDADE_DELA },
+  },
 };
 
 // ===========================================================================
@@ -6267,6 +6296,17 @@ function textoDaFidelidade(
     return (
       `Esse nivel nao existe. Os que existem sao: ${NIVEIS_DE_FIDELIDADE.join(', ')} ` +
       `— Ouro e ${nivelEmPalavras('Ouro')}. Diga isso e pergunte qual ela quer. ` +
+      'NAO responda que nao ha clientes nesse nivel: a lista nao foi consultada.'
+    );
+  }
+
+  // O NIVEL EXISTE E NAO SE APLICA — 02/12/2026, so no canal da vendedora.
+  // "Sem compras" nao cabe numa lista de quem comprou com ela.
+  if (r.nivelNaoSeAplica) {
+    return (
+      'Esta lista conta so as vendas DELA, entao "Sem compras" nao se aplica: ' +
+      'quem aparece aqui comprou com ela. Diga isso em uma frase e ofereca os ' +
+      `outros niveis — Ouro e ${nivelEmPalavras('Ouro')} com ela. ` +
       'NAO responda que nao ha clientes nesse nivel: a lista nao foi consultada.'
     );
   }
