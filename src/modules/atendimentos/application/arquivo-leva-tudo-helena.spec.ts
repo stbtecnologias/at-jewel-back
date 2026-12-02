@@ -125,14 +125,23 @@ describe('as listas da Helena: o arquivo leva tudo', () => {
     const r = await ferramentas.clientesSemComprar({ meses: 6 });
 
     // A da conversa respeita a página pedida; a do arquivo começa do princípio.
+    //
+    // E O ESCOPO É O MESMO NAS DUAS — 02/12/2026. Duas consultas são duas
+    // chances de uma levar recorte diferente da outra, e aí a tabela do
+    // arquivo não seria a mesma lista que a conversa viu.
+    const ESCOPO = {
+      tipo: 'CARTEIRA_POR_MIM',
+      vendedoraCodigoErp: 'SEED-VD01',
+      vendedoraId: 'vd-1',
+    };
     expect(carteira.semComprar).toHaveBeenCalledTimes(2);
     expect(carteira.semComprar).toHaveBeenCalledWith(
-      'SEED-VD01',
+      ESCOPO,
       expect.any(Date),
       undefined,
     );
     expect(carteira.semComprar).toHaveBeenCalledWith(
-      'SEED-VD01',
+      ESCOPO,
       expect.any(Date),
       0,
       TETO_DE_LISTA,

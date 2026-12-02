@@ -77,6 +77,19 @@ export type EscopoDeCliente =
  */
 export type EscopoDeEpoca = EscopoDeCliente;
 
+/**
+ * O ESCOPO DE "QUEM NAO COMPROU" — e `VENDI_EU` NAO CABE AQUI.
+ *
+ * "Quem nao comprou" nao pode sair de "quem comprou comigo": a lista seria
+ * vazia por definicao. A pergunta e sobre uma CARTEIRA — quem e meu e nao
+ * aparece —, e o que o canal escolhe e so a medida: `CARTEIRA_POR_MIM` conta
+ * a venda dela (Helena), `CARTEIRA` conta a real (gestao).
+ *
+ * Tirar o caso do tipo e mais barato que uma guarda: nao ha o que testar
+ * nem o que esquecer de testar.
+ */
+export type EscopoDeInatividade = Exclude<EscopoDeCliente, { tipo: 'VENDI_EU' }>;
+
 /** Uma linha da lista de fidelidade. Sem telefone e sem e-mail. */
 export interface ClienteFiel {
   id: string;
@@ -271,7 +284,7 @@ export interface IClienteRepository {
    * data e trabalho de quem le a frase. O SQL fica com uma pergunta so.
    */
   inativosDaCarteira(
-    vendedoraCodigoErp: string,
+    escopo: EscopoDeInatividade,
     desde: Date,
     limite: number,
     /**
@@ -292,7 +305,7 @@ export interface IClienteRepository {
    * pode dizer "dez dos cento e quarenta e tres" e oferecer refinar.
    */
   contarInativosDaCarteira(
-    vendedoraCodigoErp: string,
+    escopo: EscopoDeInatividade,
     desde: Date,
   ): Promise<number>;
 

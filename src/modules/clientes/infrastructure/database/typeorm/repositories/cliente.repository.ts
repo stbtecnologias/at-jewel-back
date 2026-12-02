@@ -20,6 +20,7 @@ import {
   ClienteDaEpoca,
   CompraDeClientePorAno,
   EscopoDeCliente,
+  EscopoDeInatividade,
   EscopoDeEpoca,
   FiltroCliente,
   FiltroDemografico,
@@ -349,11 +350,27 @@ export class ClienteRepository implements IClienteRepository {
   }
 
   async inativosDaCarteira(
-    vendedoraCodigoErp: string,
+    escopo: EscopoDeInatividade,
     desde: Date,
     limite: number,
     deslocamento = 0,
   ): Promise<ClienteDaCarteira[]> {
+    // ====================================================================
+    // O RECORTE DA VENDA VAI DENTRO DO JOIN, NUNCA NO WHERE — 02/12/2026.
+    //
+    // No WHERE ele mataria a linha de quem nunca comprou COM ELA, que e
+    // exatamente quem esta lista procura. No JOIN ele apenas deixa de
+    // casar, e o LEFT devolve a pessoa com `ultima_compra` nula.
+    // ====================================================================
+    const params: unknown[] = [];
+    const recorte = recorteDoEscopo(escopo, params);
+    params.push(desde);
+    const pDesde = '$' + params.length;
+    params.push(limite);
+    const pLimite = '$' + params.length;
+    params.push(deslocamento);
+    const pOffset = '$' + params.length;
+
     // LEFT JOIN, e nao INNER: quem NUNCA comprou tambem e resposta para
     // "quem esta parado". Com INNER ele sumiria justamente por estar mais
     // parado que todo mundo.
@@ -376,11 +393,12 @@ export class ClienteRepository implements IClienteRepository {
       LEFT JOIN movimentacoes v
              ON v.cliente_id = c.id
             AND ${vendaEfetiva('v')}
-      WHERE c.vendedora_codigo_erp = $1
-        AND c.ativo = TRUE
+            ${recorte.vendas}
+      WHERE c.ativo = TRUE
+        ${recorte.clientes}
       GROUP BY c.id, c.nome
       HAVING MAX(v.data_movimentacao) IS NULL
-          OR MAX(v.data_movimentacao) < $2
+          OR MAX(v.data_movimentacao) < ${pDesde}
       -- O DESEMPATE NAO E ENFEITE — 05/10/2026. Quem nunca comprou tem
       -- MAX(data) IS NULL, e sao DEZENAS com a mesma chave de ordenacao.
       -- Sem um segundo criterio o Postgres pode devolver essas linhas em
@@ -388,9 +406,9 @@ export class ClienteRepository implements IClienteRepository {
       -- repetir nomes da 1 e pular outros — sem erro nenhum, so uma lista
       -- errada. c.nome e estavel e e a ordem em que a pessoa le.
       ORDER BY MAX(v.data_movimentacao) ASC NULLS FIRST, c.nome ASC
-      LIMIT $3 OFFSET $4
+      LIMIT ${pLimite} OFFSET ${pOffset}
       `,
-      [vendedoraCodigoErp, desde, limite, deslocamento],
+      params,
     );
 
     return rows.map((r) => ({
@@ -412,9 +430,15 @@ export class ClienteRepository implements IClienteRepository {
    * join com vendas — que traria o numero de compras.
    */
   async contarInativosDaCarteira(
-    vendedoraCodigoErp: string,
+    escopo: EscopoDeInatividade,
     desde: Date,
   ): Promise<number> {
+    // O MESMO ESCOPO DA LISTA, SEMPRE — ver `contarCompradoresDaCarteira`.
+    const params: unknown[] = [];
+    const recorte = recorteDoEscopo(escopo, params);
+    params.push(desde);
+    const pDesde = '$' + params.length;
+
     const rows = await this.repo.manager.query<{ total: string }[]>(
       `
       SELECT COUNT(*) AS total FROM (
@@ -423,14 +447,15 @@ export class ClienteRepository implements IClienteRepository {
         LEFT JOIN movimentacoes v
                ON v.cliente_id = c.id
               AND ${vendaEfetiva('v')}
-        WHERE c.vendedora_codigo_erp = $1
-          AND c.ativo = TRUE
+              ${recorte.vendas}
+        WHERE c.ativo = TRUE
+          ${recorte.clientes}
         GROUP BY c.id
         HAVING MAX(v.data_movimentacao) IS NULL
-            OR MAX(v.data_movimentacao) < $2
+            OR MAX(v.data_movimentacao) < ${pDesde}
       ) AS parados
       `,
-      [vendedoraCodigoErp, desde],
+      params,
     );
     return Number(rows[0]?.total ?? 0);
   }

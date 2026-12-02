@@ -22,6 +22,16 @@ import { ClienteRepository } from '../../../clientes/infrastructure/database/typ
  * gestora trabalharia a carteira achando que cobriu todo mundo.
  * ==========================================================================
  */
+/**
+ * O escopo desde 02/12/2026: a carteira dela, medindo a venda DELA.
+ * `VENDI_EU` nao cabe nesta pergunta — ver `EscopoDeInatividade`.
+ */
+const ESCOPO = {
+  tipo: 'CARTEIRA_POR_MIM',
+  vendedoraCodigoErp: 'VD01',
+  vendedoraId: 'vd-01',
+} as const;
+
 describe('a carteira parada, paginada', () => {
   function montar() {
     const clientes = {
@@ -35,10 +45,10 @@ describe('a carteira parada, paginada', () => {
   it('pede VINTE por vez, e pula o que ja foi mostrado', async () => {
     const { uc, clientes } = montar();
 
-    await uc.semComprar('VD01', new Date('2026-04-05'), 20);
+    await uc.semComprar(ESCOPO, new Date('2026-04-05'), 20);
 
     expect(clientes.inativosDaCarteira).toHaveBeenCalledWith(
-      'VD01',
+      ESCOPO,
       expect.any(Date),
       20, // o tamanho da pagina
       20, // quantos pular
@@ -48,10 +58,10 @@ describe('a carteira parada, paginada', () => {
   it('sem deslocamento, comeca do zero — o comportamento de sempre', async () => {
     const { uc, clientes } = montar();
 
-    await uc.semComprar('VD01', new Date('2026-04-05'));
+    await uc.semComprar(ESCOPO, new Date('2026-04-05'));
 
     expect(clientes.inativosDaCarteira).toHaveBeenCalledWith(
-      'VD01',
+      ESCOPO,
       expect.any(Date),
       20,
       0,
@@ -63,7 +73,7 @@ describe('a carteira parada, paginada', () => {
     // pediu — e e um modelo de linguagem quem pede.
     const { uc } = montar();
 
-    const pagina = await uc.semComprar('VD01', new Date('2026-04-05'), 40);
+    const pagina = await uc.semComprar(ESCOPO, new Date('2026-04-05'), 40);
 
     expect(pagina.deslocamento).toBe(40);
     expect(pagina.total).toBe(97);
@@ -77,10 +87,10 @@ describe('a carteira parada, paginada', () => {
   it('deslocamento negativo vira zero, e nao um erro de banco', async () => {
     const { uc, clientes } = montar();
 
-    await uc.semComprar('VD01', new Date('2026-04-05'), -5);
+    await uc.semComprar(ESCOPO, new Date('2026-04-05'), -5);
 
     expect(clientes.inativosDaCarteira).toHaveBeenCalledWith(
-      'VD01',
+      ESCOPO,
       expect.any(Date),
       20,
       0,
@@ -90,24 +100,25 @@ describe('a carteira parada, paginada', () => {
   it('deslocamento fracionario e truncado', async () => {
     const { uc, clientes } = montar();
 
-    await uc.semComprar('VD01', new Date('2026-04-05'), 20.7);
+    await uc.semComprar(ESCOPO, new Date('2026-04-05'), 20.7);
 
     expect(clientes.inativosDaCarteira).toHaveBeenCalledWith(
-      'VD01',
+      ESCOPO,
       expect.any(Date),
       20,
       20,
     );
   });
 
-  it('vendedora sem codigo do ERP continua devolvendo vazio', async () => {
-    const { uc, clientes } = montar();
-
-    const pagina = await uc.semComprar(null, new Date('2026-04-05'), 20);
-
-    expect(pagina).toEqual({ clientes: [], total: 0 });
-    expect(clientes.inativosDaCarteira).not.toHaveBeenCalled();
-  });
+  /**
+   * O CASO DA VENDEDORA SEM CODIGO DO ERP SAIU DAQUI — 02/12/2026.
+   *
+   * Ele vivia neste use case como `codigoErp` nulo. Com o escopo tipado o
+   * nulo nao chega mais: quem decide que nao ha carteira e o canal, antes
+   * de montar o escopo. A prova mudou de lugar, e esta em
+   * `sem-comprar-por-quem-vendeu.spec.ts` — 'sem codigo no ERP devolve
+   * vazio, e nunca consulta'.
+   */
 });
 
 /**
@@ -135,11 +146,16 @@ describe('o SQL dos inativos', () => {
     'utf8',
   );
 
-  const sql = /SELECT c\.id,\s+c\.nome,[\s\S]*?LIMIT \$3 OFFSET \$4/.exec(fonte)?.[0];
+  // OS NUMEROS DOS PARAMETROS DEIXARAM DE SER FIXOS em 02/12/2026: o escopo
+  // empurra os dele primeiro, e quantos ele empurra depende do caso. Por isso
+  // o SQL passou a interpolar `pLimite`/`pOffset` em vez de escrever $3 e $4.
+  const sql = /SELECT c\.id,\s+c\.nome,[\s\S]*?LIMIT \$\{pLimite\} OFFSET \$\{pOffset\}/.exec(
+    fonte,
+  )?.[0];
 
   it('existe, e tem OFFSET', () => {
     expect(sql).toBeTruthy();
-    expect(sql).toContain('LIMIT $3 OFFSET $4');
+    expect(sql).toContain('OFFSET');
   });
 
   it('ordena com um segundo criterio, estavel entre as paginas', () => {

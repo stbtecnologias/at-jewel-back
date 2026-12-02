@@ -414,7 +414,7 @@ const CARTEIRA_AGORA_TOOL: Anthropic.Tool = {
 const SEM_COMPRAR_TOOL: Anthropic.Tool = {
   name: 'clientes_sem_comprar',
   description:
-    'Lista clientes DA CARTEIRA DELA que estao ha algum tempo sem comprar, do mais parado para o menos. Use quando ela perguntar quem esta sumido, parado, ha quanto tempo alguem nao compra, ou quem ela deveria procurar. Inclui quem nunca comprou. So enxerga a carteira dela.',
+    'Lista clientes DA CARTEIRA DELA que estao ha algum tempo sem comprar COM ELA, do mais parado para o menos. Use quando ela perguntar quem esta sumido, parado, ha quanto tempo alguem nao compra, ou quem ela deveria procurar. Inclui quem nunca comprou com ela. As datas e as contagens sao sempre das vendas dela, nunca das de outra vendedora.',
   input_schema: {
     type: 'object',
     properties: {

@@ -4,6 +4,7 @@ import type {
   ClienteDaCarteira,
   ClienteDaEpoca,
   EscopoDeCliente,
+  EscopoDeInatividade,
   IClienteRepository,
   PaginaDeFidelidade,
 } from '../../../clientes/domain/ports/repositories/cliente-repository.port';
@@ -112,7 +113,7 @@ export class ConsultarCarteiraVendedoraUseCase {
    * errada. O teto so e honesto se vier acompanhado do numero.
    */
   async semComprar(
-    vendedoraCodigoErp: string | null,
+    escopo: EscopoDeInatividade,
     desde: Date,
     /**
      * Quantos pular. Zero e a primeira pagina.
@@ -126,17 +127,10 @@ export class ConsultarCarteiraVendedoraUseCase {
     /** Quantos trazer. O arquivo pede mais que a conversa — 27/10/2026. */
     limite?: number,
   ): Promise<PaginaDaCarteira> {
-    if (!vendedoraCodigoErp) return { clientes: [], total: 0 };
-
     const pular = Math.max(0, Math.trunc(deslocamento));
     const [clientes, total] = await Promise.all([
-      this.clientes.inativosDaCarteira(
-        vendedoraCodigoErp,
-        desde,
-        limite ?? MAXIMO,
-        pular,
-      ),
-      this.clientes.contarInativosDaCarteira(vendedoraCodigoErp, desde),
+      this.clientes.inativosDaCarteira(escopo, desde, limite ?? MAXIMO, pular),
+      this.clientes.contarInativosDaCarteira(escopo, desde),
     ]);
     return { clientes, total, deslocamento: pular };
   }

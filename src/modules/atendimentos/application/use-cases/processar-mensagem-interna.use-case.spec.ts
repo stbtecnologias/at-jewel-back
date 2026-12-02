@@ -247,8 +247,17 @@ describe('ProcessarMensagemInternaUseCase', () => {
       // nenhuma, e e o use case quem traduz isso para zero. Deixar o
       // argumento de fora da assercao esconderia um dia em que ele passasse
       // a vir preenchido de outro lugar.
+      // Desde 02/12/2026 a identidade vai num ESCOPO, e ele carrega as duas
+      // chaves: o codigo diz QUAIS clientes (a carteira dela) e o uuid diz
+      // QUAL VENDA conta (a dela). As duas saem da vendedora reconhecida
+      // pelo telefone, e e isso que esta prova continua guardando.
+      const ESCOPO_DELA = {
+        tipo: 'CARTEIRA_POR_MIM',
+        vendedoraCodigoErp: VENDEDORA.codigoErp,
+        vendedoraId: VENDEDORA.id,
+      };
       expect(carteira.semComprar).toHaveBeenCalledWith(
-        'SEED-VD01',
+        ESCOPO_DELA,
         expect.any(Date),
         undefined,
       );
@@ -263,9 +272,14 @@ describe('ProcessarMensagemInternaUseCase', () => {
       // ====================================================================
       expect(carteira.semComprar).toHaveBeenCalledTimes(2);
       for (const chamada of carteira.semComprar.mock.calls) {
-        expect(chamada[0]).toBe('SEED-VD01');
+        expect(chamada[0]).toEqual(ESCOPO_DELA);
       }
-      expect(carteira.semComprar).toHaveBeenCalledWith('SEED-VD01', expect.any(Date), 0, TETO_DE_LISTA);
+      expect(carteira.semComprar).toHaveBeenCalledWith(
+        ESCOPO_DELA,
+        expect.any(Date),
+        0,
+        TETO_DE_LISTA,
+      );
       // ====================================================================
       // E O MELHORES PASSOU A SER PELA VENDA, NÃO PELA CARTEIRA — 02/12/2026.
       //

@@ -498,8 +498,19 @@ describe('FerramentasGestaoService', () => {
       // A DATA chega pronta desde 01/10/2026, e nao o numero de meses. O que
       // importa aqui e o CODIGO; o corte em si tem spec proprio em
       // `recorte-de-datas.spec`.
-      const [codigo, corte] = carteira.semComprar.mock.calls[0] as [string, Date];
-      expect(codigo).toBe('SEED-VD01');
+      //
+      // E desde 02/12/2026 o codigo vai dentro de um ESCOPO: `CARTEIRA`, que
+      // e a carteira dela com a data REAL da ultima compra. A Helena recebe
+      // `CARTEIRA_POR_MIM` no mesmo lugar — ver
+      // `sem-comprar-por-quem-vendeu.spec.ts`.
+      const [escopo, corte] = carteira.semComprar.mock.calls[0] as [
+        { tipo: string; vendedoraCodigoErp: string },
+        Date,
+      ];
+      expect(escopo).toEqual({
+        tipo: 'CARTEIRA',
+        vendedoraCodigoErp: 'SEED-VD01',
+      });
       expect(corte).toBeInstanceOf(Date);
       expect(mesesAtras(corte)).toBe(3);
     });

@@ -845,6 +845,18 @@ export class FerramentasGestaoService {
             // A data de corte vem pronta desde 01/10 — ver `dataDeCorte`.
             const desde = dataDeCorte({ meses });
             // ========================================================
+            // A GESTAO VE A DATA REAL, mesmo perguntando de UMA pessoa
+            // — D2, 02/12/2026. "Sem comprar" e lista de quem ligar, e
+            // quem decide a ligacao precisa saber que o cliente comprou,
+            // ainda que com outra vendedora. E a unica das quatro em que
+            // os dois canais olham numeros diferentes.
+            // ========================================================
+            if (!codigoErp) return [];
+            const escopo = {
+              tipo: 'CARTEIRA',
+              vendedoraCodigoErp: codigoErp,
+            } as const;
+            // ========================================================
             // O ARQUIVO LEVA A LISTA INTEIRA — 27/10/2026.
             //
             // Uma consulta a mais, em paralelo, como a de peças de
@@ -852,8 +864,8 @@ export class FerramentasGestaoService {
             // do arquivo começa do princípio e vai até o teto.
             // ========================================================
             const [pagina, paraOArquivo] = await Promise.all([
-              this.carteira.semComprar(codigoErp, desde, aPartirDe),
-              this.carteira.semComprar(codigoErp, desde, 0, TETO_DO_ARQUIVO),
+              this.carteira.semComprar(escopo, desde, aPartirDe),
+              this.carteira.semComprar(escopo, desde, 0, TETO_DO_ARQUIVO),
             ]);
             total = pagina.total;
             pulados = pagina.deslocamento ?? 0;

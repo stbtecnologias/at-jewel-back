@@ -723,9 +723,30 @@ export class FerramentasVendedoraService {
         // respeita a página pedida, a do arquivo começa do princípio.
         // ================================================================
         const desde = dataDeCorte({ meses, dias, desde: desdeTexto });
+
+        // ================================================================
+        // A LISTA E A CARTEIRA; A MEDIDA E A DELA — 02/12/2026.
+        //
+        // Aqui o canal NAO vira "quem comprou comigo": "quem nao comprou"
+        // sairia vazio por definicao. O que muda e a data — a ultima compra
+        // COM ELA, e nao a do cliente. A gestao ve a data real, e e de
+        // proposito: ela precisa saber que o cliente comprou com outra.
+        //
+        // SEM CODIGO NO ERP NAO HA CARTEIRA, e aqui a lista E a carteira.
+        // A guarda fica, ao contrario do `melhores_clientes`, que passou a
+        // sair da venda.
+        // ================================================================
+        if (!codigoErp) {
+          return { clientes: [], total: 0, aPartirDe: 0 };
+        }
+        const escopo = {
+          tipo: 'CARTEIRA_POR_MIM',
+          vendedoraCodigoErp: codigoErp,
+          vendedoraId,
+        } as const;
         const [pagina, paraOArquivo] = await Promise.all([
-          this.carteira.semComprar(codigoErp, desde, aPartirDe),
-          this.carteira.semComprar(codigoErp, desde, 0, TETO_DE_LISTA),
+          this.carteira.semComprar(escopo, desde, aPartirDe),
+          this.carteira.semComprar(escopo, desde, 0, TETO_DE_LISTA),
         ]);
         const { clientes, total, deslocamento } = pagina;
 
@@ -760,9 +781,14 @@ export class FerramentasVendedoraService {
         });
         return {
           clientes: clientes.map((c) => ({
+            // "NO TOTAL" ERA O NUMERO QUE A GESTAO PROIBIU, e "nunca
+            // comprou" virou mentira: o cliente pode ter comprado com
+            // outra vendedora. As duas frases passam a dizer COM VOCE —
+            // decisao do Lucas (D12), por ser verdadeira sem esconder nada
+            // que ela nao possa deduzir sozinha.
             linha: c.ultimaCompra
-              ? `${c.nome} — última compra em ${c.ultimaCompra.toLocaleDateString('pt-BR')}, ${c.quantidade} ${c.quantidade === 1 ? 'compra' : 'compras'} no total`
-              : `${c.nome} — nunca comprou`,
+              ? `${c.nome} — última compra em ${c.ultimaCompra.toLocaleDateString('pt-BR')}, ${c.quantidade} ${c.quantidade === 1 ? 'compra' : 'compras'} com você`
+              : `${c.nome} — nunca comprou com você`,
           })),
           total,
           aPartirDe: deslocamento ?? 0,

@@ -71,8 +71,20 @@ export class EstrategiaDeVendasService {
       await Promise.all([
         this.desempenho.vendas(vendedoraId, 'MES', agora),
         this.desempenho.metas(vendedoraId),
+        // O DOSSIE E DELA, ENTAO A MEDIDA E DELA — 02/12/2026. O plano que
+        // sai daqui e o que ELA vai executar: um cliente que comprou com
+        // outra vendedora continua sendo cliente dela para ligar, e a data
+        // que importa para a ligacao e a da ultima compra COM ELA.
         codigoErp
-          ? this.carteira.semComprar(codigoErp, desde, 0)
+          ? this.carteira.semComprar(
+              {
+                tipo: 'CARTEIRA_POR_MIM',
+                vendedoraCodigoErp: codigoErp,
+                vendedoraId,
+              },
+              desde,
+              0,
+            )
           : Promise.resolve({ clientes: [], total: 0 }),
         codigoErp
           ? this.carteira.porEpoca(codigoErp, { mes })
