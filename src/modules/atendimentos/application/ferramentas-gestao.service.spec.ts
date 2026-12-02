@@ -992,7 +992,7 @@ describe('FerramentasGestaoService', () => {
       );
     });
 
-    it('COM vendedora, é a carteira dela — mesmo para quem vê a loja', async () => {
+    it('COM vendedora, conta a venda dela — mesmo para quem vê a loja', async () => {
       await servico
         .montar({ verLoja: true })
         .gestaoEpoca({ vendedora: 'Marina', dataComemorativa: 'Natal' });

@@ -90,6 +90,44 @@ describe('os clientes por fidelidade', () => {
       });
     });
 
+    /**
+     * ======================================================================
+     * A LINHA DELA NÃO DIZ DE QUEM É A CARTEIRA DO CLIENTE — 02/12/2026.
+     *
+     * Com `CARTEIRA` esse sufixo era sempre o nome dela: redundante e
+     * inofensivo. Com `VENDI_EU` a lista passou a conter o cliente da
+     * carteira de outra pessoa (D11, 27 medidos), e o sufixo entregaria
+     * **o nome da colega** no meio da resposta.
+     *
+     * A casa já classifica esse fato como administrativo: a ferramenta
+     * `carteira_de_cliente` diz, com todas as letras, que é "exclusiva da
+     * administracao". E o PDF desta mesma consulta já omite a coluna.
+     * ======================================================================
+     */
+    it('a linha não entrega de quem é a carteira do cliente', async () => {
+      carteira.porFidelidade.mockResolvedValue(
+        pagina({
+          clientes: [
+            {
+              id: 'c-9',
+              nome: 'Cliente da colega',
+              nivel: 'Ouro' as const,
+              compras: 7,
+              valorLiquido: 120000,
+              ultimaCompra: new Date('2026-11-10T12:00:00Z'),
+              vendedoraNome: 'Bianca',
+            },
+          ],
+        }),
+      );
+
+      const r = await montar().clientesPorFidelidade({ nivel: 'Ouro' });
+
+      expect(r.linhas[0]).toContain('Cliente da colega (Ouro)');
+      expect(r.linhas[0]).not.toContain('Bianca');
+      expect(r.linhas[0]).not.toContain('carteira');
+      expect(r.linhas[0]).not.toContain('SEM VENDEDORA');
+    });
     it('NÃO tem parâmetro de escopo — a aridade é a garantia', () => {
       // Um objeto de entrada com `nivel`, `mesesSemComprar` e `aPartirDe`, e
       // nada de "de quem": não existe campo para o modelo preencher com o
@@ -275,11 +313,50 @@ describe('os clientes por fidelidade', () => {
         }),
       );
       expect(r.vendedora).toBe('Marina');
-      // Na carteira de alguém todo mundo tem dona por definição: avisar
-      // "zero sem vendedora" ali seria ruído.
+      // A frase "N sem vendedora" só é escrita quando a pergunta é da
+      // LOJA, e por isso este zero é inofensivo. Desde 02/12/2026 ele
+      // deixou de ser uma verdade sobre o dado: com `VENDI_EU` a lista
+      // pode conter cliente sem dona na carteira.
       expect(r.semVendedora).toBe(0);
     });
 
+    /**
+     * ======================================================================
+     * "SEM COMPRAS" DA KEYCIANE É PERGUNTA DE CARTEIRA — 02/12/2026.
+     *
+     * Com `VENDI_EU` a lista é "quem comprou com ela", e "sem compras" sai
+     * vazia por definição: a gestão perguntaria quem nunca comprou e
+     * ouviria "nenhum", sobre uma base que tem 616 clientes assim.
+     *
+     * É a mesma lógica da D2: "quem não comprou" é pergunta de
+     * acompanhamento, não de desempenho, e ali a gestão olha a realidade.
+     * Os outros níveis seguem a venda dela.
+     * ======================================================================
+     */
+    it('"Sem compras" com nome volta a ser a CARTEIRA dela', async () => {
+      await servico
+        .montar()
+        .gestaoFidelidade({ nivel: 'Sem compras', vendedora: 'Marina' });
+
+      expect(carteira.porFidelidade).toHaveBeenCalledWith(
+        expect.objectContaining({
+          escopo: { tipo: 'CARTEIRA', vendedoraCodigoErp: 'SEED-VD01' },
+          nivel: 'Sem compras',
+        }),
+      );
+    });
+
+    it('os outros níveis com nome seguem a venda dela', async () => {
+      await servico
+        .montar()
+        .gestaoFidelidade({ nivel: 'Prata', vendedora: 'Marina' });
+
+      expect(carteira.porFidelidade).toHaveBeenCalledWith(
+        expect.objectContaining({
+          escopo: { tipo: 'VENDI_EU', vendedoraId: 'vd-1' },
+        }),
+      );
+    });
     it('nome ambíguo pergunta qual, e não consulta nada', async () => {
       resolverVendedora.execute.mockResolvedValue({
         status: 'AMBIGUA',

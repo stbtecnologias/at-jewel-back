@@ -17,6 +17,42 @@ import { EstrategiaDeVendasService } from './estrategia-de-vendas.service';
  * ============================================================================
  */
 describe('a estratégia de vendas', () => {
+  /**
+   * ======================================================================
+   * O RÓTULO ACOMPANHA O DADO — 02/12/2026.
+   *
+   * O bloco da época passou a sair de "quem comprou COM ELA", que pode
+   * incluir cliente da carteira de outra pessoa. Chamar isso de "clientes
+   * da carteira dela" faz a agente escrever uma frase falsa — e é o bloco
+   * "QUEM CHAMAR", então ela liga achando que o cliente é dela.
+   * ======================================================================
+   */
+  it('o bloco da época não chama o cliente de "da carteira dela"', async () => {
+    const { servico } = montar({
+      carteira: {
+        semComprar: jest.fn().mockResolvedValue({ clientes: [], total: 0 }),
+        porEpoca: jest.fn().mockResolvedValue({
+          clientes: [
+            {
+              nome: 'Cliente da colega',
+              quantidade: 4,
+              anos: 3,
+              valorTotal: 18000,
+              ultimaCompra: new Date('2025-10-12T12:00:00-03:00'),
+            },
+          ],
+          total: 1,
+        }),
+      },
+    });
+
+    const texto = await servico.montar('vd-1', 'Camila', 'SEED-VD01', EM_OUTUBRO);
+
+    expect(texto).toContain('Cliente da colega');
+    expect(texto).not.toContain('carteira dela que costumam comprar');
+    expect(texto).toContain('compraram com ela');
+  });
+
   const EM_OUTUBRO = new Date('2026-10-22T10:00:00-03:00');
 
   const montar = (over: Record<string, unknown> = {}) => {

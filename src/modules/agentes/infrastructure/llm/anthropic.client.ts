@@ -1059,14 +1059,14 @@ const GESTAO_VENDAS_DETALHADAS_TOOL: Anthropic.Tool = {
 const GESTAO_EPOCA_TOOL: Anthropic.Tool = {
   name: 'clientes_por_epoca',
   description:
-    'Os clientes que mais compram numa EPOCA do ano, somando TODOS OS ANOS do historico. Use para "quem mais compra em outubro", "quem compra no Dia das Maes", "quem some no Natal". Informe UM dos dois: o mes OU a data comemorativa. Com \`vendedora\`, so a carteira dela; sem, a loja inteira.',
+    'Os clientes que mais compram numa EPOCA do ano, somando TODOS OS ANOS do historico. Use para "quem mais compra em outubro", "quem compra no Dia das Maes", "quem some no Natal". Informe UM dos dois: o mes OU a data comemorativa. Com \`vendedora\`, so quem comprou COM ELA, contando so as vendas dela; sem, a loja inteira.',
   input_schema: {
     type: 'object',
     properties: {
       vendedora: {
         type: 'string',
         description:
-          'Nome de uma vendedora, como veio na conversa, para recortar so a carteira dela. Omita para a loja inteira.',
+          'Nome de uma vendedora, como veio na conversa, para contar so as vendas dela. Omita para a loja inteira.',
       },
       ...CAMPOS_DE_EPOCA,
     },
@@ -1078,7 +1078,7 @@ const GESTAO_EPOCA_TOOL: Anthropic.Tool = {
 const GESTAO_EPOCA_DA_VENDEDORA_TOOL: Anthropic.Tool = {
   name: 'clientes_por_epoca',
   description:
-    'Os clientes de UMA VENDEDORA que mais compram numa EPOCA do ano, somando TODOS OS ANOS. Use para "quem mais compra no Natal na carteira da Bianca". Informe UM dos dois: o mes OU a data comemorativa. SEMPRE exige a vendedora — esta consulta nao responde pela loja inteira. Se perguntarem sem dizer de quem, pergunte de qual vendedora.',
+    'Os clientes que mais compram COM UMA VENDEDORA numa EPOCA do ano, somando TODOS OS ANOS e contando so as vendas dela. Use para "quem mais compra no Natal com a Bianca". Informe UM dos dois: o mes OU a data comemorativa. SEMPRE exige a vendedora — esta consulta nao responde pela loja inteira. Se perguntarem sem dizer de quem, pergunte de qual vendedora.',
   input_schema: {
     type: 'object',
     properties: {
@@ -1526,7 +1526,7 @@ const GESTAO_CARTEIRA_TOOL: Anthropic.Tool = {
 const GESTAO_CLIENTES_POR_ANO_TOOL: Anthropic.Tool = {
   name: 'compras_por_ano',
   description:
-    'Lista, por CLIENTE da carteira de uma vendedora, quantas pecas ele comprou em CADA ANO, o valor de cada ano e o total. Use para "as compras dos clientes da Ylka em 2025 e 2026", "quanto cada cliente dela comprou por ano", "a lista dos clientes dela com as pecas de cada ano". Vem em ordem ALFABETICA, e o arquivo leva a lista inteira. Sem periodo, traz o ano passado e este. NAO CHAME UMA VEZ POR ANO: a quebra por ano ja vem dentro, numa tabela so.',
+    'Lista, por CLIENTE que comprou com uma vendedora, quantas pecas ele comprou DELA em CADA ANO, o valor de cada ano e o total. Use para "as compras dos clientes da Ylka em 2025 e 2026", "quanto cada cliente dela comprou por ano", "a lista dos clientes dela com as pecas de cada ano". Vem em ordem ALFABETICA, e o arquivo leva a lista inteira. Sem periodo, traz o ano passado e este. NAO CHAME UMA VEZ POR ANO: a quebra por ano ja vem dentro, numa tabela so.',
   input_schema: {
     type: 'object',
     properties: {
@@ -1551,7 +1551,7 @@ const GESTAO_CLIENTES_POR_ANO_TOOL: Anthropic.Tool = {
 const GESTAO_MELHORES_TOOL: Anthropic.Tool = {
   name: 'melhores_da_vendedora',
   description:
-    'Lista os clientes DA CARTEIRA de uma vendedora que mais compraram, do maior para o menor, e diz quantos compraram no total. Sem categoria conta COMPRAS; com categoria conta PECAS daquele tipo ("quem comprou mais aneis com a Marina"). A lista vem curta — havendo mais, diga o total e ofereca refinar.',
+    'Lista os clientes que mais compraram COM uma vendedora, do maior para o menor, contando so as vendas dela, e diz quantos compraram no total. Sem categoria conta COMPRAS; com categoria conta PECAS daquele tipo ("quem comprou mais aneis com a Marina"). A lista vem curta — havendo mais, diga o total e ofereca refinar.',
   input_schema: {
     type: 'object',
     properties: {
@@ -1603,10 +1603,12 @@ const GESTAO_MELHORES_TOOL: Anthropic.Tool = {
 const GESTAO_FIDELIDADE_TOOL: Anthropic.Tool = {
   name: 'clientes_por_fidelidade',
   description:
-    'Lista os clientes da loja por nivel de fidelidade — Ouro, Prata, Bronze — com quantas compras, quanto ja gastou, quando comprou pela ultima vez e de qual vendedora e a carteira. ' +
+    'Lista os clientes por nivel de fidelidade — Ouro, Prata, Bronze — com quantas compras, quanto ja gastou, quando comprou pela ultima vez e de quem e a lista. ' +
     `O nivel e por NUMERO DE COMPRAS: Ouro e ${nivelEmPalavras('Ouro')}. E a MESMA classificacao do cartao "Clientes Ouro" do painel, e o numero bate com ele. ` +
     'Use para "me lista os clientes Ouro", "quem sao os clientes mais fieis", "quais Ouro pararam de comprar", "os Ouro da Marina". ' +
-    'Sem nome de vendedora traz a LOJA INTEIRA. O valor mostrado JA ABATE devolucao. Nao traz telefone.',
+    'Sem nome de vendedora traz a LOJA INTEIRA, e o nivel conta as compras do cliente na loja — e o numero do painel. ' +
+    'COM nome, conta so as vendas DAQUELA vendedora, entao o nivel pode divergir do painel; a excecao e "Sem compras", que volta a olhar a lista dela inteira, senao a resposta seria sempre nenhum. ' +
+    'O valor mostrado JA ABATE devolucao. Nao traz telefone.',
   input_schema: {
     type: 'object',
     properties: {
@@ -5364,7 +5366,7 @@ export class AnthropicClient implements ILlmClient {
                 return 'Nenhuma compra nessa epoca. Diga isso em uma frase, e ofereca outro mes ou outra data.';
               }
               return (
-                `Clientes dessa epoca${r.vendedora ? ` (carteira da ${r.vendedora})` : ' (loja inteira)'} — ${r.total ?? r.linhas.length} no total:\n` +
+                `Clientes dessa epoca${r.vendedora ? ` (vendas da ${r.vendedora})` : ' (loja inteira)'} — ${r.total ?? r.linhas.length} no total:\n` +
                 `${r.linhas.map((l) => `- ${l}`).join('\n')}\n\n` +
                 'Repasse os nomes e numeros exatamente como estao. "Em N anos diferentes" quer dizer que a pessoa comprou nessa mesma epoca em N anos — e o que separa habito de coincidencia; sem isso, nao afirme que alguem "sempre compra" nessa data.'
               );
@@ -5392,7 +5394,7 @@ export class AnthropicClient implements ILlmClient {
                   : undefined,
               });
               if (clientes.length === 0) {
-                return 'Nenhuma compra da carteira dela nessa epoca. Diga isso em uma frase, e ofereca outro mes ou outra data.';
+                return 'Nenhuma venda sua nessa epoca. Diga isso em uma frase, e ofereca outro mes ou outra data.';
               }
               return (
                 `Clientes dessa epoca (${total} no total):\n` +
@@ -6312,7 +6314,7 @@ function textoDaFidelidade(
   }
 
   const deQuem = r.vendedora
-    ? ` na carteira da ${r.vendedora}`
+    ? ` nas vendas da ${r.vendedora}`
     : opcoes.daLoja
       ? ' na loja'
       : '';

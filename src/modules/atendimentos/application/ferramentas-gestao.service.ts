@@ -2147,7 +2147,7 @@ export class FerramentasGestaoService {
           });
 
           return {
-            linhas: r.clientes.map(linhaDoClienteFiel),
+            linhas: r.clientes.map((cl) => linhaDoClienteFiel(cl)),
             total: r.total,
             deslocamento: r.deslocamento,
             semVendedora: r.semVendedora,
@@ -2160,12 +2160,32 @@ export class FerramentasGestaoService {
         const r = await this.comVendedora(
           equipe,
           vendedora,
-          async (id) => {
+          async (id, codigoErp) => {
             // COM NOME, E O QUE ELA VENDEU — 02/12/2026. Era a carteira dela
             // com o total do cliente; agora e a venda dela, que e o mesmo
             // numero que ela ouve pela Helena. A guarda de codigo nulo saiu
             // junto: o uuid sempre existe.
-            const escopo = { tipo: 'VENDI_EU', vendedoraId: id } as const;
+            //
+            // ============================================================
+            // MENOS "SEM COMPRAS", QUE VOLTA A SER A CARTEIRA.
+            //
+            // Em `VENDI_EU` a lista e "quem comprou com ela", e esse nivel
+            // sai vazio POR DEFINICAO: a gestao perguntaria quem nunca
+            // comprou e ouviria "nenhum" — sobre uma base com 616 clientes
+            // assim. E a mesma logica da D2: "quem nao comprou" e pergunta
+            // de acompanhamento, nao de desempenho, e ali a gestao olha a
+            // realidade. Sem codigo no ERP nao ha carteira: vazio, e nunca
+            // a loja.
+            // ============================================================
+            const semCompras = pedido === 'Sem compras';
+            if (semCompras && !codigoErp) return [];
+            const escopo =
+              semCompras && codigoErp
+                ? ({
+                    tipo: 'CARTEIRA',
+                    vendedoraCodigoErp: codigoErp,
+                  } as const)
+                : ({ tipo: 'VENDI_EU', vendedoraId: id } as const);
             const [p, tudo] = await Promise.all([
               this.carteira.porFidelidade({
                 escopo,
@@ -2224,7 +2244,7 @@ export class FerramentasGestaoService {
               geradoPor: solicitante ?? undefined,
             });
 
-            return p.clientes.map(linhaDoClienteFiel);
+            return p.clientes.map((cl) => linhaDoClienteFiel(cl));
           },
         );
         const p = pagina as { total: number; deslocamento: number } | null;

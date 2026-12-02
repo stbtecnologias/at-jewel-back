@@ -134,22 +134,49 @@ export function nivelEmPalavras(nivel: NivelDeFidelidade): string {
  * há, em vez de omitir. Omitir faria 19 dos 48 clientes Ouro parecerem um
  * erro de formatação.
  */
-export function linhaDoClienteFiel(c: {
-  nome: string;
-  nivel: NivelDeFidelidade;
-  compras: number;
-  valorLiquido: number;
-  ultimaCompra: Date | null;
-  vendedoraNome: string | null;
-}): string {
+export function linhaDoClienteFiel(
+  c: {
+    nome: string;
+    nivel: NivelDeFidelidade;
+    compras: number;
+    valorLiquido: number;
+    ultimaCompra: Date | null;
+    vendedoraNome: string | null;
+  },
+  opcoes: {
+    /**
+     * ====================================================================
+     * DE QUEM E A CARTEIRA DO CLIENTE E COISA DA ADMINISTRACAO — 02/12/2026.
+     *
+     * Ate aqui a lista da vendedora era a CARTEIRA dela, e o sufixo era
+     * sempre o proprio nome: redundante e inofensivo. Desde hoje a lista e
+     * "quem comprou COM ELA", e pode conter o cliente da carteira de outra
+     * pessoa — 27 assim na base. O sufixo entregaria o NOME DA COLEGA no
+     * meio da resposta.
+     *
+     * A casa ja trata isso como administrativo: a ferramenta
+     * `carteira_de_cliente` se descreve como *"exclusiva da
+     * administracao"*. E o PDF desta mesma consulta, no canal dela, ja
+     * omite a coluna — entao a conversa entregava o que o arquivo
+     * deliberadamente nao entrega.
+     *
+     * `false` no canal da vendedora; a gestao continua vendo.
+     * ====================================================================
+     */
+    comDona?: boolean;
+  } = {},
+): string {
   const valor = moeda(c.valorLiquido);
   const quando = c.ultimaCompra
     ? `, última em ${c.ultimaCompra.toLocaleDateString('pt-BR')}`
     : '';
   const compras = `${c.compras} ${c.compras === 1 ? 'compra' : 'compras'}`;
-  const dona = c.vendedoraNome
-    ? ` — carteira da ${c.vendedoraNome}`
-    : ' — SEM VENDEDORA na carteira';
+  const semDona = opcoes.comDona === false;
+  const dona = semDona
+    ? ''
+    : c.vendedoraNome
+      ? ` — carteira da ${c.vendedoraNome}`
+      : ' — SEM VENDEDORA na carteira';
   return `${c.nome} (${c.nivel}) — ${compras}, ${valor}${quando}${dona}`;
 }
 

@@ -405,7 +405,7 @@ export class ClienteRepository implements IClienteRepository {
       -- ordem diferente a cada consulta, e com OFFSET isso faz a pagina 2
       -- repetir nomes da 1 e pular outros — sem erro nenhum, so uma lista
       -- errada. c.nome e estavel e e a ordem em que a pessoa le.
-      ORDER BY MAX(v.data_movimentacao) ASC NULLS FIRST, c.nome ASC
+      ORDER BY MAX(v.data_movimentacao) ASC NULLS FIRST, c.nome ASC, c.id ASC
       LIMIT ${pLimite} OFFSET ${pOffset}
       `,
       params,

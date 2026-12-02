@@ -913,7 +913,10 @@ export class FerramentasVendedoraService {
         this.ultimoRelatorio.guardar(ctx.chaveDaConversa, {
           titulo: tituloComRecorte(
             'Melhores clientes',
-            recorteDoPedido({ categoria, ultimosMeses }),
+            // A JANELA ENTRA NO TITULO — 02/12/2026. Sem `de`/`ate` aqui,
+            // "meus melhores clientes em 2025" era arquivado so como
+            // "Melhores clientes", e o PDF ficava sem dizer de quando e.
+            recorteDoPedido({ categoria, ultimosMeses, de, ate }),
           ),
           posicao: `Posição em ${agoraPorExtenso()}`,
           colunas: [
@@ -1070,7 +1073,12 @@ export class FerramentasVendedoraService {
         });
 
         return {
-          linhas: r.clientes.map(linhaDoClienteFiel),
+          // SEM A DONA DA CARTEIRA: ver o docblock de `linhaDoClienteFiel`.
+          // Com `VENDI_EU` a lista pode conter cliente de carteira alheia, e
+          // de quem e a carteira e informacao da administracao.
+          linhas: r.clientes.map((cl) =>
+            linhaDoClienteFiel(cl, { comDona: false }),
+          ),
           total: r.total,
           deslocamento: r.deslocamento,
           semVendedora: r.semVendedora,

@@ -126,7 +126,7 @@ export class EstrategiaDeVendasService {
     // ------------------------------------------------------------------
     if (parados.clientes.length > 0) {
       blocos.push(
-        `Clientes da carteira dela sem comprar há mais de ${DIAS_PARADO} dias ` +
+        `Clientes da carteira dela sem comprar COM ELA há mais de ${DIAS_PARADO} dias ` +
           `(${parados.clientes.length} de ${parados.total}):\n` +
           parados.clientes
             .slice(0, POR_BLOCO)
@@ -137,7 +137,11 @@ export class EstrategiaDeVendasService {
 
     if (daEpoca.clientes.length > 0) {
       blocos.push(
-        `Clientes da carteira dela que costumam comprar em ${nomeDoMes(mes)} ` +
+        // O RÓTULO ACOMPANHA O DADO — 02/12/2026. Este bloco passou a sair
+        // de "quem comprou COM ELA", e pode trazer cliente da carteira de
+        // outra pessoa. Como ele mora na seção "QUEM CHAMAR", chamá-lo de
+        // "da carteira dela" faria ela ligar achando que o cliente é seu.
+        `Clientes que compraram com ela em ${nomeDoMes(mes)} nos anos anteriores ` +
           `(${daEpoca.clientes.length} de ${daEpoca.total}):\n` +
           daEpoca.clientes
             .slice(0, POR_BLOCO)
