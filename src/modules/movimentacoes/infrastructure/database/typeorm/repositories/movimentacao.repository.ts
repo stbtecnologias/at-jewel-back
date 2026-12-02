@@ -190,7 +190,20 @@ export class MovimentacaoRepository implements IMovimentacaoRepository {
       produtoId: i.produtoId,
       produtoIdErp: i.produtoIdErp,
       quantidade: i.quantidade.toFixed(4),
-      valorUnitario: i.valorUnitario.toFixed(2),
+      // ====================================================================
+      // SEIS CASAS, E A CONTA DO `toFixed` E A DA COLUNA — 02/12/2026.
+      //
+      // Este era o TERCEIRO portao, e o unico fora do caminho obvio: o DTO
+      // aceitava o numero, a coluna cabia (migracao 82), e aqui ele era
+      // cortado para duas casas na ultima linha antes do INSERT. Em
+      // silencio: o integrador receberia 200 e a soma dos itens continuaria
+      // dez centavos abaixo do total do documento.
+      //
+      // O numero aqui segue a ESCALA DA COLUNA. Se um dia ela mudar, este
+      // `6` muda no mesmo commit — e e o que `valor-unitario-na-gravacao`
+      // guarda.
+      // ====================================================================
+      valorUnitario: i.valorUnitario.toFixed(6),
       ativo: i.ativo,
     };
   }
