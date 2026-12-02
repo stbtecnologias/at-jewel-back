@@ -141,7 +141,14 @@ export class EstrategiaDeVendasService {
         // de "quem comprou COM ELA", e pode trazer cliente da carteira de
         // outra pessoa. Como ele mora na seção "QUEM CHAMAR", chamá-lo de
         // "da carteira dela" faria ela ligar achando que o cliente é seu.
+        // E A RESSALVA É PARTE DO DADO — 02/12/2026, de um teste em produção
+        // local. Sem ela a agente escreve "o padrão mais forte da SUA
+        // CARTEIRA", por hábito. Medido na Keyciane: 21 dos 62 deste bloco
+        // não são da carteira dela, quase todos sem dona — cliente da loja
+        // que ela atendeu. Dizer isso muda a frase que ela vai usar ao
+        // ligar.
         `Clientes que compraram com ela em ${nomeDoMes(mes)} nos anos anteriores ` +
+          `(alguns podem ser cliente da loja, e não da carteira dela) ` +
           `(${daEpoca.clientes.length} de ${daEpoca.total}):\n` +
           daEpoca.clientes
             .slice(0, POR_BLOCO)

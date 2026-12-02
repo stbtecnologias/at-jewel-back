@@ -549,9 +549,25 @@ const CAMPOS_DE_FIDELIDADE = {
   meses_sem_comprar: {
     type: 'integer' as const,
     description:
-      'So quem NAO compra ha pelo menos tantos meses — o cliente adormecido. ' +
-      'Use para "quais Ouro pararam de comprar", "quem nao compra ha mais de ' +
-      'seis meses". Quem nunca comprou nunca entra aqui. Omita para todos.',
+      // ====================================================================
+      // O EXEMPLO QUE ROUBAVA A PERGUNTA DO VIZINHO — 02/12/2026.
+      //
+      // Este campo dava como exemplo "quem nao compra ha mais de seis
+      // meses", que e literalmente a pergunta do `clientes_sem_comprar`. Em
+      // teste local o modelo escolheu a fidelidade para ela, e as duas
+      // respondem UNIVERSOS DIFERENTES: aqui sao os que compraram com ela
+      // (231 na Keyciane, 184 parados), la e a carteira (156, 131 parados).
+      //
+      // E a gestao perguntando o mesmo cai no `gestao_carteira`, que e a
+      // carteira — dois numeros para a mesma pergunta, em canais
+      // diferentes. O exemplo saiu; o deste campo e o Ouro que esfriou.
+      // ====================================================================
+      'So quem NAO compra ha pelo menos tantos meses, DENTRO DE UM NIVEL — o ' +
+      'Ouro que esfriou. Use para "quais Ouro pararam de comprar", "algum dos ' +
+      'meus melhores sumiu". Para a pergunta solta "quem esta sem comprar ha ' +
+      'N meses" ou "quem eu deveria procurar", use a ferramenta de clientes ' +
+      'sem comprar: ela olha a carteira e inclui quem nunca comprou, que esta ' +
+      'nao alcanca. Omita para todos.',
   },
   a_partir_de: {
     type: 'integer' as const,

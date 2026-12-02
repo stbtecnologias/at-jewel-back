@@ -51,6 +51,11 @@ describe('a estratégia de vendas', () => {
     expect(texto).toContain('Cliente da colega');
     expect(texto).not.toContain('carteira dela que costumam comprar');
     expect(texto).toContain('compraram com ela');
+    // E DIZ QUE PODE NÃO SER DA CARTEIRA DELA — 02/12/2026. Medido na
+    // Keyciane: 21 dos 62 do bloco não são da carteira dela, quase todos
+    // sem dona nenhuma. Sem a ressalva a agente escreve "da sua carteira"
+    // por hábito, e foi o que ela fez no teste local.
+    expect(texto).toContain('cliente da loja');
   });
 
   const EM_OUTUBRO = new Date('2026-10-22T10:00:00-03:00');
