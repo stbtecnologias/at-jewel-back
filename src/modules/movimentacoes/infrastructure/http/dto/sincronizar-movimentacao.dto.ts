@@ -152,10 +152,11 @@ export class SincronizarMovimentacaoDto {
    * As duas pontas pelo NOSSO UUID — pedido do Lucas em 16/09/2026, no lugar
    * do `clienteId` de 15/09.
    *
-   * POLIMORFICAS: cada uma pode ser um cliente, um fornecedor ou uma empresa
-   * do grupo. O UUID nao diz de qual tabela e, entao o back procura nas tres —
-   * UUID nao se repete entre tabelas, e no maximo uma acha. Nao achando em
-   * nenhuma e 400, como todo UUID desta API.
+   * POLIMORFICAS: cada uma pode ser um cliente, um fornecedor, uma empresa do
+   * grupo, um LOCAL DE ESTOQUE (24/09/2026) ou uma VENDEDORA (03/12/2026, a
+   * consignacao que sai para ela). O UUID nao diz de qual tabela e, entao o
+   * back procura nas cinco — UUID nao se repete entre tabelas, e no maximo uma
+   * acha. Nao achando em nenhuma e 400, como todo UUID desta API.
    *
    * Vindo, VENCE o `idErpEntidade*` da mesma ponta e a deducao por
    * entrada/saida: o tipo encontrado ja diz qual ponta e o cliente.

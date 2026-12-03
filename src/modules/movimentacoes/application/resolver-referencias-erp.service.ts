@@ -59,7 +59,12 @@ interface RegistroComIdErp {
  * apontando para o vazio seria perder o dado com cara de sucesso.
  */
 /** De que tabela e a ponta da movimentacao. */
-export type TipoEntidade = 'cliente' | 'fornecedor' | 'empresa' | 'local';
+export type TipoEntidade =
+  | 'cliente'
+  | 'fornecedor'
+  | 'empresa'
+  | 'local'
+  | 'vendedora';
 
 /** A ponta resolvida pelo nosso UUID: sempre com id, e com o tipo encontrado. */
 export interface Entidade {
@@ -135,7 +140,7 @@ export class ResolverReferenciasErpService {
   /**
    * Uma ponta da movimentacao pelo NOSSO UUID — 16/09/2026.
    *
-   * A ponta e POLIMORFICA, entao o UUID e procurado nas QUATRO tabelas ao
+   * A ponta e POLIMORFICA, entao o UUID e procurado nas CINCO tabelas ao
    * mesmo tempo. UUID nao se repete entre tabelas: no maximo uma acha, e ela
    * diz o TIPO. Nao achando em nenhuma e o mesmo erro de todo UUID desta API —
    * o UUID e NOSSO e so pode ter saido de uma consulta a ela.
@@ -159,17 +164,45 @@ export class ResolverReferenciasErpService {
    * Local vem por ultimo por ser o caso menos frequente.
    * ==========================================================================
    *
+   * ==========================================================================
+   * A VENDEDORA ENTROU EM 03/12/2026 — o integrador levou 400 na consignacao.
+   *
+   * O documento 1238458: operacao CONSIGNACAO, do local `ESTOQUE` (grupo
+   * `ESTOQUES`) para o grupo `CONTAS DE VENDEDORES`, e a ponta de destino era o
+   * UUID de uma vendedora. Tomava "entidade ... nao existe" porque
+   * procuravamos em cliente, fornecedor, empresa e local — e o cadastro de
+   * vendedor e uma entidade do Safira como as outras. Palavras dele: "existe o
+   * id do local destino/origem, consta no cadastro de vendedor".
+   *
+   * A BASE DIZ QUE A CLASSE E GRANDE E NOVA, medido em 03/12 na copia de
+   * producao: 2.822 consignacoes e 3.560 retornos JA entraram, todas com a
+   * ponta em `CONTAS DE CLIENTES` — cliente (2.787) ou local (3.582). O grupo
+   * `CONTAS DE VENDEDORES` nao aparece em NENHUM dos 8.241 documentos.
+   * Consignacao para a propria vendedora e um documento que nunca entrou.
+   *
+   * NAO OLHA `ativo`, E E DELIBERADO: a vendedora do 1238458 esta inativa e o
+   * documento e de julho. `buscarPorId` nao filtra, e nao deve — recusar o
+   * historico de quem saiu da loja seria perder dado por causa de uma flag que
+   * mudou depois.
+   *
+   * ESTA NAO E UMA NUMERACAO NOVA na coluna-sombra: o `id_erp` da vendedora
+   * (`1038828`) e do mesmo espaco das entidades, como o do cliente (`2397`) —
+   * no Safira o cadastro de vendedor E uma entidade. Quem herda o custo
+   * declarado em 24/09 e o local, nao esta.
+   * ==========================================================================
+   *
    * Devolve `null` quando nao veio UUID: ai a ponta segue pelo id do ERP, se
    * tiver vindo.
    */
   async entidade(uuid?: string | null): Promise<Entidade | null> {
     if (!uuid) return null;
 
-    const [cliente, fornecedor, empresa, local] = await Promise.all([
+    const [cliente, fornecedor, empresa, local, vendedora] = await Promise.all([
       this.clientes.buscarPorId(uuid),
       this.fornecedores.buscarPorId(uuid),
       this.empresas.buscarPorId(uuid),
       this.locais.buscarPorId(uuid),
+      this.vendedoras.buscarPorId(uuid),
     ]);
 
     const achados: Array<[RegistroComIdErp | null, TipoEntidade]> = [
@@ -177,6 +210,7 @@ export class ResolverReferenciasErpService {
       [fornecedor, 'fornecedor'],
       [empresa, 'empresa'],
       [local, 'local'],
+      [vendedora, 'vendedora'],
     ];
     for (const [registro, tipo] of achados) {
       if (registro?.id) {

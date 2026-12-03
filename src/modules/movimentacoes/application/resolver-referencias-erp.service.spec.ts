@@ -126,24 +126,30 @@ describe('ResolverReferenciasErpService', () => {
 });
 
 /**
- * A PONTA POLIMORFICA — 16/09/2026, com o local de estoque desde 24/09/2026.
+ * A PONTA POLIMORFICA — 16/09/2026, com o local de estoque desde 24/09/2026 e
+ * a VENDEDORA desde 03/12/2026.
  *
- * O UUID e procurado em clientes, fornecedores, empresas e LOCAIS DE ESTOQUE.
- * Cada teste deixa so uma das quatro achar, para provar que o TIPO devolvido e
- * o da tabela certa.
+ * O UUID e procurado em clientes, fornecedores, empresas, LOCAIS DE ESTOQUE e
+ * VENDEDORAS. Cada teste deixa so uma das cinco achar, para provar que o TIPO
+ * devolvido e o da tabela certa.
  *
  * O LOCAL ENTROU PORQUE O SAFIRA NAO SEPARA: o `entidadeidorigem` da loja e
  * `9000000018`, o mesmo numero do `id_erp` do local `ESTOQUE`. O integrador
  * mandava o UUID do local e tomava 400.
+ *
+ * A VENDEDORA ENTROU PELA CONSIGNACAO: quando a peca sai para ela, o Safira
+ * poe o cadastro de vendedor na ponta — e aquele cadastro e uma entidade dele
+ * como as outras.
  */
 describe('ResolverReferenciasErpService — entidade (a ponta pelo UUID)', () => {
   const ID = '22222222-2222-2222-2222-222222222222';
 
-  function servicoComTres(achados: {
+  function servicoPolimorfico(achados: {
     cliente?: object;
     fornecedor?: object;
     empresa?: object;
     local?: object;
+    vendedora?: object;
   }) {
     const vazio = { buscarPorId: jest.fn().mockResolvedValue(null) };
     const repo = (registro?: object) => ({
@@ -156,7 +162,7 @@ describe('ResolverReferenciasErpService — entidade (a ponta pelo UUID)', () =>
       repo(achados.empresa) as never,
       vazio as never,
       repo(achados.cliente) as never,
-      vazio as never,
+      repo(achados.vendedora) as never,
       vazio as never,
       vazio as never,
       repo(achados.fornecedor) as never,
@@ -165,8 +171,8 @@ describe('ResolverReferenciasErpService — entidade (a ponta pelo UUID)', () =>
   }
 
   it('sem UUID devolve null — a ponta segue pelo id do ERP', async () => {
-    expect(await servicoComTres({}).entidade(null)).toBeNull();
-    expect(await servicoComTres({}).entidade(undefined)).toBeNull();
+    expect(await servicoPolimorfico({}).entidade(null)).toBeNull();
+    expect(await servicoPolimorfico({}).entidade(undefined)).toBeNull();
   });
 
   it.each([
@@ -174,8 +180,9 @@ describe('ResolverReferenciasErpService — entidade (a ponta pelo UUID)', () =>
     ['fornecedor', { fornecedor: { id: ID, idErp: '555' } }],
     ['empresa', { empresa: { id: ID, idErp: '9000000018' } }],
     ['local', { local: { id: ID, idErp: '9000000018' } }],
+    ['vendedora', { vendedora: { id: ID, idErp: '1038828' } }],
   ])('achado em %s, devolve o tipo certo e o id do ERP', async (tipo, achados) => {
-    const r = await servicoComTres(achados).entidade(ID);
+    const r = await servicoPolimorfico(achados).entidade(ID);
 
     expect(r).toEqual({
       id: ID,
@@ -189,7 +196,7 @@ describe('ResolverReferenciasErpService — entidade (a ponta pelo UUID)', () =>
    * chegando na ponta de ORIGEM de uma venda. Antes disto, 400.
    */
   it('o local de estoque resolve, e serve as DUAS pontas', async () => {
-    const servico = servicoComTres({
+    const servico = servicoPolimorfico({
       local: { id: ID, idErp: '9000000018' },
     });
 
@@ -199,8 +206,44 @@ describe('ResolverReferenciasErpService — entidade (a ponta pelo UUID)', () =>
     await expect(servico.entidade(ID)).resolves.toMatchObject({ tipo: 'local' });
   });
 
-  it('nao achado em nenhuma das quatro: 400, com o UUID na mensagem', async () => {
-    await expect(servicoComTres({}).entidade(ID)).rejects.toThrow(
+  /**
+   * O CASO QUE MOTIVOU A MUDANCA, em 03/12/2026: o documento 1238458, uma
+   * CONSIGNACAO do local `ESTOQUE` para o grupo `CONTAS DE VENDEDORES`, com o
+   * UUID da vendedora na ponta de DESTINO. Antes disto, 400.
+   */
+  it('a vendedora resolve, e serve as DUAS pontas — a ida e a volta da consignacao', async () => {
+    const servico = servicoPolimorfico({
+      vendedora: { id: ID, idErp: '1038828' },
+    });
+
+    // Na ida ela e o destino; no retorno, a origem. O metodo e o mesmo.
+    await expect(servico.entidade(ID)).resolves.toEqual({
+      id: ID,
+      idErp: '1038828',
+      tipo: 'vendedora',
+    });
+    await expect(servico.entidade(ID)).resolves.toMatchObject({
+      tipo: 'vendedora',
+    });
+  });
+
+  /**
+   * A FLAG DE HOJE NAO JULGA O DOCUMENTO DE JULHO: a vendedora do 1238458 esta
+   * INATIVA. Recusar o historico de quem saiu da loja seria perder dado por
+   * causa de uma flag que mudou depois.
+   */
+  it('vendedora INATIVA tambem resolve — o documento e de quando ela estava', async () => {
+    const servico = servicoPolimorfico({
+      vendedora: { id: ID, idErp: '1038828', ativo: false },
+    });
+
+    await expect(servico.entidade(ID)).resolves.toMatchObject({
+      tipo: 'vendedora',
+    });
+  });
+
+  it('nao achado em nenhuma das cinco: 400, com o UUID na mensagem', async () => {
+    await expect(servicoPolimorfico({}).entidade(ID)).rejects.toThrow(
       `entidade ${ID} nao existe`,
     );
   });

@@ -152,8 +152,8 @@ export class SincronizarMovimentacaoUseCase {
       ]);
 
     // AS PONTAS PELO NOSSO UUID, quando vierem — 16/09/2026. Cada uma pode ser
-    // cliente, fornecedor ou empresa; o resolvedor procura nas tres e devolve o
-    // TIPO. UUID que nao existe em nenhuma e 400.
+    // cliente, fornecedor, empresa, local de estoque ou vendedora; o resolvedor
+    // procura nas cinco e devolve o TIPO. UUID que nao existe em nenhuma e 400.
     const [origem, destino] = await Promise.all([
       this.referencias.entidade(input.idEntidadeOrigem),
       this.referencias.entidade(input.idEntidadeDestino),

@@ -278,17 +278,21 @@ describe('SincronizarMovimentacaoUseCase', () => {
  * AS PONTAS PELO NOSSO UUID — 16/09/2026.
  *
  * `clienteId` saiu; entram `idEntidadeOrigem` e `idEntidadeDestino`. Cada ponta
- * pode ser cliente, fornecedor ou empresa, e o TIPO encontrado — nao o sentido
- * — diz qual e o cliente.
+ * pode ser cliente, fornecedor, empresa, local de estoque ou vendedora, e o
+ * TIPO encontrado — nao o sentido — diz qual e o cliente.
  */
 describe('SincronizarMovimentacaoUseCase — as pontas pelo nosso UUID', () => {
   const EMPRESA = { id: 'emp-uuid', idErp: '9000000018', tipo: 'empresa' };
   const CLIENTE = { id: 'cli-uuid', idErp: '2397', tipo: 'cliente' };
   const FORNECEDOR = { id: 'forn-uuid', idErp: '555', tipo: 'fornecedor' };
+  const LOCAL = { id: 'local-uuid', idErp: '9000000018', tipo: 'local' };
+  const VENDEDORA = { id: 'vend-uuid', idErp: '1038828', tipo: 'vendedora' };
   const CADASTRO: Record<string, unknown> = {
     'emp-uuid': EMPRESA,
     'cli-uuid': CLIENTE,
     'forn-uuid': FORNECEDOR,
+    'local-uuid': LOCAL,
+    'vend-uuid': VENDEDORA,
   };
 
   function montar() {
@@ -384,6 +388,57 @@ describe('SincronizarMovimentacaoUseCase — as pontas pelo nosso UUID', () => {
     expect(mov.clienteIdErp).toBeNull();
     expect(mov.entidadeDestinoId).toBe('forn-uuid');
     expect(cliente).not.toHaveBeenCalledWith('555');
+  });
+
+  /**
+   * O DOCUMENTO 1238458, de 03/12/2026: CONSIGNACAO do local `ESTOQUE` para o
+   * grupo `CONTAS DE VENDEDORES`, com a vendedora na ponta de DESTINO. As duas
+   * bandeiras ligadas — entrada E saida —, que e como o Safira escreve
+   * transferencia: nao e venda, e `vendaEfetiva` continua deixando de fora.
+   *
+   * O QUE ELE PROVA: a ponta de vendedora entra, e NAO vira cliente. Sem isto,
+   * o `cliente_id` receberia o codigo do cadastro de vendedor.
+   */
+  it('consignacao: local na origem, VENDEDORA no destino — grava as pontas e nao inventa cliente', async () => {
+    const { useCase, repo, cliente } = montar();
+
+    await useCase.execute(
+      vendaDoDump({
+        ...semPontasDoErp,
+        entrada: true,
+        saida: true,
+        idEntidadeOrigem: 'local-uuid',
+        idEntidadeDestino: 'vend-uuid',
+      }),
+    );
+
+    const mov = repo.sincronizar.mock.calls[0][0];
+    expect(mov.entidadeOrigemId).toBe('local-uuid');
+    expect(mov.entidadeDestinoId).toBe('vend-uuid');
+    // A coluna-sombra recebe o id do cadastro de vendedor no ERP.
+    expect(mov.entidadeDestinoIdErp).toBe('1038828');
+    // Nenhuma das duas pontas e cliente, e nenhuma vai procurar em clientes.
+    expect(mov.clienteId).toBeNull();
+    expect(mov.clienteIdErp).toBeNull();
+    expect(cliente).not.toHaveBeenCalledWith('1038828');
+  });
+
+  it('retorno de consignacao: a VENDEDORA na origem tambem resolve', async () => {
+    const { useCase, repo } = montar();
+
+    await useCase.execute(
+      vendaDoDump({
+        ...semPontasDoErp,
+        entrada: true,
+        saida: true,
+        idEntidadeOrigem: 'vend-uuid',
+        idEntidadeDestino: 'local-uuid',
+      }),
+    );
+
+    const mov = repo.sincronizar.mock.calls[0][0];
+    expect(mov.entidadeOrigemId).toBe('vend-uuid');
+    expect(mov.clienteId).toBeNull();
   });
 
   it('UUID que nao existe em nenhuma tabela: 400, e nada e gravado', async () => {
