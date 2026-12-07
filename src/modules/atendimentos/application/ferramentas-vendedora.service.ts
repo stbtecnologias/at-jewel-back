@@ -1143,7 +1143,12 @@ export class FerramentasVendedoraService {
       // O recorte e SEMPRE `[vendedoraId]`, montado aqui e nao recebido: a
       // ferramenta nao tem campo de vendedora para o modelo preencher.
       // ================================================================
-      minhasVendasPorPedra: async ({ periodo, de, ate, compararAnoAnterior }) => {
+      minhasVendasPorPedra: async ({
+        periodo,
+        de,
+        ate,
+        compararAnoAnterior,
+      }) => {
         const datas = datasDeRecorte(de, ate);
         const quebra = await this.vendas.porPedra(
           datas ? undefined : periodo,
@@ -1164,7 +1169,12 @@ export class FerramentasVendedoraService {
         };
       },
 
-      minhasVendasPorTipo: async ({ periodo, de, ate, compararAnoAnterior }) => {
+      minhasVendasPorTipo: async ({
+        periodo,
+        de,
+        ate,
+        compararAnoAnterior,
+      }) => {
         const datas = datasDeRecorte(de, ate);
         const quebra = await this.vendas.porTipo(
           datas ? undefined : periodo,

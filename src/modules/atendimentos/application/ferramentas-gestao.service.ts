@@ -986,11 +986,11 @@ export class FerramentasGestaoService {
         // ================================================================
         const temRecorte = Boolean(
           cliente?.trim() ||
-            vendedora?.trim() ||
-            documento?.trim() ||
-            empresaPedida ||
-            periodo ||
-            (de?.trim() && ate?.trim()),
+          vendedora?.trim() ||
+          documento?.trim() ||
+          empresaPedida ||
+          periodo ||
+          (de?.trim() && ate?.trim()),
         );
         if (!temRecorte) {
           return { status: 'EXIGE_RECORTE', linhas: [] };
@@ -1193,71 +1193,73 @@ export class FerramentasGestaoService {
           ),
         );
 
-        this.ultimoRelatorio.guardar(chaveDaConversa, {
-          titulo: tituloDeVendas(cliente, vendedora, documento, empresaNome, {
-            periodo,
-            de,
-            ate,
-            somente,
-          }),
-          posicao: `Posição em ${agoraPorExtenso()}`,
-          paisagem: true,
-          colunas: [
-            // A DATA CABE INTEIRA EM 8pt — 27/10/2026. Com 0.8 ela sobrava
-            // 40pt uteis para "11/08/2026", que pede 48; o renderizador
-            // encolheria a fonte e a coluna ficaria menor que as outras. Os
-            // 0.2 saem das peças, que são o texto mais folgado da tabela.
-            { chave: 'data', titulo: 'Data', peso: 1, mono: true },
-            { chave: 'documento', titulo: 'Doc', peso: 0.7, mono: true },
-            { chave: 'cliente', titulo: 'Cliente', peso: 2.2 },
-            { chave: 'pecas', titulo: 'Peças', peso: 3.15 },
-            { chave: 'vendedora', titulo: 'Vendedora', peso: 1.4 },
-            { chave: 'status', titulo: 'Status', peso: 0.9 },
-            {
-              // E O CENTAVO PEDIU MAIS TRÊS CARACTERES — 28/10/2026.
-              //
-              // Medido com o pdfkit, em paisagem: com 1.1 a coluna tinha
-              // 60,7pt úteis, e "R$ 11.967.058,00" pede 76,8. O renderizador
-              // não corta número — ele ENCOLHE a fonte (regra de 21/10) —,
-              // então o rodapé sairia a 6,3pt ao lado de vizinhos de 8pt. E a
-              // linha que mais encolhe é justamente a do TOTAL, que é a que
-              // alguém confere.
-              //
-              // Com 1.35 sobram 78,1pt e o maior valor cabe em 8pt cheios. Os
-              // 0,25 saem das peças, que seguem com 203pt — de longe a coluna
-              // mais folgada, e texto livre, que encurta sem mentir.
-              chave: 'valor',
-              titulo: 'Total',
-              peso: 1.35,
-              alinhamento: 'direita',
-              mono: true,
-            },
-          ],
-          linhas: r.vendas.map((v) => ({
-            data: v.data.toLocaleDateString('pt-BR'),
-            // COAGIDO: o documento vem NUMERO do Postgres, e foi ele que
-            // derrubou o primeiro PDF de verdade em 21/10. O renderizador ja
-            // se protege; aqui o tipo volta a dizer a verdade.
-            documento: v.documento ? String(v.documento) : '—',
-            cliente: v.cliente ?? '—',
-            pecas:
-              v.itens
-                .map(
-                  (i) =>
-                    `${Number.isInteger(i.quantidade) ? i.quantidade : i.quantidade.toFixed(2)}x ${i.nome}`,
-                )
-                .join(' · ') || '—',
-            vendedora: v.vendedora ?? '—',
-            status: v.status === 'devolvida' ? 'Devolvida' : 'Concluída',
-            valor: moeda(v.valor),
-          })),
-          total: { data: 'Total', valor: somaDasVendas },
-          exibindo:
-            r.total > r.vendas.length
-              ? { mostradas: r.vendas.length, total: r.total }
-              : undefined,
-          nota: notaDeVendas(somente),
-          geradoPor: solicitante ?? undefined,
+        this.ultimoRelatorio.guardar(
+          chaveDaConversa,
+          {
+            titulo: tituloDeVendas(cliente, vendedora, documento, empresaNome, {
+              periodo,
+              de,
+              ate,
+              somente,
+            }),
+            posicao: `Posição em ${agoraPorExtenso()}`,
+            paisagem: true,
+            colunas: [
+              // A DATA CABE INTEIRA EM 8pt — 27/10/2026. Com 0.8 ela sobrava
+              // 40pt uteis para "11/08/2026", que pede 48; o renderizador
+              // encolheria a fonte e a coluna ficaria menor que as outras. Os
+              // 0.2 saem das peças, que são o texto mais folgado da tabela.
+              { chave: 'data', titulo: 'Data', peso: 1, mono: true },
+              { chave: 'documento', titulo: 'Doc', peso: 0.7, mono: true },
+              { chave: 'cliente', titulo: 'Cliente', peso: 2.2 },
+              { chave: 'pecas', titulo: 'Peças', peso: 3.15 },
+              { chave: 'vendedora', titulo: 'Vendedora', peso: 1.4 },
+              { chave: 'status', titulo: 'Status', peso: 0.9 },
+              {
+                // E O CENTAVO PEDIU MAIS TRÊS CARACTERES — 28/10/2026.
+                //
+                // Medido com o pdfkit, em paisagem: com 1.1 a coluna tinha
+                // 60,7pt úteis, e "R$ 11.967.058,00" pede 76,8. O renderizador
+                // não corta número — ele ENCOLHE a fonte (regra de 21/10) —,
+                // então o rodapé sairia a 6,3pt ao lado de vizinhos de 8pt. E a
+                // linha que mais encolhe é justamente a do TOTAL, que é a que
+                // alguém confere.
+                //
+                // Com 1.35 sobram 78,1pt e o maior valor cabe em 8pt cheios. Os
+                // 0,25 saem das peças, que seguem com 203pt — de longe a coluna
+                // mais folgada, e texto livre, que encurta sem mentir.
+                chave: 'valor',
+                titulo: 'Total',
+                peso: 1.35,
+                alinhamento: 'direita',
+                mono: true,
+              },
+            ],
+            linhas: r.vendas.map((v) => ({
+              data: v.data.toLocaleDateString('pt-BR'),
+              // COAGIDO: o documento vem NUMERO do Postgres, e foi ele que
+              // derrubou o primeiro PDF de verdade em 21/10. O renderizador ja
+              // se protege; aqui o tipo volta a dizer a verdade.
+              documento: v.documento ? String(v.documento) : '—',
+              cliente: v.cliente ?? '—',
+              pecas:
+                v.itens
+                  .map(
+                    (i) =>
+                      `${Number.isInteger(i.quantidade) ? i.quantidade : i.quantidade.toFixed(2)}x ${i.nome}`,
+                  )
+                  .join(' · ') || '—',
+              vendedora: v.vendedora ?? '—',
+              status: v.status === 'devolvida' ? 'Devolvida' : 'Concluída',
+              valor: moeda(v.valor),
+            })),
+            total: { data: 'Total', valor: somaDasVendas },
+            exibindo:
+              r.total > r.vendas.length
+                ? { mostradas: r.vendas.length, total: r.total }
+                : undefined,
+            nota: notaDeVendas(somente),
+            geradoPor: solicitante ?? undefined,
           },
           {
             // A LISTA DESTA FERRAMENTA NÃO APARECE NA CONVERSA — 17/11/2026.
@@ -1463,9 +1465,7 @@ export class FerramentasGestaoService {
         return {
           status: 'OK' as const,
           linhas: daJoia.map((l) => linhaDoTipo(l, quebra)),
-          total: daJoia.length
-            ? linhaDoTotalDeJoia(quebra)
-            : null,
+          total: daJoia.length ? linhaDoTotalDeJoia(quebra) : null,
           foraDaJoia: quebra.linhas
             .filter((l) => !l.joia)
             .map((l) => linhaDoTipo(l, quebra)),
@@ -1504,7 +1504,6 @@ export class FerramentasGestaoService {
           escopo: escopoDaResposta,
         };
       },
-
 
       /**
        * "Quem vendeu mais diamante?" — 16/11/2026. A mesma barreira dupla.
@@ -1554,21 +1553,21 @@ export class FerramentasGestaoService {
         // com o teto do arquivo; a conversa fica com os vinte primeiros.
         if (vendedora?.trim()) {
           let total = 0;
-          const r = await this.comVendedora(
-            equipe,
-            vendedora,
-            async (id) => {
-              // COM NOME, E A VENDA DELA — a mesma regra do
-              // `melhores_da_vendedora`, e o mesmo numero que ela ouve.
-              const pagina = await this.carteira.porEpoca(
-                { tipo: 'VENDI_EU', vendedoraId: id },
-                recorte,
-                TETO_DO_ARQUIVO,
-              );
-              total = pagina.total;
+          const r = await this.comVendedora(equipe, vendedora, async (id) => {
+            // COM NOME, E A VENDA DELA — a mesma regra do
+            // `melhores_da_vendedora`, e o mesmo numero que ela ouve.
+            const pagina = await this.carteira.porEpoca(
+              { tipo: 'VENDI_EU', vendedoraId: id },
+              recorte,
+              TETO_DO_ARQUIVO,
+            );
+            total = pagina.total;
 
             this.ultimoRelatorio.guardar(chaveDaConversa, {
-              titulo: tituloComRecorte('Clientes por época', recorteDoPedido({ vendedora, mes, dataComemorativa })),
+              titulo: tituloComRecorte(
+                'Clientes por época',
+                recorteDoPedido({ vendedora, mes, dataComemorativa }),
+              ),
               posicao: `Posição em ${agoraPorExtenso()}`,
               colunas: [
                 { chave: 'cliente', titulo: 'Cliente', peso: 2.85 },
@@ -1593,7 +1592,12 @@ export class FerramentasGestaoService {
                   alinhamento: 'direita',
                   mono: true,
                 },
-                { chave: 'ultima', titulo: 'Última compra', peso: 1.2, mono: true },
+                {
+                  chave: 'ultima',
+                  titulo: 'Última compra',
+                  peso: 1.2,
+                  mono: true,
+                },
               ],
               linhas: pagina.clientes.map((c) => ({
                 cliente: c.nome,
@@ -1611,11 +1615,10 @@ export class FerramentasGestaoService {
               geradoPor: solicitante ?? undefined,
             });
 
-              return pagina.clientes
-                .slice(0, CLIENTES_NA_CONVERSA)
-                .map(linhaDaEpoca);
-            },
-          );
+            return pagina.clientes
+              .slice(0, CLIENTES_NA_CONVERSA)
+              .map(linhaDaEpoca);
+          });
           return { ...r, total };
         }
 
@@ -1627,49 +1630,52 @@ export class FerramentasGestaoService {
           recorte,
           TETO_DO_ARQUIVO,
         );
-          this.ultimoRelatorio.guardar(chaveDaConversa, {
-            titulo: tituloComRecorte('Clientes por época', recorteDoPedido({ mes, dataComemorativa })),
-            posicao: `Posição em ${agoraPorExtenso()}`,
-            colunas: [
-              { chave: 'cliente', titulo: 'Cliente', peso: 2.85 },
-              {
-                chave: 'compras',
-                titulo: 'Compras',
-                peso: 1,
-                alinhamento: 'direita',
-                mono: true,
-              },
-              {
-                chave: 'anos',
-                titulo: 'Anos',
-                peso: 0.8,
-                alinhamento: 'direita',
-                mono: true,
-              },
-              {
-                chave: 'valor',
-                titulo: 'Valor',
-                peso: 1.35,
-                alinhamento: 'direita',
-                mono: true,
-              },
-              { chave: 'ultima', titulo: 'Última compra', peso: 1.2, mono: true },
-            ],
-            linhas: pagina.clientes.map((c) => ({
-              cliente: c.nome,
-              compras: String(c.quantidade),
-              anos: String(c.anos),
-              valor: moeda(c.valorTotal),
-              ultima: c.ultimaCompra
-                ? c.ultimaCompra.toLocaleDateString('pt-BR')
-                : '—',
-            })),
-            exibindo:
-              pagina.total > pagina.clientes.length
-                ? { mostradas: pagina.clientes.length, total: pagina.total }
-                : undefined,
-            geradoPor: solicitante ?? undefined,
-          });
+        this.ultimoRelatorio.guardar(chaveDaConversa, {
+          titulo: tituloComRecorte(
+            'Clientes por época',
+            recorteDoPedido({ mes, dataComemorativa }),
+          ),
+          posicao: `Posição em ${agoraPorExtenso()}`,
+          colunas: [
+            { chave: 'cliente', titulo: 'Cliente', peso: 2.85 },
+            {
+              chave: 'compras',
+              titulo: 'Compras',
+              peso: 1,
+              alinhamento: 'direita',
+              mono: true,
+            },
+            {
+              chave: 'anos',
+              titulo: 'Anos',
+              peso: 0.8,
+              alinhamento: 'direita',
+              mono: true,
+            },
+            {
+              chave: 'valor',
+              titulo: 'Valor',
+              peso: 1.35,
+              alinhamento: 'direita',
+              mono: true,
+            },
+            { chave: 'ultima', titulo: 'Última compra', peso: 1.2, mono: true },
+          ],
+          linhas: pagina.clientes.map((c) => ({
+            cliente: c.nome,
+            compras: String(c.quantidade),
+            anos: String(c.anos),
+            valor: moeda(c.valorTotal),
+            ultima: c.ultimaCompra
+              ? c.ultimaCompra.toLocaleDateString('pt-BR')
+              : '—',
+          })),
+          exibindo:
+            pagina.total > pagina.clientes.length
+              ? { mostradas: pagina.clientes.length, total: pagina.total }
+              : undefined,
+          geradoPor: solicitante ?? undefined,
+        });
         return {
           status: 'OK' as const,
           linhas: pagina.clientes
@@ -1700,78 +1706,80 @@ export class FerramentasGestaoService {
       }) => {
         let total = 0;
         const datas = datasDeRecorte(de, ate);
-        const r = await this.comVendedora(
-          equipe,
-          vendedora,
-          async (id) => {
-            // O MESMO ESCOPO QUE A HELENA MONTA — 02/12/2026. A pergunta
-            // aqui SEMPRE tem nome (`melhores_da_vendedora` exige), entao
-            // nao existe caso LOJA: e sempre o que aquela pessoa vendeu, e
-            // o numero tem de ser o mesmo que ela ouve no canal dela.
-            const pagina = await this.carteira.maioresCompradores(
-              { tipo: 'VENDI_EU', vendedoraId: id },
+        const r = await this.comVendedora(equipe, vendedora, async (id) => {
+          // O MESMO ESCOPO QUE A HELENA MONTA — 02/12/2026. A pergunta
+          // aqui SEMPRE tem nome (`melhores_da_vendedora` exige), entao
+          // nao existe caso LOJA: e sempre o que aquela pessoa vendeu, e
+          // o numero tem de ser o mesmo que ela ouve no canal dela.
+          const pagina = await this.carteira.maioresCompradores(
+            { tipo: 'VENDI_EU', vendedoraId: id },
+            {
+              categoria,
+              // AS DUAS PONTAS GANHAM: pedir "2025" e `ultimosMeses` ao
+              // mesmo tempo daria uma janela que ninguem pediu.
+              ultimosMeses: datas ? undefined : ultimosMeses,
+              de: datas?.de,
+              ate: datas?.ate,
+              // O ARQUIVO LEVA TODO MUNDO — ver `TETO_DO_ARQUIVO`.
+              limite: TETO_DO_ARQUIVO,
+            },
+          );
+          total = pagina.total;
+          const unidade = categoria ? 'peça' : 'compra';
+          const plural = (q: number) =>
+            `${q} ${q === 1 ? unidade : unidade + 's'}`;
+          const naConversa = pagina.clientes.slice(0, MELHORES_NA_CONVERSA);
+
+          // A TABELA DO ARQUIVO E A LISTA INTEIRA, e nao a pagina.
+          this.ultimoRelatorio.guardar(chaveDaConversa, {
+            titulo: tituloComRecorte(
+              'Melhores clientes',
+              recorteDoPedido({ vendedora, categoria, de, ate, ultimosMeses }),
+            ),
+            posicao: `Posição em ${agoraPorExtenso()}`,
+            colunas: [
+              { chave: 'cliente', titulo: 'Cliente', peso: 3 },
               {
-                categoria,
-                // AS DUAS PONTAS GANHAM: pedir "2025" e `ultimosMeses` ao
-                // mesmo tempo daria uma janela que ninguem pediu.
-                ultimosMeses: datas ? undefined : ultimosMeses,
-                de: datas?.de,
-                ate: datas?.ate,
-                // O ARQUIVO LEVA TODO MUNDO — ver `TETO_DO_ARQUIVO`.
-                limite: TETO_DO_ARQUIVO,
+                chave: 'quantidade',
+                titulo: categoria ? 'Peças' : 'Compras',
+                peso: 1,
+                alinhamento: 'direita',
+                mono: true,
               },
-            );
-            total = pagina.total;
-            const unidade = categoria ? 'peça' : 'compra';
-            const plural = (q: number) =>
-              `${q} ${q === 1 ? unidade : unidade + 's'}`;
-            const naConversa = pagina.clientes.slice(0, MELHORES_NA_CONVERSA);
+              {
+                chave: 'valor',
+                titulo: 'Valor',
+                peso: 1.2,
+                alinhamento: 'direita',
+                mono: true,
+              },
+              {
+                chave: 'ultima',
+                titulo: 'Última compra',
+                peso: 1.2,
+                mono: true,
+              },
+            ],
+            linhas: pagina.clientes.map((c) => ({
+              cliente: c.nome,
+              quantidade: String(c.quantidade),
+              valor: moeda(c.valorTotal),
+              ultima: c.ultimaCompra
+                ? c.ultimaCompra.toLocaleDateString('pt-BR')
+                : '—',
+            })),
+            exibindo:
+              total > pagina.clientes.length
+                ? { mostradas: pagina.clientes.length, total }
+                : undefined,
+            geradoPor: solicitante ?? undefined,
+          });
 
-            // A TABELA DO ARQUIVO E A LISTA INTEIRA, e nao a pagina.
-            this.ultimoRelatorio.guardar(chaveDaConversa, {
-              titulo: tituloComRecorte(
-                'Melhores clientes',
-                recorteDoPedido({ vendedora, categoria, de, ate, ultimosMeses }),
-              ),
-              posicao: `Posição em ${agoraPorExtenso()}`,
-              colunas: [
-                { chave: 'cliente', titulo: 'Cliente', peso: 3 },
-                {
-                  chave: 'quantidade',
-                  titulo: categoria ? 'Peças' : 'Compras',
-                  peso: 1,
-                  alinhamento: 'direita',
-                  mono: true,
-                },
-                {
-                  chave: 'valor',
-                  titulo: 'Valor',
-                  peso: 1.2,
-                  alinhamento: 'direita',
-                  mono: true,
-                },
-                { chave: 'ultima', titulo: 'Última compra', peso: 1.2, mono: true },
-              ],
-              linhas: pagina.clientes.map((c) => ({
-                cliente: c.nome,
-                quantidade: String(c.quantidade),
-                valor: moeda(c.valorTotal),
-                ultima: c.ultimaCompra
-                  ? c.ultimaCompra.toLocaleDateString('pt-BR')
-                  : '—',
-              })),
-              exibindo:
-                total > pagina.clientes.length
-                  ? { mostradas: pagina.clientes.length, total }
-                  : undefined,
-              geradoPor: solicitante ?? undefined,
-            });
-
-            return naConversa.map(
-              (c) => `${c.nome} — ${plural(c.quantidade)}, ${moeda(c.valorTotal)}`,
-            );
-          },
-        );
+          return naConversa.map(
+            (c) =>
+              `${c.nome} — ${plural(c.quantidade)}, ${moeda(c.valorTotal)}`,
+          );
+        });
         return { ...r, total };
       },
 
@@ -1802,138 +1810,127 @@ export class FerramentasGestaoService {
         const datas = datasDeRecorte(de, ate) ?? janelaDosDoisAnos();
         let total = 0;
         let anos: number[] = [];
-        const r = await this.comVendedora(
-          equipe,
-          vendedora,
-          async (id) => {
-            // D7, 02/12/2026: e pergunta de desempenho COM NOME, entao conta
-            // so o que ela vendeu — a mesma regra do `melhores_da_vendedora`.
-            const pagina = await this.carteira.comprasPorAno(
-              { tipo: 'VENDI_EU', vendedoraId: id },
+        const r = await this.comVendedora(equipe, vendedora, async (id) => {
+          // D7, 02/12/2026: e pergunta de desempenho COM NOME, entao conta
+          // so o que ela vendeu — a mesma regra do `melhores_da_vendedora`.
+          const pagina = await this.carteira.comprasPorAno(
+            { tipo: 'VENDI_EU', vendedoraId: id },
+            {
+              de: datas.de,
+              ate: datas.ate,
+              // O ARQUIVO LEVA TODO MUNDO; a conversa fica com os vinte.
+              limite: TETO_DO_ARQUIVO,
+            },
+          );
+          total = pagina.total;
+          anos = pagina.anos;
+
+          // DUAS COLUNAS POR ANO, montadas a partir da JANELA. Com dois
+          // anos sao seis colunas, e dai para cima a folha vai deitada.
+          const colunas: ColunaDoRelatorio[] = [
+            { chave: 'cliente', titulo: 'Cliente', peso: 2.6 },
+          ];
+          for (const ano of anos) {
+            colunas.push(
               {
-                de: datas.de,
-                ate: datas.ate,
-                // O ARQUIVO LEVA TODO MUNDO; a conversa fica com os vinte.
-                limite: TETO_DO_ARQUIVO,
+                chave: `pecas${ano}`,
+                titulo: `Peças ${ano}`,
+                peso: 0.9,
+                alinhamento: 'direita',
+                mono: true,
+              },
+              {
+                chave: `valor${ano}`,
+                titulo: `Valor ${ano}`,
+                peso: 1.2,
+                alinhamento: 'direita',
+                mono: true,
               },
             );
-            total = pagina.total;
-            anos = pagina.anos;
+          }
+          colunas.push({
+            chave: 'total',
+            titulo: 'Total',
+            peso: 1.3,
+            alinhamento: 'direita',
+            mono: true,
+          });
 
-            // DUAS COLUNAS POR ANO, montadas a partir da JANELA. Com dois
-            // anos sao seis colunas, e dai para cima a folha vai deitada.
-            const colunas: ColunaDoRelatorio[] = [
-              { chave: 'cliente', titulo: 'Cliente', peso: 2.6 },
-            ];
-            for (const ano of anos) {
-              colunas.push(
-                {
-                  chave: `pecas${ano}`,
-                  titulo: `Peças ${ano}`,
-                  peso: 0.9,
-                  alinhamento: 'direita',
-                  mono: true,
-                },
-                {
-                  chave: `valor${ano}`,
-                  titulo: `Valor ${ano}`,
-                  peso: 1.2,
-                  alinhamento: 'direita',
-                  mono: true,
-                },
-              );
-            }
-            colunas.push({
-              chave: 'total',
-              titulo: 'Total',
-              peso: 1.3,
-              alinhamento: 'direita',
-              mono: true,
-            });
-
-            const linhas = pagina.clientes.map((c) => {
-              const linha: Record<string, string> = {
-                cliente: c.nome,
-                total: moeda(c.totalValor),
-              };
-              for (const ano of anos) {
-                const doAno = c.porAno[ano];
-                linha[`pecas${ano}`] = doAno
-                  ? String(doAno.pecas)
-                  : '—';
-                linha[`valor${ano}`] = doAno
-                  ? moeda(doAno.valor)
-                  : '—';
-              }
-              return linha;
-            });
-
-            const rodape: Record<string, string> = {
-              cliente: 'Total',
+          const linhas = pagina.clientes.map((c) => {
+            const linha: Record<string, string> = {
+              cliente: c.nome,
+              total: moeda(c.totalValor),
             };
             for (const ano of anos) {
-              rodape[`pecas${ano}`] = String(
-                pagina.clientes.reduce(
-                  (n, c) => n + (c.porAno[ano]?.pecas ?? 0),
-                  0,
-                ),
-              );
-              rodape[`valor${ano}`] = moeda(
-                pagina.clientes.reduce(
-                  (n, c) => n + (c.porAno[ano]?.valor ?? 0),
-                  0,
-                ),
-              );
+              const doAno = c.porAno[ano];
+              linha[`pecas${ano}`] = doAno ? String(doAno.pecas) : '—';
+              linha[`valor${ano}`] = doAno ? moeda(doAno.valor) : '—';
             }
-            rodape.total = moeda(
-              pagina.clientes.reduce((n, c) => n + c.totalValor, 0),
+            return linha;
+          });
+
+          const rodape: Record<string, string> = {
+            cliente: 'Total',
+          };
+          for (const ano of anos) {
+            rodape[`pecas${ano}`] = String(
+              pagina.clientes.reduce(
+                (n, c) => n + (c.porAno[ano]?.pecas ?? 0),
+                0,
+              ),
             );
+            rodape[`valor${ano}`] = moeda(
+              pagina.clientes.reduce(
+                (n, c) => n + (c.porAno[ano]?.valor ?? 0),
+                0,
+              ),
+            );
+          }
+          rodape.total = moeda(
+            pagina.clientes.reduce((n, c) => n + c.totalValor, 0),
+          );
 
-            // O RECORTE DO TITULO E EM ANOS, e nao em datas: a tabela e
-            // por ano, e "01/01/2025 a 31/12/2026" diz a mesma coisa de um
-            // jeito que ninguem le. Vale tambem quando o periodo nao foi
-            // dito — ai o titulo conta qual janela ela recebeu.
-            const quem = recorteDoPedido({ vendedora }).titulo;
-            const quando =
-              anos.length > 1
-                ? `${anos[0]} a ${anos[anos.length - 1]}`
-                : String(anos[0] ?? '');
-            const recorte = {
-              titulo: quem ? `${quem} · ${quando}` : quando,
-              periodo: quando,
-            };
+          // O RECORTE DO TITULO E EM ANOS, e nao em datas: a tabela e
+          // por ano, e "01/01/2025 a 31/12/2026" diz a mesma coisa de um
+          // jeito que ninguem le. Vale tambem quando o periodo nao foi
+          // dito — ai o titulo conta qual janela ela recebeu.
+          const quem = recorteDoPedido({ vendedora }).titulo;
+          const quando =
+            anos.length > 1
+              ? `${anos[0]} a ${anos[anos.length - 1]}`
+              : String(anos[0] ?? '');
+          const recorte = {
+            titulo: quem ? `${quem} · ${quando}` : quando,
+            periodo: quando,
+          };
 
-            this.ultimoRelatorio.guardar(chaveDaConversa, {
-              titulo: tituloComRecorte('Compras por cliente', recorte),
-              posicao: `Posição em ${agoraPorExtenso()}`,
-              paisagem: anos.length > 1,
-              colunas,
-              linhas,
-              total: rodape,
-              exibindo:
-                total > pagina.clientes.length
-                  ? { mostradas: pagina.clientes.length, total }
-                  : undefined,
-              nota: 'Peças compradas, sem descontar devolução; o valor desconta. Ordem alfabética.',
-              geradoPor: solicitante ?? undefined,
-            });
+          this.ultimoRelatorio.guardar(chaveDaConversa, {
+            titulo: tituloComRecorte('Compras por cliente', recorte),
+            posicao: `Posição em ${agoraPorExtenso()}`,
+            paisagem: anos.length > 1,
+            colunas,
+            linhas,
+            total: rodape,
+            exibindo:
+              total > pagina.clientes.length
+                ? { mostradas: pagina.clientes.length, total }
+                : undefined,
+            nota: 'Peças compradas, sem descontar devolução; o valor desconta. Ordem alfabética.',
+            geradoPor: solicitante ?? undefined,
+          });
 
-            return pagina.clientes
-              .slice(0, CLIENTES_NA_CONVERSA)
-              .map((c) => {
-                const porAno = anos
-                  .map((ano) => {
-                    const doAno = c.porAno[ano];
-                    if (!doAno) return `${ano}: nada`;
-                    const unidade =
-                      doAno.pecas === 1 ? 'peça' : 'peças';
-                    return `${ano}: ${doAno.pecas} ${unidade}, ${moeda(doAno.valor)}`;
-                  })
-                  .join(' · ');
-                return `${c.nome} — ${porAno} · total ${moeda(c.totalValor)}`;
-              });
-          },
-        );
+          return pagina.clientes.slice(0, CLIENTES_NA_CONVERSA).map((c) => {
+            const porAno = anos
+              .map((ano) => {
+                const doAno = c.porAno[ano];
+                if (!doAno) return `${ano}: nada`;
+                const unidade = doAno.pecas === 1 ? 'peça' : 'peças';
+                return `${ano}: ${doAno.pecas} ${unidade}, ${moeda(doAno.valor)}`;
+              })
+              .join(' · ');
+            return `${c.nome} — ${porAno} · total ${moeda(c.totalValor)}`;
+          });
+        });
         return { ...r, total };
       },
 
@@ -2106,7 +2103,10 @@ export class FerramentasGestaoService {
           ]);
 
           this.ultimoRelatorio.guardar(chaveDaConversa, {
-            titulo: tituloComRecorte('Clientes por fidelidade', recorteDoPedido({ nivel, mesesSemComprar })),
+            titulo: tituloComRecorte(
+              'Clientes por fidelidade',
+              recorteDoPedido({ nivel, mesesSemComprar }),
+            ),
             posicao: `Posição em ${agoraPorExtenso()}`,
             colunas: [
               { chave: 'cliente', titulo: 'Cliente', peso: 2.6 },
@@ -2125,7 +2125,12 @@ export class FerramentasGestaoService {
                 alinhamento: 'direita',
                 mono: true,
               },
-              { chave: 'ultima', titulo: 'Última compra', peso: 1.1, mono: true },
+              {
+                chave: 'ultima',
+                titulo: 'Última compra',
+                peso: 1.1,
+                mono: true,
+              },
               { chave: 'vendedora', titulo: 'Vendedora', peso: 1.4 },
             ],
             linhas: tudo.clientes.map((c) => ({
@@ -2204,7 +2209,10 @@ export class FerramentasGestaoService {
             pagina = { total: p.total, deslocamento: p.deslocamento };
 
             this.ultimoRelatorio.guardar(chaveDaConversa, {
-              titulo: tituloComRecorte('Clientes por fidelidade', recorteDoPedido({ vendedora, nivel, mesesSemComprar })),
+              titulo: tituloComRecorte(
+                'Clientes por fidelidade',
+                recorteDoPedido({ vendedora, nivel, mesesSemComprar }),
+              ),
               posicao: `Posição em ${agoraPorExtenso()}`,
               colunas: [
                 { chave: 'cliente', titulo: 'Cliente', peso: 2.6 },
@@ -2223,7 +2231,12 @@ export class FerramentasGestaoService {
                   alinhamento: 'direita',
                   mono: true,
                 },
-                { chave: 'ultima', titulo: 'Última compra', peso: 1.1, mono: true },
+                {
+                  chave: 'ultima',
+                  titulo: 'Última compra',
+                  peso: 1.1,
+                  mono: true,
+                },
                 { chave: 'vendedora', titulo: 'Vendedora', peso: 1.4 },
               ],
               linhas: tudo.clientes.map((c) => ({
@@ -4259,7 +4272,9 @@ export class FerramentasGestaoService {
                     });
                   }
                   tiradas.push(
-                    dela.length > 1 ? `${codigo} (${dela.length} fotos)` : codigo,
+                    dela.length > 1
+                      ? `${codigo} (${dela.length} fotos)`
+                      : codigo,
                   );
                 }
                 if (tiradas.length > 0) {
@@ -4413,9 +4428,7 @@ export class FerramentasGestaoService {
       if (porNumero) return porNumero;
     }
 
-    const porNome = abertos.filter((c) =>
-      c.nome.toLowerCase().includes(limpo),
-    );
+    const porNome = abertos.filter((c) => c.nome.toLowerCase().includes(limpo));
     // DOIS COM O MESMO NOME NAO VIRAM PALPITE: quem chama devolve a pergunta.
     return porNome.length === 1 ? porNome[0] : null;
   }
@@ -4531,9 +4544,7 @@ export class FerramentasGestaoService {
 
     const partes: string[] = [];
     if (pecas > 0) {
-      partes.push(
-        `Entraram ${pecas} peça(s), ${fotos} foto(s), no catálogo.`,
-      );
+      partes.push(`Entraram ${pecas} peça(s), ${fotos} foto(s), no catálogo.`);
     }
     if (semFoto.length) {
       // O CONVITE VEM JUNTO DA FALTA. Dizer so "ficou de fora" deixa ela sem
@@ -5330,7 +5341,11 @@ export function linhaDoTipo(
     valor: number;
     quantidadeAnterior: number;
   },
-  quebra: { comparando: boolean; ano: string | null; anoAnterior: string | null },
+  quebra: {
+    comparando: boolean;
+    ano: string | null;
+    anoAnterior: string | null;
+  },
 ): string {
   const inicio = `${t.tipo}: ${pecas(t.quantidade, 'peça')}`;
   return quebra.comparando
@@ -5374,8 +5389,17 @@ function diferencaEmPecas(agora: number, antes: number): string {
 }
 
 export function linhaDaPedra(
-  p: { pedra: string; quantidade: number; valor: number; quantidadeAnterior: number },
-  quebra: { comparando: boolean; ano: string | null; anoAnterior: string | null },
+  p: {
+    pedra: string;
+    quantidade: number;
+    valor: number;
+    quantidadeAnterior: number;
+  },
+  quebra: {
+    comparando: boolean;
+    ano: string | null;
+    anoAnterior: string | null;
+  },
 ): string {
   const inicio = `${p.pedra}: ${pecas(p.quantidade, 'peça')}`;
   return quebra.comparando

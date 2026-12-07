@@ -1091,8 +1091,22 @@ const GESTAO_EPOCA_TOOL: Anthropic.Tool = {
 };
 
 /** A mesma, para quem NAO ve a loja — mesmo desenho do `itens_mais_vendidos`. */
+/**
+ * ==========================================================================
+ * NOME PROPRIO DESDE 03/12/2026, e a razao e a Nathalia.
+ *
+ * Enquanto esta se chamava `clientes_por_epoca`, igual a da vendedora, quem
+ * acumula os dois papeis perdia AS DUAS: so a dela era declarada (sem campo
+ * `vendedora`) e a chamada caia no handler da gestao, que sem o nome devolve
+ * EXIGE_VENDEDORA. Ela nao conseguia perguntar da equipe nem de si.
+ *
+ * E o mesmo par que `melhores_clientes` / `melhores_da_vendedora` ja formam,
+ * pelo mesmo motivo escrito no cabecalho do `FIDELIDADE_TOOL`. A versao da
+ * LOJA continua `clientes_por_epoca`: la o conjunto da vendedora nao existe.
+ * ==========================================================================
+ */
 const GESTAO_EPOCA_DA_VENDEDORA_TOOL: Anthropic.Tool = {
-  name: 'clientes_por_epoca',
+  name: 'epoca_de_vendedora',
   description:
     'Os clientes que mais compram COM UMA VENDEDORA numa EPOCA do ano, somando TODOS OS ANOS e contando so as vendas dela. Use para "quem mais compra no Natal com a Bianca". Informe UM dos dois: o mes OU a data comemorativa. SEMPRE exige a vendedora — esta consulta nao responde pela loja inteira. Se perguntarem sem dizer de quem, pergunte de qual vendedora.',
   input_schema: {
@@ -1784,8 +1798,7 @@ const GESTAO_PDF_CATALOGO_TOOL: Anthropic.Tool = {
     properties: {
       catalogo: {
         type: 'string',
-        description:
-          'O numero ("0042") ou o nome do catalogo, como ela disse.',
+        description: 'O numero ("0042") ou o nome do catalogo, como ela disse.',
       },
       capa: {
         type: 'string',
@@ -1964,8 +1977,7 @@ const GESTAO_AJUSTAR_CATALOGO_TOOL: Anthropic.Tool = {
     properties: {
       catalogo: {
         type: 'string',
-        description:
-          'O numero ("0042") ou o nome do catalogo, como ela disse.',
+        description: 'O numero ("0042") ou o nome do catalogo, como ela disse.',
       },
       nome: {
         type: 'string',
@@ -2115,11 +2127,11 @@ const MINHAS_PECAS_POR_VALOR_TOOL: Anthropic.Tool = {
   input_schema: {
     type: 'object',
     properties: { ...CAMPOS_DE_FAIXA_DE_VALOR },
-      quantas: {
-        type: 'integer',
-        description:
-          'QUANTAS ela pediu. OMITA quando ela nao disser numero — sem isto a lista inteira sai, que e o padrao. Mande o numero so no pedido explicito: "me mostra as 5 maiores".',
-      },
+    quantas: {
+      type: 'integer',
+      description:
+        'QUANTAS ela pediu. OMITA quando ela nao disser numero — sem isto a lista inteira sai, que e o padrao. Mande o numero so no pedido explicito: "me mostra as 5 maiores".',
+    },
   },
 };
 
@@ -2866,10 +2878,7 @@ export class AnthropicClient implements ILlmClient {
     }
     // SO PARA QUEM VE A LOJA, pelo mesmo motivo do faturamento por empresa:
     // a quebra do grupo nao tem versao estreita.
-    if (
-      params.gestaoValorDasVendas &&
-      params.gestaoValorDasVendasDisponivel
-    ) {
+    if (params.gestaoValorDasVendas && params.gestaoValorDasVendasDisponivel) {
       tools.push(GESTAO_VALOR_DAS_VENDAS_TOOL);
     }
     if (params.gestaoConsignacoes && params.gestaoConsignacoesDisponivel) {
@@ -2889,19 +2898,26 @@ export class AnthropicClient implements ILlmClient {
     if (params.gestaoPorPedra && params.gestaoPorPedraDisponivel) {
       tools.push(GESTAO_POR_PEDRA_TOOL);
     }
-    if (
-      params.gestaoQuemVendePedra &&
-      params.gestaoQuemVendePedraDisponivel
-    ) {
+    if (params.gestaoQuemVendePedra && params.gestaoQuemVendePedraDisponivel) {
       tools.push(GESTAO_QUEM_VENDE_PEDRA_TOOL);
     }
-    // So quando o canal NAO e o da vendedora — as duas usam o mesmo nome.
-    if (params.gestaoEpoca && !params.clientesPorEpoca) {
-      tools.push(
-        params.gestaoEpocaExigeVendedora
-          ? GESTAO_EPOCA_DA_VENDEDORA_TOOL
-          : GESTAO_EPOCA_TOOL,
-      );
+    // ====================================================================
+    // AS DUAS EPOCAS CONVIVEM — 03/12/2026.
+    //
+    // A que EXIGE vendedora tem nome proprio, entao entra sempre que o
+    // handler existe: quem acumula os dois papeis fica com a dela E com a
+    // da equipe, e o modelo escolhe pelo nome que a pessoa usou.
+    //
+    // A DA LOJA mantem `clientes_por_epoca`, e nela a guarda continua
+    // valendo — e o mesmo nome da versao da vendedora, e as duas nunca
+    // podem ser declaradas no mesmo turno.
+    // ====================================================================
+    if (params.gestaoEpoca) {
+      if (params.gestaoEpocaExigeVendedora) {
+        tools.push(GESTAO_EPOCA_DA_VENDEDORA_TOOL);
+      } else if (!params.clientesPorEpoca) {
+        tools.push(GESTAO_EPOCA_TOOL);
+      }
     }
     // So quando o canal NAO e o da vendedora — os dois usam o mesmo nome.
     if (params.gestaoProdutos && !params.consultarProdutos) {
@@ -2914,8 +2930,7 @@ export class AnthropicClient implements ILlmClient {
     if (params.gestaoLeads) tools.push(GESTAO_LEADS_TOOL);
     if (params.gestaoCarteira) tools.push(GESTAO_CARTEIRA_TOOL);
     if (params.gestaoMelhores) tools.push(GESTAO_MELHORES_TOOL);
-    if (params.gestaoClientesPorAno)
-      tools.push(GESTAO_CLIENTES_POR_ANO_TOOL);
+    if (params.gestaoClientesPorAno) tools.push(GESTAO_CLIENTES_POR_ANO_TOOL);
     if (params.gestaoFidelidade) tools.push(GESTAO_FIDELIDADE_TOOL);
     if (params.gestaoPecasPorValor) tools.push(GESTAO_PECAS_POR_VALOR_TOOL);
     if (params.gestaoAtribuirVendedora)
@@ -2925,8 +2940,7 @@ export class AnthropicClient implements ILlmClient {
     if (params.enviarAviso) tools.push(ENVIAR_AVISO_TOOL);
     if (params.consultarAvisos) tools.push(CONSULTAR_AVISOS_TOOL);
     if (params.gestaoPdfDoCatalogo) tools.push(GESTAO_PDF_CATALOGO_TOOL);
-    if (params.gestaoAjustarCatalogo)
-      tools.push(GESTAO_AJUSTAR_CATALOGO_TOOL);
+    if (params.gestaoAjustarCatalogo) tools.push(GESTAO_AJUSTAR_CATALOGO_TOOL);
     if (params.gestaoEstrategia) tools.push(GESTAO_ESTRATEGIA_TOOL);
     if (params.estrategiaDeVendas) tools.push(ESTRATEGIA_VENDEDORA_TOOL);
     if (params.gestaoAgendar) tools.push(GESTAO_AGENDAR_TOOL);
@@ -3048,7 +3062,10 @@ export class AnthropicClient implements ILlmClient {
           );
           conversa.push(
             { role: 'assistant', content: resp.content },
-            { role: 'user', content: [{ type: 'text', text: COBRANCA_DA_PROMESSA }] },
+            {
+              role: 'user',
+              content: [{ type: 'text', text: COBRANCA_DA_PROMESSA }],
+            },
           );
           resp = await this.client.messages.create({
             model: params.model,
@@ -4790,10 +4807,7 @@ export class AnthropicClient implements ILlmClient {
             },
           ),
         );
-      } else if (
-        toolUse.name === 'vendas_por_metal' &&
-        params.gestaoPorMetal
-      ) {
+      } else if (toolUse.name === 'vendas_por_metal' && params.gestaoPorMetal) {
         toolResults.push(
           await this.executarLeitura(
             toolUse,
@@ -4854,9 +4868,7 @@ export class AnthropicClient implements ILlmClient {
               ];
               if (r.total) blocos.push(r.total);
               if (r.foraDaJoia.length > 0) {
-                blocos.push(
-                  `Fora da joia: ${r.foraDaJoia.join(`; `)}`,
-                );
+                blocos.push(`Fora da joia: ${r.foraDaJoia.join(`; `)}`);
               }
               return (
                 blocos.join('\n\n') +
@@ -4865,10 +4877,7 @@ export class AnthropicClient implements ILlmClient {
             },
           ),
         );
-      } else if (
-        toolUse.name === 'vendas_por_pedra' &&
-        params.gestaoPorPedra
-      ) {
+      } else if (toolUse.name === 'vendas_por_pedra' && params.gestaoPorPedra) {
         toolResults.push(
           await this.executarLeitura(
             toolUse,
@@ -5039,10 +5048,7 @@ export class AnthropicClient implements ILlmClient {
             },
           ),
         );
-      } else if (
-        toolUse.name === 'consignacoes' &&
-        params.gestaoConsignacoes
-      ) {
+      } else if (toolUse.name === 'consignacoes' && params.gestaoConsignacoes) {
         toolResults.push(
           await this.executarLeitura(
             toolUse,
@@ -5178,9 +5184,7 @@ export class AnthropicClient implements ILlmClient {
                 documento: entrada.documento
                   ? String(entrada.documento)
                   : undefined,
-                empresa: entrada.empresa
-                  ? String(entrada.empresa)
-                  : undefined,
+                empresa: entrada.empresa ? String(entrada.empresa) : undefined,
                 periodo: entrada.periodo,
                 de: entrada.de ? String(entrada.de) : undefined,
                 ate: entrada.ate ? String(entrada.ate) : undefined,
@@ -5343,7 +5347,14 @@ export class AnthropicClient implements ILlmClient {
             },
           ),
         );
-      } else if (toolUse.name === 'clientes_por_epoca' && params.gestaoEpoca) {
+        // O NOME NOVO SEMPRE, e o antigo so quando a versao da vendedora
+        // nao esta na mesa — ela tem o ramo proprio, logo abaixo.
+      } else if (
+        (toolUse.name === 'epoca_de_vendedora' ||
+          (toolUse.name === 'clientes_por_epoca' &&
+            !params.clientesPorEpoca)) &&
+        params.gestaoEpoca
+      ) {
         toolResults.push(
           await this.executarLeitura(
             toolUse,
@@ -5596,9 +5607,7 @@ export class AnthropicClient implements ILlmClient {
       // ================================================================
       if (a.tipo === 'LISTA') {
         const quantas =
-          a.linhas === a.total
-            ? `as ${a.total}`
-            : `${a.linhas} de ${a.total}`;
+          a.linhas === a.total ? `as ${a.total}` : `${a.linhas} de ${a.total}`;
         return (
           `A lista COMPLETA com ${quantas} linhas ja esta escrita e sai em ` +
           `${a.mensagens.length} mensagem(ns) logo depois da sua resposta. ` +
