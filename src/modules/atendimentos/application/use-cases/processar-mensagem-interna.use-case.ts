@@ -22,9 +22,13 @@ import { limparEHigienizar } from '../../../../shared/http/sanitize/sanitize-tex
 import {
   ELENA_INTERNA_SYSTEM,
   ELENA_LEMBRETE_EXTRA,
+  ELENA_SO_O_DELA_EXTRA,
+  HELENA_EQUIPE_EXTRA,
+  HELENA_RECADO_EXTRA,
   RELATORIO_EM_ARQUIVO_EXTRA,
 } from '../../../agentes/application/personas';
 import { LembretesService } from '../../../agentes/application/lembretes.service';
+import { RecadoDaGestaoService } from '../../../agentes/application/recado-da-gestao.service';
 import { LLM_CLIENT } from '../../../agentes/domain/ports/injection-tokens';
 import type { ILlmClient } from '../../../agentes/domain/ports/llm-client.port';
 import { WHATSAPP_GATEWAY } from '../../../atendimento/domain/ports/injection-tokens';
@@ -172,6 +176,10 @@ export class ProcessarMensagemInternaUseCase {
     // RF36 e RF37 — quem transforma a ultima resposta em PDF ou planilha.
     private readonly entregarRelatorio: EntregarRelatorioUseCase,
     private readonly ultimoRelatorio: UltimoRelatorioService,
+    // O RECADO DA GESTAO PARA A EQUIPE — 04/12/2026. O MESMO servico que a
+    // Anastasia usa: o dono, o nome e a equipe entram por closure, e nenhuma
+    // das tres ferramentas tem campo de remetente.
+    private readonly recados: RecadoDaGestaoService,
   ) {}
 
   async execute(msg: MensagemInterna): Promise<RespostaInterna> {
@@ -219,6 +227,13 @@ export class ProcessarMensagemInternaUseCase {
     // carteira, e as ferramentas devolvem vazio.
     const codigoErp = vendedora.codigoErp;
 
+    // A CHAVE DA CONVERSA, E ELA SOBE PARA CA — 03/12/2026.
+    //
+    // E o ID, nunca o telefone — ver `MemoriaConversaService`. Subiu porque
+    // deixou de servir so a memoria: as ferramentas da EQUIPE precisam dela
+    // para guardar a tabela, e elas sao montadas algumas linhas abaixo.
+    const chave = MemoriaConversaService.chaveVendedora(vendedoraId);
+
     // O que o agente precisa saber antes de decidir. Pre-carregado como DADO,
     // do mesmo jeito que a Anastasia do painel recebe o contexto da aba.
     const pendencia = await this.montarContextoPendencia(vendedoraId);
@@ -229,7 +244,12 @@ export class ProcessarMensagemInternaUseCase {
     // prompt porque o PROMPT precisa saber se elas entraram: o pedaco sobre
     // lembrete so pode ser dito a quem TEM a ferramenta. Ver
     // `ELENA_LEMBRETE_EXTRA` — o porque esta no cabecalho dele.
-    const deGestao = await this.ferramentasDeGestao(msg.gestao, primeiroNome);
+    const deGestao = await this.ferramentasDeGestao(
+      msg.gestao,
+      primeiroNome,
+      chave,
+      vendedoraId,
+    );
 
     // ====================================================================
     // O LEMBRETE SAIU DE DENTRO DAS FERRAMENTAS DE GESTAO — 01/12/2026.
@@ -245,14 +265,52 @@ export class ProcessarMensagemInternaUseCase {
     // ====================================================================
     const deLembrete = await this.ferramentasDeLembrete(vendedora);
 
+    // ====================================================================
+    // O ESCOPO E UM DOS DOIS BLOCOS — 03/12/2026.
+    //
+    // O PORTAO E O CONJUNTO, e nao um handler nomeado: o bloco fala das
+    // ferramentas da equipe no plural, e um objeto vazio e exatamente o
+    // que `ferramentasDeGestao` devolve quando a permissao nao esta la.
+    // Papel nao serve — ver o cabecalho dos dois blocos em `personas.ts`.
+    // ====================================================================
+    const temEquipe = Object.keys(deGestao).length > 0;
+
+    // ====================================================================
+    // A PREVIA ESPERANDO RESPOSTA ENTRA NO PROMPT — 04/12/2026, o gemeo do
+    // que o canal da gestao ganhou em 30/11.
+    //
+    // O rascunho e TABELA, e nao memoria de conversa: a memoria guarda o
+    // texto das mensagens, e por isso a agente nao enxergava a previa que
+    // ela mesma tinha acabado de mostrar — perguntava de novo, e um "pode"
+    // solto nao achava recado nenhum para enviar.
+    //
+    // E AQUI ISSO PESA MAIS DO QUE LA: o back roda `start:prod`, e cada
+    // `npm run build` apaga a memoria da conversa. Sem esta linha a previa
+    // morreria exatamente no ciclo de teste de quem desenvolve isto.
+    //
+    // PERGUNTA-SE PELO HANDLER, como o bloco: com `equipe === null` nao ha
+    // recado para ter rascunho.
+    // ====================================================================
+    const rascunhoDeRecado =
+      'prepararAviso' in deGestao && msg.gestao
+        ? await this.recados.paraPrompt(msg.gestao.usuarioId)
+        : '';
+
     const system =
       `${ELENA_INTERNA_SYSTEM}\n\n` +
       `Você está falando com ${primeiroNome}. Agora são ${agoraLocal()} (fuso da loja) — ` +
       `use isto para entender "hoje", "amanhã" e horários relativos.\n\n${pendencia}` +
+      `\n\n${temEquipe ? HELENA_EQUIPE_EXTRA : ELENA_SO_O_DELA_EXTRA}` +
       // A FERRAMENTA DECIDE A FRASE, e nao o papel. Perguntar pelo handler
       // garante que as duas nunca se separem: se um dia o lembrete sair
       // daqui, a promessa sai junto, sozinha.
       ('guardarLembrete' in deLembrete ? `\n\n${ELENA_LEMBRETE_EXTRA}` : '') +
+      // O RECADO TEM BLOCO PROPRIO, e pela MESMA regra: pergunta-se pelo
+      // handler. Nao basta "ela gerencia uma equipe" — com `equipe === null`
+      // as ferramentas de leitura vem e o recado nao, e prometer ali seria a
+      // agente dizendo "mandei" sem nada ter saido.
+      ('prepararAviso' in deGestao ? `\n\n${HELENA_RECADO_EXTRA}` : '') +
+      (rascunhoDeRecado ? `\n\n${rascunhoDeRecado}` : '') +
       // MANDAR EM ARQUIVO — a ferramenta existe aqui desde 21/10 e o prompt
       // nao dizia uma palavra sobre ela. Em 23/10 isso cobrou o preco: "gera
       // um pdf" depois de uma consulta caiu no CATALOGO, porque o unico
@@ -262,8 +320,7 @@ export class ProcessarMensagemInternaUseCase {
     let relatoRegistrado = false;
 
     // A conversa anterior dela, se houver. Sem isso "e amanha?" chegaria como
-    // frase solta. A chave e o ID — nunca o telefone. Ver MemoriaConversaService.
-    const chave = MemoriaConversaService.chaveVendedora(vendedoraId);
+    // frase solta.
     const historico = this.memoria.carregar(chave);
     const pergunta = limparEHigienizar(textoDaMensagem);
 
@@ -671,6 +728,8 @@ export class ProcessarMensagemInternaUseCase {
   private async ferramentasDeGestao(
     gestao: MensagemInterna['gestao'],
     nome: string,
+    chaveDaConversa: string,
+    vendedoraId: string,
   ): Promise<Record<string, unknown>> {
     if (!gestao) return {};
 
@@ -680,9 +739,31 @@ export class ProcessarMensagemInternaUseCase {
     );
     if (!podeGerir) return {};
 
+    // AS VENDEDORAS QUE ELA ALCANCA, do MESMO servico que a tela de Vendas
+    // usa: uma regra, tres portas. Subiu para ca em 04/12 porque passou a
+    // ter DOIS leitores com recortes diferentes — ver o `filter` abaixo.
+    const equipe = await this.escopoVendas.equipeDoUsuario(gestao.usuarioId);
+
     return {
       ...this.ferramentasGestao.montar({
         solicitante: nome,
+        // ================================================================
+        // A CHAVE FALTAVA AQUI DESDE 07/10/2026, e o preco foi uma
+        // promessa sem entrega: *"as listas completas saem logo abaixo"*
+        // e nada saindo.
+        //
+        // Sem ela, `ultimoRelatorio.guardar(null)` retorna na primeira
+        // linha e a tabela rica e descartada EM SILENCIO. O que sobra e a
+        // captura generica do funil, que e pobre — e
+        // `quantasNaoForamMostradas` exige a rica. A conta dava zero, e a
+        // lista inteira nunca saia. O "manda em PDF" morria no mesmo
+        // buraco.
+        //
+        // E A MESMA CHAVE da memoria de conversa e do `mandarRelatorio`
+        // logo acima: uma tabela guardada sob outro nome e uma tabela
+        // perdida.
+        // ================================================================
+        chaveDaConversa,
         // O FATURAMENTO DA LOJA NAO ENTRA PELA HELENA. Quem o enxerga e
         // desviado para a Anastasia no roteador, entao aqui isto e sempre
         // falso — escrito explicito para nao depender daquele desvio.
@@ -691,9 +772,9 @@ export class ProcessarMensagemInternaUseCase {
           gestao.role,
           'estoque:quantidade',
         ),
-        // AS VENDEDORAS QUE ELA ALCANCA, do MESMO servico que a tela de
-        // Vendas usa: uma regra, tres portas.
-        equipe: await this.escopoVendas.equipeDoUsuario(gestao.usuarioId),
+        // A EQUIPE INTEIRA, ELA INCLUSIVE. Tirar a remetente aqui seria
+        // ela desaparecer do proprio comparativo de quem mais vendeu.
+        equipe,
         // ================================================================
         // O CATALOGO TAMBEM PELA HELENA — pedido dele em 22/10: *"isso a
         // Anastasia e a Helena devem fazer"*.
@@ -712,6 +793,33 @@ export class ProcessarMensagemInternaUseCase {
         ),
         usuarioId: gestao.usuarioId,
       }),
+      // ================================================================
+      // O RECADO DELA PARA A EQUIPE — 04/12/2026.
+      //
+      // O mecanismo e o de 30/11, inteiro, e a equipe sempre foi o terceiro
+      // parametro de `handlers`. O que faltava era montar aqui: a gerente de
+      // vendas esta NESTE canal, com um numero so, desde que 07/10 parou de
+      // desvia-la. A pessoa que tem equipe no cadastro era justamente a que
+      // nao tinha como mandar recado para ela.
+      //
+      // `equipe === null` NAO MONTA NADA, e isto e decisao, nao descuido:
+      // null significa 'sem recorte', e um disparo sem recorte num canal cuja
+      // premissa e 'a equipe dela, e mais ninguem' sai para dezoito celulares
+      // sem desfazer. Quem cair nesse caso continua LENDO a equipe; so nao
+      // manda recado. O conserto, se um dia acontecer, e cadastro.
+      //
+      // E ELA SAI DA PROPRIA LISTA: e vendedora da equipe dela, e sem o
+      // filtro 'avisa as meninas' chega no celular dela e a conta diz
+      // dezoito onde ela quis dizer dezessete. O filtro e SO aqui — as
+      // ferramentas de leitura recebem a equipe inteira, logo acima.
+      // ================================================================
+      ...(equipe === null
+        ? {}
+        : this.recados.handlers(
+            gestao.usuarioId,
+            nome,
+            equipe.filter((id) => id !== vendedoraId),
+          )),
     } as unknown as Record<string, unknown>;
   }
 

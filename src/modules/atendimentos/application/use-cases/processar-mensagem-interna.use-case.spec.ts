@@ -157,6 +157,9 @@ describe('ProcessarMensagemInternaUseCase', () => {
       // RF36/RF37: o montador de arquivo. Mudo aqui.
       { execute: async () => null } as never,
       ultimoRelatorio as never,
+      // O RECADO DA GESTAO — 04/12/2026. Mudo aqui: quem prova o recado na
+      // Helena e `recado-da-gerente.spec.ts`.
+      { handlers: () => ({}), paraPrompt: async () => '' } as never,
     );
   });
 
@@ -659,6 +662,9 @@ describe('ProcessarMensagemInternaUseCase', () => {
         { execute: async () => null } as never,
         // RF36/RF37: o guarda do ultimo relatorio. Mudo aqui.
         { guardar: jest.fn(), pegar: jest.fn(), envelhecer: jest.fn() } as never,
+        // O RECADO DA GESTAO — 04/12/2026. Mudo aqui: quem prova o recado na
+        // Helena e `recado-da-gerente.spec.ts`.
+        { handlers: () => ({}), paraPrompt: async () => '' } as never,
       );
       return { instancia, chamada, lembretes, permissoes };
     }
