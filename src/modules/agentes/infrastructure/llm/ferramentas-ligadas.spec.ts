@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { ChatParams } from '../../domain/ports/llm-client.port';
 import type { FerramentasGestao } from '../../../atendimentos/application/ferramentas-gestao.service';
+import { ANASTASIA_GESTAO_SYSTEM } from '../../application/personas';
 
 /**
  * TODA FERRAMENTA DECLARADA TEM DE TER DESPACHO — 29/09/2026.
@@ -188,8 +189,14 @@ describe('as ferramentas declaradas ao modelo', () => {
 
     /* ESTE É O TESTE. */
     it('toda promessa de "no maximo N pecas" bate com um teto real', () => {
+      // A FRASE MUDOU EM 04/12/2026, o que ela promete não: era "no maximo
+      // DEZ pecas por vez" (com a oferta de página seguinte), e passou a ser
+      // "uma AMOSTRA de dez pecas" — a lista inteira sai pelo sistema, então
+      // dez deixou de ser o teto da resposta e passou a ser o da amostra. O
+      // número continua tendo de bater com a constante, que é o que este
+      // teste existe para guardar.
       const prometidos = [
-        ...arquivo.matchAll(/no maximo ([A-Za-z]+) pecas/gi),
+        ...arquivo.matchAll(/(?:no maximo|uma AMOSTRA de) ([A-Za-z]+) pecas/gi),
       ].map((m) => m[1].toLowerCase());
 
       // Se a frase sumir das descricoes este teste perde o que guardar — e
@@ -277,7 +284,21 @@ describe('nome de ferramenta repetido', () => {
     const alcance = linhas.slice(i, i + 5).join(' ');
     let guarda = '';
     for (let j = i; j >= 0 && j > i - 8; j--) {
-      if (linhas[j].includes('if (params.')) {
+      // ================================================================
+      // A GUARDA NEGATIVA TAMBEM CONTA — 03/12/2026. O detector estava estreito.
+      //
+      // A epoca da gestao passou a ser escolhida por `else if
+      // (!params.clientesPorEpoca)`, que e uma guarda negativa legitima —
+      // e esta busca, procurando so `if (params.`, passava por cima dela e
+      // achava o `if` de fora. O teste acusava codigo exclusivo.
+      //
+      // NAO AFROUXA NADA: a exigencia continua sendo que a linha achada
+      // tenha `!params.`. O que mudou e QUAIS linhas contam como guarda.
+      // ================================================================
+      if (
+        linhas[j].includes('if (params.') ||
+        linhas[j].includes('if (!params.')
+      ) {
         guarda = linhas[j];
         break;
       }
@@ -568,8 +589,14 @@ describe('o fechamento da persona da gestão e o recado para UMA pessoa', () => 
   });
 
   it('a persona reivindica o recado para UMA vendedora', () => {
-    const doRecado = daGestao.slice(
-      daGestao.indexOf('Sobre mandar um recado para as vendedoras:'),
+    // LE O PROMPT RENDERIZADO, e nao o arquivo — 04/12/2026. Naquele dia o
+    // corpo desta secao saiu para `RECADO_PARA_AS_VENDEDORAS`, porque passou
+    // a ser colado em tres canais, e no ARQUIVO sobrou a interpolacao. O que
+    // importa aqui e o que o modelo recebe, que e isto.
+    const doRecado = ANASTASIA_GESTAO_SYSTEM.slice(
+      ANASTASIA_GESTAO_SYSTEM.indexOf(
+        'Sobre mandar um recado para as vendedoras:',
+      ),
     );
     const secao = doRecado.slice(0, doRecado.indexOf('\n\nSegurança:'));
 

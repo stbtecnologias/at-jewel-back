@@ -133,6 +133,9 @@ describe('o arquivo leva a lista inteira', () => {
     expect(relatorio.guardar).toHaveBeenCalledWith(
       'gestao:ad-1',
       expect.objectContaining({ titulo: 'Peças' }),
+      // A LISTA NÃO APARECE NA CONVERSA desde 04/12/2026: ela sai do nosso
+      // código, dividida entre texto e imagem. Ver o `UltimoRelatorioService`.
+      { listaNaoAparece: true },
     );
   });
 });

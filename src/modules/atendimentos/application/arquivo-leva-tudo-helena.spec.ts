@@ -1,5 +1,6 @@
 import { FerramentasVendedoraService } from './ferramentas-vendedora.service';
 import { TETO_DE_LISTA } from '../../../shared/limites/teto-de-lista';
+import { ConsultarProdutosVendedoraUseCase } from './use-cases/consultar-produtos-vendedora.use-case';
 
 /**
  * ==========================================================================
@@ -59,7 +60,25 @@ const FIEL = {
   vendedoraNome: 'Helena',
 };
 
-function montar() {
+/** Uma peca qualquer, no formato que o caso de uso devolve. */
+const PECA = (i: number) => ({
+  descricao: 'Anel esmeralda ' + i,
+  categoria: 'JOIA',
+  familia: 'ANEL',
+  codigo: 'AN' + i,
+  precoVenda: 100000,
+  disponivel: true,
+  fotoChave: null,
+  fotoUrl: null,
+});
+
+/** A galeria e as fotos nao participam: aqui se mede a TABELA. */
+const SEM_GALERIA = { listar: jest.fn().mockResolvedValue([]) } as never;
+const SEM_FOTOS = {
+  buscar: async () => ({ fotos: [], tinhamUrl: 0, cortadas: 0 }),
+} as never;
+
+function montar(produtos: unknown = { execute: jest.fn() }) {
   const carteira = {
     semComprar: jest.fn().mockResolvedValue({
       clientes: VINTE_E_CINCO,
@@ -88,7 +107,7 @@ function montar() {
   const servico = new FerramentasVendedoraService(
     { execute: jest.fn() } as never,
     { vendas: jest.fn(), metas: jest.fn() } as never,
-    { execute: jest.fn() } as never,
+    produtos as never,
     carteira as never,
     { execute: jest.fn() } as never,
     { execute: jest.fn() } as never,
@@ -233,5 +252,116 @@ describe('as listas da Helena: o arquivo leva tudo', () => {
       undefined,
       expect.anything(),
     );
+  });
+});
+
+/**
+ * ==========================================================================
+ * E AS PECAS FICARAM DE FORA — 04/12/2026.
+ *
+ * O conserto de 28/10 passou pelas quatro listas de CLIENTE da Helena e nao
+ * passou pela de PECAS. O print que achou: "Me lista produtos com esmeralda"
+ * respondeu *"(1 a 10 de 28) ... Faltam 18. Quer que eu mande a
+ * continuacao?"* — quando a lista inteira devia ter saido sozinha.
+ *
+ * A causa e a mesma de 28/10, e cobra dois precos:
+ *
+ *   a tabela guardada tinha a PAGINA de dez, entao a conta das linhas que
+ *   faltam dava 10 - 10 = 0 e nada saia;
+ *   e o PDF dela, que sai da mesma tabela, tinha dez linhas.
+ *
+ * Do lado da Anastasia isto ja estava certo desde 23/10: uma consulta a
+ * mais, com o teto do arquivo. E a mesma que entra aqui.
+ * ==========================================================================
+ */
+describe('as pecas da Helena: o arquivo leva tudo', () => {
+  /* ESTE E O TESTE. O resto e contorno. */
+  it('duas consultas: a da conversa com dez, a do arquivo com o teto', async () => {
+    const listar = {
+      execute: jest.fn().mockResolvedValue([]),
+      contar: jest.fn().mockResolvedValue(28),
+    };
+    const uc = new ConsultarProdutosVendedoraUseCase(
+      listar as never,
+      SEM_FOTOS,
+      SEM_GALERIA,
+    );
+
+    await uc.execute('esmeralda');
+
+    expect(listar.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 10, deslocamento: 0 }),
+    );
+    expect(listar.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: TETO_DE_LISTA }),
+    );
+  });
+
+  it('a do arquivo comeca do principio, mesmo na segunda pagina', async () => {
+    const listar = {
+      execute: jest.fn().mockResolvedValue([]),
+      contar: jest.fn().mockResolvedValue(28),
+    };
+    const uc = new ConsultarProdutosVendedoraUseCase(
+      listar as never,
+      SEM_FOTOS,
+      SEM_GALERIA,
+    );
+
+    await uc.execute('esmeralda', { aPartirDe: 10 });
+
+    // A tabela e a lista INTEIRA, e nao "da decima em diante": o arquivo
+    // comeca na primeira peca mesmo com a conversa na pagina 2.
+    const doArquivo = listar.execute.mock.calls
+      .map((c) => c[0] as { limit?: number; deslocamento?: number })
+      .find((f) => f.limit === TETO_DE_LISTA);
+    expect(doArquivo?.deslocamento ?? 0).toBe(0);
+  });
+
+  it('a tabela guardada tem as 28, e a conversa fica com as dez', async () => {
+    const produtos = {
+      execute: jest.fn().mockResolvedValue({
+        produtos: Array.from({ length: 10 }, (_, i) => PECA(i)),
+        paraTabela: Array.from({ length: 28 }, (_, i) => PECA(i)),
+        total: 28,
+        semEstoque: 0,
+        incluiuSemEstoque: false,
+        foraDaCategoria: 0,
+        pulados: 0,
+        fotos: [],
+        tinhamFoto: 0,
+      }),
+    };
+    const { ferramentas, relatorio } = montar(produtos);
+
+    const r = await ferramentas.consultarProdutos({ busca: 'esmeralda' });
+
+    expect(tabela(relatorio).linhas).toHaveLength(28);
+    // A CONVERSA NAO MUDA: ela continua recebendo a pagina.
+    expect(r.produtos).toHaveLength(10);
+  });
+
+  it('sem a lista inteira, a tabela sai com o que veio', async () => {
+    // Robustez: um caminho que nao devolva a lista inteira (a busca que
+    // resolve em UMA peca, por exemplo) nao pode guardar tabela VAZIA —
+    // vazio apagaria a tabela anterior, e o "manda em PDF" seguinte diria
+    // que nao ha nada para mandar.
+    const produtos = {
+      execute: jest.fn().mockResolvedValue({
+        produtos: [PECA(1)],
+        total: 1,
+        semEstoque: 0,
+        incluiuSemEstoque: false,
+        foraDaCategoria: 0,
+        pulados: 0,
+        fotos: [],
+        tinhamFoto: 0,
+      }),
+    };
+    const { ferramentas, relatorio } = montar(produtos);
+
+    await ferramentas.consultarProdutos({ busca: 'AN1' });
+
+    expect(tabela(relatorio).linhas).toHaveLength(1);
   });
 });

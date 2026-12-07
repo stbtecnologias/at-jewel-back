@@ -57,19 +57,30 @@ function temDeOndeTirar(p: PedidoDeFoto): boolean {
 }
 
 /**
- * Teto de imagens por resposta, e ele DEPENDE DO PEDIDO — 07/10/2026.
+ * Teto de imagens por resposta.
  *
- * Cinco numa busca comum: dez fotos de 156 KB viram dez mensagens no
- * WhatsApp de quem só queria uma tabela.
+ * ==========================================================================
+ * CINQUENTA DESDE 04/12/2026, E ERAM CINCO (dez quando ela pedia foto).
  *
- * Mas quando ela pede *"as que tiverem foto"*, cortar pela metade contraria
- * o próprio pedido — a lista inteira tem foto, e é para vê-las que ela
- * filtrou. Aí o teto é o da página.
+ * Os tetos de 07/10 existiam porque a foto era ILUSTRAÇÃO de uma lista de
+ * texto: dez imagens de 156 KB para quem só queria a tabela era enxurrada, e
+ * a pergunta dele na época foi *"pq as 5 primeiras?"*.
  *
- * Pergunta do Lucas que descobriu isso: *"pq as 5 primeiras?"*.
+ * Desde 04/12 a foto não ilustra a lista — para as peças que têm foto, ELA É
+ * A LISTA: *"coloca 50 com fotos da lista que tiver"*. O texto fica com as
+ * peças sem foto, e cada peça com foto vira uma imagem com legenda.
+ *
+ * E O QUE PASSA DAQUI NÃO SOME: volta para a lista de texto, pelo
+ * `cortadas`. Peça que não vira foto nem linha é peça que desapareceu sem
+ * ninguém ver.
+ *
+ * O PREÇO ESTÁ EM DUAS CONTAS, e as duas foram pesadas antes:
+ *   50 downloads a 4 em paralelo, 8s de teto cada — o cache de 6h cobre a
+ *   repetição, mas o pior caso é perto de 100s;
+ *   50 imagens são 50 MENSAGENS, e o teto do chip é 300 por hora.
+ * ==========================================================================
  */
-const TETO_DE_FOTOS = 5;
-const TETO_QUANDO_ELA_PEDIU = 10;
+const TETO_DE_FOTOS = 50;
 
 /** Acima disto a imagem não vale a espera nem o tráfego. */
 const SEGUNDOS_DE_ESPERA = 8;
@@ -116,17 +127,13 @@ export class FotosDeProdutoService {
    * separa "a Conexa não respondeu" de "ninguém fotografou", e as duas coisas
    * viram item diferente na lista do integrador.
    */
-  async buscar(
-    pedidos: PedidoDeFoto[],
-    elaPediuAsFotos = false,
-  ): Promise<{
+  async buscar(pedidos: PedidoDeFoto[]): Promise<{
     fotos: FotoDeProduto[];
     tinhamUrl: number;
     cortadas: number;
   }> {
     const comUrl = pedidos.filter(temDeOndeTirar);
-    const teto = elaPediuAsFotos ? TETO_QUANDO_ELA_PEDIU : TETO_DE_FOTOS;
-    const fila = comUrl.slice(0, teto);
+    const fila = comUrl.slice(0, TETO_DE_FOTOS);
     const cortadas = comUrl.length - fila.length;
 
     const achadas: FotoDeProduto[] = [];

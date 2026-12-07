@@ -112,6 +112,30 @@ export interface Relatorio {
    * fotos. Quando a tabela mostra 14 de 865, isto é o "Exibindo 14 de 865".
    */
   exibindo?: { mostradas: number; total: number };
+  /**
+   * AS LINHAS QUE A LISTA DE TEXTO PULA — 04/12/2026, pedido dele.
+   *
+   * ======================================================================
+   * *"todo produto que for solicitado vai ser dividido assim: produtos sem
+   * fotos — aí vem a listagem que vem hoje — e depois a listagem com
+   * fotos."*
+   *
+   * São índices de `linhas`, e quem os lê é UM lugar só: o
+   * `MontarMensagensUseCase`. O PDF e a planilha ignoram o campo de
+   * propósito — o arquivo é o registro completo, e esconder nele o que
+   * virou foto faria o papel mentir sobre o que existe.
+   *
+   * E A MARCA É DE QUEM BAIXOU A IMAGEM, nunca de quem tinha URL
+   * cadastrada: peça cuja foto não veio — cortada pelo teto de 50, ou a
+   * Conexa não respondeu — fica na lista de texto. Peça que não sai nem
+   * como linha nem como foto é a única coisa que este desenho não pode
+   * produzir.
+   *
+   * A NUMERAÇÃO RECOMEÇA EM 1 no que sobrou. Numerar "1, 4, 7" faria quem
+   * lê procurar as linhas que faltam — e elas não faltam, elas são fotos.
+   * ======================================================================
+   */
+  foraDaLista?: number[];
   /** A letra miúda embaixo da tabela: o que o número significa. */
   nota?: string;
   /** Quem pediu. Vai no rodapé, junto da hora de geração. */

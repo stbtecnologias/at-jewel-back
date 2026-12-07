@@ -67,9 +67,8 @@ describe('a galeria quando a busca resolve em uma peça só', () => {
     const r = await uc.execute('BR26396');
 
     expect(fotos.buscar).toHaveBeenCalledTimes(1);
-    const [pedidos, elaPediu] = fotos.buscar.mock.calls[0] as [
+    const [pedidos] = fotos.buscar.mock.calls[0] as [
       { chave: string | null }[],
-      boolean,
     ];
     expect(pedidos).toHaveLength(3);
     expect(pedidos.map((p) => p.chave)).toEqual([
@@ -77,8 +76,9 @@ describe('a galeria quando a busca resolve em uma peça só', () => {
       'produtos/BR26396/b.jpg',
       'produtos/BR26396/c.jpg',
     ]);
-    // `true` = ela pediu, então vale o teto maior.
-    expect(elaPediu).toBe(true);
+    // O SEGUNDO ARGUMENTO SUMIU EM 04/12: havia dois tetos (cinco numa busca
+    // comum, dez quando ela pedia foto) e agora há um só, de 50. As três
+    // fotos de uma peça cabem nele com folga.
     expect(r.tinhamFoto).toBe(3);
   });
 

@@ -228,7 +228,9 @@ describe('textoDeProdutos — a continuação da lista', () => {
     );
 
     expect(texto).toContain('97');
-    expect(texto).toContain('a_partir_de = 20');
+    // NAO MAIS a continuacao: a lista inteira sai sozinha desde 04/12/2026.
+    expect(texto).not.toContain('a_partir_de');
+    expect(texto).toContain('NAO LISTE');
   });
 
   it('na última página, avisa que acabou', () => {
@@ -292,8 +294,9 @@ describe('textoDeProdutos — mostrar menos do que veio quebra a página', () =>
       FECHO,
     );
 
-    expect(texto).toContain('3 nesta lista');
-    expect(texto).toContain('LISTE TODAS');
+    expect(texto).toContain('3 nesta amostra');
+    expect(texto).toContain('NAO LISTE NENHUMA PECA');
+    expect(texto).not.toContain('LISTE TODAS');
   });
 
   it('a continuação pedida bate com o que veio', () => {
@@ -307,8 +310,8 @@ describe('textoDeProdutos — mostrar menos do que veio quebra a página', () =>
       FECHO,
     );
 
-    expect(texto).toContain('10 nesta lista');
-    expect(texto).toContain('a_partir_de = 10');
+    expect(texto).toContain('10 nesta amostra');
+    expect(texto).not.toContain('a_partir_de');
   });
 });
 
@@ -337,10 +340,13 @@ describe('textoDeProdutos — as fotos que vão junto', () => {
       FECHO,
     );
 
-    expect(texto).toContain('VOU MANDAR 2 foto');
-    expect(texto).toContain('AN22083, AN25190');
+    // DOIS BLOCOS desde 04/12/2026: 3 peças, 2 com foto, 1 na lista.
+    expect(texto).toContain('DOIS BLOCOS');
+    expect(texto).toContain('1 peca(s) SEM foto');
+    expect(texto).toContain('2 IMAGEM(NS)');
+    expect(texto).toContain('sao 3 pecas no recorte, 1 na lista e 2 com foto');
     // Não pode descrever o que não viu.
-    expect(texto).toContain('NAO');
+    expect(texto).toContain('voce nao as viu');
   });
 
   /* ESTE É O TESTE. O resto é contorno. */
@@ -369,5 +375,71 @@ describe('textoDeProdutos — as fotos que vão junto', () => {
     );
 
     expect(texto).not.toContain('foto');
+  });
+});
+
+/**
+ * ==========================================================================
+ * A DIVISÃO DOS DOIS BLOCOS — 04/12/2026, pedido dele.
+ *
+ * *"produtos sem fotos: aí vem a listagem que vem hoje. E depois a listagem
+ * com fotos. Mas as que têm foto vêm da seguinte forma: foto e a legenda com
+ * referência, descrição e valor."*
+ *
+ * O que este arquivo guarda daqui: que o texto da ferramenta NÃO manda mais
+ * o modelo listar — porque a lista sai do nosso código, dividida —, e que os
+ * três números do resumo chegam até ele.
+ * ==========================================================================
+ */
+describe('textoDeProdutos — a resposta em dois blocos', () => {
+  /* ESTE É O TESTE. */
+  it('o resumo leva os três números: total, sem foto e com foto', () => {
+    const texto = textoDeProdutos(
+      {
+        produtos: Array.from({ length: 10 }, (_, i) => peca(i)),
+        total: 28,
+        semEstoque: 0,
+        foraDaCategoria: 0,
+        fotos: Array.from({ length: 12 }, (_, i) => ({ codigo: 'AN' + i })),
+        tinhamFoto: 12,
+      },
+      FECHO,
+    );
+
+    expect(texto).toContain('sao 28 pecas no recorte, 16 na lista e 12 com foto');
+  });
+
+  it('uma peça só, várias fotos dela: não é lista para dividir', () => {
+    const texto = textoDeProdutos(
+      {
+        produtos: [peca(1)],
+        total: 1,
+        semEstoque: 0,
+        foraDaCategoria: 0,
+        fotos: [{ codigo: 'BR26396-1' }, { codigo: 'BR26396-2' }],
+        tinhamFoto: 1,
+      },
+      FECHO,
+    );
+
+    expect(texto).toContain('VOU MANDAR 2 foto(s) desta peca');
+    expect(texto).not.toContain('DOIS BLOCOS');
+  });
+
+  it('todas com foto: a lista de texto fica em zero, e o texto diz isso', () => {
+    const texto = textoDeProdutos(
+      {
+        produtos: [peca(1), peca(2), peca(3)],
+        total: 3,
+        semEstoque: 0,
+        foraDaCategoria: 0,
+        fotos: [1, 2, 3].map((i) => ({ codigo: 'AN' + i })),
+        tinhamFoto: 3,
+      },
+      FECHO,
+    );
+
+    expect(texto).toContain('0 peca(s) SEM foto');
+    expect(texto).toContain('3 IMAGEM(NS)');
   });
 });

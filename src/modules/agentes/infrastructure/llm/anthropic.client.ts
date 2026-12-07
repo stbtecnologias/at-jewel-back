@@ -239,7 +239,7 @@ const METAS_TOOL: Anthropic.Tool = {
 const PRODUTOS_TOOL: Anthropic.Tool = {
   name: 'consultar_produtos',
   description:
-    'Procura pecas no catalogo e devolve descricao, preco de venda e SE A PECA ESTA DISPONIVEL (disponivel/indisponivel). Pode ser chamada SEM termo de busca, so com os recortes — e assim que se monta uma tabela por faixa de preco. POR PADRAO SO TRAZ O QUE TEM EM ESTOQUE — e o que ela pode oferecer ao cliente hoje. NAO ha quantidade: se perguntarem quantas tem, diga que voce ve apenas se a peca esta disponivel. Use quando ela perguntar sobre produto — "quanto custa o brinco de esmeralda", "tem alianca de ouro 18k", "quantos pingentes de zirconia temos". Devolve no maximo DEZ pecas por vez, e o despacho diz quantas existem no total e o valor exato para pedir a pagina seguinte em `a_partir_de` — LISTE TODAS as que vierem. Voce nao tem acesso a custo nem margem: se ela perguntar isso, diga que nao consegue ver.',
+    'Procura pecas no catalogo e devolve descricao, preco de venda e SE A PECA ESTA DISPONIVEL (disponivel/indisponivel). Pode ser chamada SEM termo de busca, so com os recortes — e assim que se monta uma tabela por faixa de preco. POR PADRAO SO TRAZ O QUE TEM EM ESTOQUE — e o que ela pode oferecer ao cliente hoje. NAO ha quantidade: se perguntarem quantas tem, diga que voce ve apenas se a peca esta disponivel. Use quando ela perguntar sobre produto — "quanto custa o brinco de esmeralda", "tem alianca de ouro 18k", "quantos pingentes de zirconia temos". O despacho traz uma AMOSTRA de dez pecas e diz quantas existem no total. A LISTA SAI PELO SISTEMA, EM DOIS BLOCOS, logo depois da sua resposta: primeiro as pecas SEM foto em texto, depois UMA IMAGEM POR PECA com foto, com a legenda pronta. NAO LISTE AS PECAS NA SUA RESPOSTA. Nao numere, nao enumere, nao escreva "1. AN24084 — R$ 1.500": a lista vem logo depois com as mesmas pecas, e repetir entrega tudo DUAS vezes. Diga so o resumo — quantas sao, quantas na lista e quantas com foto — e para. E NAO OFERECA CONTINUACAO: nao existe pagina seguinte, a lista sai inteira. Nao pergunte se ela quer o resto, e nunca mande ela ao painel. Voce nao tem acesso a custo nem margem: se ela perguntar isso, diga que nao consegue ver.',
   input_schema: {
     type: 'object',
     properties: {
@@ -277,7 +277,7 @@ const PRODUTOS_TOOL: Anthropic.Tool = {
       a_partir_de: {
         type: 'integer',
         description:
-          'Quantas pecas PULAR, para continuar uma lista ja comecada. Omita na primeira vez. Quando a resposta disser "estes sao o 1o ao 20o de 97", peca os proximos com 20; depois 40, e assim ate acabar.',
+          'QUASE NUNCA. A lista inteira sai sozinha, entao nao ha pagina seguinte para pedir: omita este campo. Mande um numero SO se ela disser explicitamente de onde quer comecar ("a partir da 50a").',
       },
       com_foto: {
         type: 'boolean',
@@ -309,7 +309,7 @@ const PRODUTOS_TOOL: Anthropic.Tool = {
 const GESTAO_PRODUTOS_TOOL: Anthropic.Tool = {
   name: 'consultar_produtos',
   description:
-    'Procura pecas no catalogo e devolve descricao, preco de venda e QUANTIDADE em estoque. Pode ser chamada SEM termo de busca, so com os recortes — e assim que se monta uma tabela por faixa de preco. POR PADRAO SO TRAZ O QUE TEM EM ESTOQUE. Use quando perguntarem sobre produto — "quanto custa o brinco de esmeralda", "quantos aneis de diamante temos", "tem o CO25413".',
+    'Procura pecas no catalogo e devolve descricao, preco de venda e QUANTIDADE em estoque. Pode ser chamada SEM termo de busca, so com os recortes — e assim que se monta uma tabela por faixa de preco. POR PADRAO SO TRAZ O QUE TEM EM ESTOQUE. Use quando perguntarem sobre produto — "quanto custa o brinco de esmeralda", "quantos aneis de diamante temos", "tem o CO25413". A LISTA SAI PELO SISTEMA, EM DOIS BLOCOS, logo depois da sua resposta: primeiro as pecas SEM foto em texto, depois UMA IMAGEM POR PECA com foto, com a legenda pronta. NAO LISTE AS PECAS NA SUA RESPOSTA. Nao numere, nao enumere, nao escreva "1. AN24084 — R$ 1.500": a lista vem logo depois com as mesmas pecas, e repetir entrega tudo DUAS vezes. Diga so o resumo — quantas sao, quantas na lista e quantas com foto — e para. E NAO OFERECA CONTINUACAO: nao existe pagina seguinte, a lista sai inteira. Nao pergunte se ela quer o resto, e nunca mande ela ao painel.',
   input_schema: {
     type: 'object',
     properties: {
@@ -347,7 +347,7 @@ const GESTAO_PRODUTOS_TOOL: Anthropic.Tool = {
       a_partir_de: {
         type: 'integer',
         description:
-          'Quantas pecas PULAR, para continuar uma lista ja comecada. Omita na primeira vez. Quando a resposta disser "estes sao o 1o ao 20o de 97", peca os proximos com 20; depois 40, e assim ate acabar.',
+          'QUASE NUNCA. A lista inteira sai sozinha, entao nao ha pagina seguinte para pedir: omita este campo. Mande um numero SO se ela disser explicitamente de onde quer comecar ("a partir da 50a").',
       },
       com_foto: {
         type: 'boolean',
@@ -6748,10 +6748,25 @@ export function textoDeProdutos(
     return 'Nenhuma peca encontrada com esse termo. Diga isso e pergunte se quer procurar de outro jeito.';
   }
 
+  // ========================================================================
+  // A LISTA NAO E ESCRITA PELO MODELO — 04/12/2026.
+  //
+  // Ate aqui este cabecalho dizia "LISTE TODAS ELAS", e era a instrucao
+  // certa para o desenho de 07/10: a conversa mostrava a pagina, e quem a
+  // escrevia era ele. Desde 28/10 a lista inteira sai do nosso codigo, e
+  // desde hoje ela sai DIVIDIDA — texto para quem nao tem foto, imagem
+  // para quem tem. Pedir que ele liste agora entrega a lista duas vezes, e
+  // a versao dele e a que perde linha: em 09/10 ele anunciou "os 20
+  // primeiros" e escreveu dez.
+  //
+  // AS LINHAS CONTINUAM AQUI porque ele precisa delas para responder "qual
+  // a mais barata?" — o que muda e que elas sao contexto, e nao rascunho.
+  // ========================================================================
   const partes = [
-    `Pecas encontradas (${r.produtos.length} nesta lista — LISTE TODAS ELAS ` +
-      'na sua resposta; mostrar menos do que veio faz a continuacao pular ' +
-      `pecas sem ninguem perceber):\n${r.produtos
+    `Pecas encontradas: ${r.produtos.length} nesta amostra. A LISTA ` +
+      'COMPLETA sai logo depois da sua resposta, escrita pelo sistema. NAO ' +
+      'LISTE NENHUMA PECA, nao numere e nao repita as linhas abaixo — elas ' +
+      `estao aqui so para voce saber do que se trata:\n${r.produtos
         .map((p) => `- ${p.linha}`)
         .join('\n')}`,
   ];
@@ -6767,11 +6782,18 @@ export function textoDeProdutos(
   // A MESMA FAIXA DA CARTEIRA, de 05/10 — e agora os produtos tambem tem como
   // continuar. Ela diz onde a lista parou, quantas faltam e o valor exato do
   // proximo `a_partir_de`; quando acaba, diz que acabou.
+  // O ARQUIVO — E A CONVERSA — LEVAM TUDO, ENTAO NAO SE PAGINA MAIS.
+  //
+  // Era `paginavel: true` desde 05/10, e fazia sentido enquanto a resposta
+  // era uma pagina de dez: a faixa dizia onde parou e qual o proximo
+  // `a_partir_de`. Com a lista inteira saindo sozinha, "FALTAM 18. Quer que
+  // eu mande a continuacao?" descreve um estado que nao existe — e foi
+  // exatamente o que o print de 04/12 mostrou.
   const faixaDaPagina = faixaDaLista(
     r.pulados ?? 0,
     r.produtos.length,
     r.total,
-    { paginavel: true },
+    { arquivoLevaTudo: true },
   ).trim();
   if (faixaDaPagina) partes.push(faixaDaPagina);
 
@@ -6817,13 +6839,38 @@ export function textoDeProdutos(
     );
   }
 
-  if (r.fotos && r.fotos.length > 0) {
-    const codigos = r.fotos.map((f) => f.codigo).filter(Boolean);
+  // ========================================================================
+  // A RESPOSTA SAI EM DOIS BLOCOS — 04/12/2026, pedido dele.
+  //
+  // *"produtos sem fotos: ai vem a listagem que vem hoje. E depois a
+  // listagem com fotos. Mas as que tem foto vem da seguinte forma: foto e a
+  // legenda com referencia, descricao e valor."*
+  //
+  // Ate aqui a foto era um ANEXO da lista, e o texto dizia "vou mandar 2
+  // foto(s)". Agora ela E a forma de apresentar a peca: a lista de texto
+  // leva quem nao tem imagem, e cada peca com imagem vai numa mensagem
+  // propria, com a legenda pronta. O que o modelo escreve e so o resumo.
+  //
+  // UMA PECA SO E OUTRA CONVERSA: ali as N fotos sao da MESMA joia, nao ha
+  // lista para dividir, e a ficha dela ja vai no texto (ver `fichaDaPeca`).
+  // ========================================================================
+  if (r.fotos && r.fotos.length > 0 && r.total > 1) {
+    const comFoto = r.fotos.length;
+    const semFoto = Math.max(0, r.total - comFoto);
     partes.push(
-      `VOU MANDAR ${r.fotos.length} foto(s) logo apos o seu texto` +
-        `${codigos.length ? ` — de ${codigos.join(', ')}` : ''}. Diga que a ` +
-        'foto vem junto SO dessas; as outras nao tem foto cadastrada. NAO ' +
-        'descreva a imagem, voce nao a viu.',
+      'A RESPOSTA SAI EM DOIS BLOCOS, nesta ordem, escritos pelo sistema: ' +
+        `primeiro a LISTA DE TEXTO com as ${semFoto} peca(s) SEM foto; ` +
+        `depois ${comFoto} IMAGEM(NS), uma por peca, cada uma com a legenda ` +
+        'pronta (referencia, descricao e valor). ' +
+        `RESUMA EM UMA FRASE: sao ${r.total} pecas no recorte, ${semFoto} ` +
+        `na lista e ${comFoto} com foto em seguida. NAO liste nenhuma, NAO ` +
+        'descreva as imagens (voce nao as viu) e NAO repita as legendas.',
+    );
+  } else if (r.fotos && r.fotos.length > 0) {
+    // Uma peca, varias fotos dela: o texto diz quantas vao, e nada mais.
+    partes.push(
+      `VOU MANDAR ${r.fotos.length} foto(s) desta peca logo apos o seu ` +
+        'texto. NAO descreva a imagem, voce nao a viu.',
     );
   } else if (r.produtos.length > 0 && r.fotos && !r.soComFoto) {
     partes.push(

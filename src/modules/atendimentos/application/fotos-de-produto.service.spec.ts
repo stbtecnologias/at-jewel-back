@@ -125,10 +125,12 @@ describe('FotosDeProdutoService', () => {
   });
 
   /**
-   * Dez fotos de 156 KB viram dez mensagens para quem pediu uma tabela. O
-   * teto corta — e `cortadas` existe para o texto poder DIZER que cortou.
+   * ATÉ 04/12 ERAM CINCO, e este teste guardava o corte. Hoje o teto é 50 e
+   * oito peças passam inteiras — o que ele guarda agora é que `cortadas`
+   * fica em ZERO quando nada foi cortado, porque é desse número que o texto
+   * decide se alguma peça precisa voltar para a lista.
    */
-  it('corta no teto de cinco, e diz quantas ficaram', async () => {
+  it('abaixo do teto nao corta, e `cortadas` fica em zero', async () => {
     const mapa: Record<string, Resposta> = {};
     const pedidos = [];
     for (let i = 1; i <= 8; i += 1) {
@@ -139,8 +141,8 @@ describe('FotosDeProdutoService', () => {
 
     const r = await servico.buscar(pedidos);
 
-    expect(r.fotos).toHaveLength(5);
-    expect(r.cortadas).toBe(3);
+    expect(r.fotos).toHaveLength(8);
+    expect(r.cortadas).toBe(0);
     expect(r.tinhamUrl).toBe(8);
   });
 
@@ -273,15 +275,15 @@ describe('FotosDeProdutoService — quais têm foto', () => {
 
 /**
  * ==========================================================================
- * "SE A LISTA TEM 10 ITENS COM FOTO NÃO FAZ SENTIDO TRAZER APENAS 5."
+ * "COLOCA 50 COM FOTOS DA LISTA QUE TIVER" — Lucas, 04/12/2026.
  *
- * Lucas, 07/10/2026, olhando a resposta da tabela filtrada. O teto de cinco
- * nasceu certo — uma busca comum não pode virar dez mensagens de 156 KB —,
- * mas aplicado a uma lista que ela FILTROU por foto ele contraria o próprio
- * pedido: ali todas têm, e é para vê-las que ela pediu.
+ * A história tem dois capítulos. Em 07/10 ele perguntou *"pq as 5
+ * primeiras?"* e o teto passou a depender do pedido: cinco numa busca comum,
+ * dez quando ela filtrava por foto. Os dois números nasceram da mesma
+ * premissa — a foto ILUSTRA uma lista de texto.
  *
- * O teto passou a depender do pedido, e é só isso que estes dois testes
- * guardam — um para cada lado.
+ * Em 04/12 a premissa caiu: para as peças que têm foto, a foto É a lista. Um
+ * teto só, 50, e o que passa dele volta para o texto pelo `cortadas`.
  * ==========================================================================
  */
 describe('FotosDeProdutoService — quantas imagens vão', () => {
@@ -305,17 +307,43 @@ describe('FotosDeProdutoService — quantas imagens vão', () => {
     legenda: `Peça ${i + 1}`,
   }));
 
-  it('busca comum: cinco, para não virar enxurrada', async () => {
+  /**
+   * ======================================================================
+   * CINCO E DEZ VIRARAM CINQUENTA — 04/12/2026, decisao dele.
+   *
+   * Os dois tetos de 07/10 existiam porque a foto era ILUSTRACAO de uma
+   * lista de texto: dez imagens de 156 KB para quem so queria a tabela era
+   * enxurrada. Desde 04/12 a foto nao ilustra a lista — ELA E A LISTA, para
+   * as pecas que tem: *"coloca 50 com fotos da lista que tiver"*.
+   *
+   * E o que passa do teto NAO SOME: volta para a lista de texto. Quem
+   * chama le `cortadas` e as devolve — ver os handlers das duas agentes.
+   * ======================================================================
+   */
+  it('abaixo do teto, vem todas', async () => {
     const r = await servico.buscar(doze);
 
-    expect(r.fotos).toHaveLength(5);
-    expect(r.cortadas).toBe(7);
+    expect(r.fotos).toHaveLength(12);
+    expect(r.cortadas).toBe(0);
   });
 
-  /* ESTE É O TESTE. O resto é contorno. */
-  it('quando ela PEDIU as com foto: a página inteira', async () => {
-    const r = await servico.buscar(doze, true);
+  /* ESTE E O TESTE. O resto e contorno. */
+  it('o teto e 50, e o que passa volta em `cortadas`', async () => {
+    const mapa: Record<string, Resposta> = {};
+    const sessenta = [];
+    for (let i = 1; i <= 60; i += 1) {
+      mapa[`http://conexa/P${i}.png`] = imagem();
+      sessenta.push({
+        codigo: `P${i}`,
+        url: `http://conexa/P${i}.png`,
+        legenda: `Peça ${i}`,
+      });
+    }
+    global.fetch = conexaQueResponde(mapa);
 
-    expect(r.fotos).toHaveLength(10);
+    const r = await servico.buscar(sessenta);
+
+    expect(r.fotos).toHaveLength(50);
+    expect(r.cortadas).toBe(10);
   });
 });

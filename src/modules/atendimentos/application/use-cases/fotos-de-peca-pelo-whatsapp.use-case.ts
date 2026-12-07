@@ -66,9 +66,6 @@ const RE_QUAIS = [
   /^(?:(?:me\s+)?(?:manda(?:r)?|mostra(?:r)?|envia(?:r)?|ver|lista(?:r)?|quero)\s+)?(?:as\s+)?fotos?\s+d[oa]s?\s+(?:[ao]s?\s+)?(?:produto|pe[cç]a|item|ref(?:erencia|erência)?)?\s*:?\s*([A-Za-z0-9][A-Za-z0-9._-]{2,30})\s*\??$/i,
 ];
 
-/** Teto do que ela recebe de volta. Ela PEDIU, então vale o teto maior. */
-const ELA_PEDIU = true;
-
 /**
  * "É DA PEÇA" — a resposta à pergunta de destino.
  *
@@ -291,7 +288,6 @@ export class FotosDePecaPeloWhatsappUseCase {
             legenda: SEM_LEGENDA,
           },
         ],
-        ELA_PEDIU,
       );
       if (doErp.fotos.length > 0) {
         return {
@@ -313,7 +309,6 @@ export class FotosDePecaPeloWhatsappUseCase {
         url: null,
         legenda: SEM_LEGENDA,
       })),
-      ELA_PEDIU,
     );
 
     // ======================================================================

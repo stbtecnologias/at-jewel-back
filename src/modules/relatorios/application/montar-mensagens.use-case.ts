@@ -109,7 +109,12 @@ export class MontarMensagensUseCase {
     const linhas = linhasEmTexto(guardado);
     if (linhas.length === 0) return null;
 
-    const total = guardado.exibindo?.total ?? linhas.length;
+    // O TOTAL É DO RECORTE, e não do que foi escrito — 04/12/2026. Com a
+    // divisão das fotos a tabela tem 28 linhas e o texto escreve 16; o
+    // cabeçalho diz "16 de 28", e as outras 12 chegam como imagem em
+    // seguida. Antes os dois números eram sempre iguais, e `linhas.length`
+    // servia — agora ele diria "16 linhas" de um recorte de 28.
+    const total = guardado.exibindo?.total ?? guardado.linhas.length;
     const cabecalho = cabecalhoDe(guardado, linhas.length, total);
     const partes = quebrar(
       cabecalho,
@@ -161,12 +166,22 @@ export class MontarMensagensUseCase {
  * ==========================================================================
  */
 function linhasEmTexto(r: Relatorio): string[] {
-  return r.linhas.map((linha, i) => {
-    const celulas = r.colunas
-      .map((c) => String(linha[c.chave] ?? '').trim() || '—')
-      .join(ENTRE_CELULAS);
-    return `${i + 1}. ${celulas}`;
-  });
+  // ========================================================================
+  // AS QUE VÃO COMO FOTO NÃO ENTRAM AQUI — 04/12/2026. Ver `foraDaLista`.
+  //
+  // É o único lugar do código que lê o campo: o PDF e a planilha leem a
+  // mesma tabela e levam todas. E a numeração RECOMEÇA EM 1 no que sobrou,
+  // porque "1, 4, 7" manda quem lê procurar linha que não falta.
+  // ========================================================================
+  const foto = new Set(r.foraDaLista ?? []);
+  return r.linhas
+    .filter((_, i) => !foto.has(i))
+    .map((linha, i) => {
+      const celulas = r.colunas
+        .map((c) => String(linha[c.chave] ?? '').trim() || '—')
+        .join(ENTRE_CELULAS);
+      return `${i + 1}. ${celulas}`;
+    });
 }
 
 /**

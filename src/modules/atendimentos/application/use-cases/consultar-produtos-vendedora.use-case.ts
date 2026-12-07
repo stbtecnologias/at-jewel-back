@@ -10,6 +10,8 @@ import {
 } from '../../../../shared/catalogo/faixa-de-preco';
 import { ListarProdutosUseCase } from '../../../produtos/application/use-cases/listar-produtos.use-case';
 import { FotosDaPecaUseCase } from '../../../produtos/application/use-cases/fotos-da-peca.use-case';
+import { TETO_DE_LISTA } from '../../../../shared/limites/teto-de-lista';
+import { legendaDaPeca } from '../pecas-com-foto';
 // O MESMO formatador do resto do canal: o valor da peca sai escrito igual em
 // todo lugar.
 import { moeda } from '../ferramentas-gestao.service';
@@ -86,6 +88,21 @@ export interface ProdutoParaVendedora {
  */
 export interface ResultadoDeProdutos {
   produtos: ProdutoParaVendedora[];
+  /**
+   * A LISTA INTEIRA, para a tabela — 04/12/2026.
+   *
+   * ======================================================================
+   * `produtos` e a PAGINA; esta e a lista toda do recorte, ate o teto da
+   * casa. Quem guarda tabela guarda esta, e e o que faz o PDF e a "lista
+   * inteira por padrao" valerem para as pecas.
+   *
+   * ATE 04/12 NAO EXISTIA, e a falta cobrava duas vezes: a tabela guardada
+   * tinha os dez da pagina, entao a lista inteira nunca tinha o que mandar
+   * ("1 a 10 de 28 ... quer a continuacao?"), e o PDF saia com dez linhas.
+   * Do lado da Anastasia isso ja estava certo desde 23/10.
+   * ======================================================================
+   */
+  paraTabela: ProdutoParaVendedora[];
   total: number;
   semEstoque: number;
   /** A lista JA traz as zeradas? Muda o que a agente tem de dizer. */
@@ -159,6 +176,38 @@ export interface OpcoesDeBusca {
  * loja, nao da carteira. O escopo aqui nao e por pessoa, e por CAMPO — o que
  * sai do banco e maior do que o que sai deste use case.
  */
+/**
+ * O registro do banco virando a LINHA que este canal conhece.
+ *
+ * Era o mesmo `map` escrito em dois lugares; com a lista inteira de 04/12
+ * seriam tres, e tres copias da mesma projecao divergem na primeira coluna
+ * nova — foi assim que a quantidade quase vazou em 25/09.
+ */
+function emLinha(p: {
+  descricaoEtiqueta?: string | null;
+  categoria: string;
+  familia: string;
+  codigoErp?: string | null;
+  valorVenda: number;
+  estoqueAtual: number;
+  fotoArquivoId?: string | null;
+  fotoUrl?: string | null;
+}) {
+  return {
+    descricao: p.descricaoEtiqueta ?? `${p.categoria} ${p.familia}`,
+    categoria: p.categoria,
+    familia: p.familia,
+    codigo: p.codigoErp ?? null,
+    precoVenda: p.valorVenda,
+    // O saldo vem da tabela `estoque` (ver `saldo-do-produto.ts`), e vira um
+    // SIM ou NAO aqui — o numero nao atravessa esta fronteira.
+    disponivel: p.estoqueAtual > 0,
+    // A NOSSA, se houver — desde o RF33 `fotoArquivoId` carrega a CAPA.
+    fotoChave: p.fotoArquivoId ?? null,
+    fotoUrl: p.fotoUrl ?? null,
+  };
+}
+
 @Injectable()
 export class ConsultarProdutosVendedoraUseCase {
   constructor(
@@ -221,8 +270,17 @@ export class ConsultarProdutosVendedoraUseCase {
       return this.soAsQueTemFoto(filtro, pulados, categoria, faixa);
     }
 
-    const [produtos, total, comSaldo] = await Promise.all([
+    const [produtos, daListaInteira, total, comSaldo] = await Promise.all([
       this.listar.execute({ ...filtro, limit: MAXIMO, deslocamento: pulados }),
+      // ====================================================================
+      // A CONSULTA DO ARQUIVO — 04/12/2026, a mesma que a Anastasia faz
+      // desde 23/10.
+      //
+      // SEM `deslocamento`, e isso nao e descuido: a tabela e a lista
+      // INTEIRA. Comecando na pagina atual, o PDF pedido da segunda pagina
+      // nao teria as dez primeiras pecas, e ninguem veria que faltaram.
+      // ====================================================================
+      this.listar.execute({ ...filtro, limit: TETO_DE_LISTA }),
       this.listar.contar(filtro),
       this.listar.contar({ ...filtro, apenasDisponiveis: true }),
     ]);
@@ -238,19 +296,8 @@ export class ConsultarProdutosVendedoraUseCase {
         : Promise.resolve(total),
     ]);
 
-    const linhas = produtos.map((p) => ({
-      descricao: p.descricaoEtiqueta ?? `${p.categoria} ${p.familia}`,
-      categoria: p.categoria,
-      familia: p.familia,
-      codigo: p.codigoErp,
-      precoVenda: p.valorVenda,
-      // O saldo vem da tabela `estoque` (ver `saldo-do-produto.ts`), e vira
-      // um SIM ou NAO aqui — o numero nao atravessa esta fronteira.
-      disponivel: p.estoqueAtual > 0,
-      // A NOSSA, se houver — desde o RF33 `fotoArquivoId` carrega a CAPA.
-      fotoChave: p.fotoArquivoId ?? null,
-      fotoUrl: p.fotoUrl ?? null,
-    }));
+    const linhas = produtos.map(emLinha);
+    const paraTabela = daListaInteira.map(emLinha);
 
     // ======================================================================
     // UMA PECA SO: VAO TODAS AS FOTOS DELA — 20/10/2026.
@@ -303,7 +350,6 @@ export class ConsultarProdutosVendedoraUseCase {
             url: null,
             legenda: '',
           })),
-          true,
         );
         return {
           produtos: linhas,
@@ -320,6 +366,7 @@ export class ConsultarProdutosVendedoraUseCase {
           fotos,
           tinhamFoto: todas.length,
           pecaUnica,
+          paraTabela,
         };
       }
     }
@@ -328,13 +375,24 @@ export class ConsultarProdutosVendedoraUseCase {
     // So quem baixou sabe quais das URLs respondem de verdade (metade da
     // joia nao responde), e a agente precisa desse numero para nao prometer
     // o que nao vai mandar.
+    // A CONFERENCIA E DA LISTA INTEIRA, E NAO DA PAGINA — 04/12/2026.
+    //
+    // Ate aqui ela olhava os dez da conversa, porque a foto era ILUSTRACAO
+    // deles. Desde a divisao em dois blocos a foto e a forma de apresentar a
+    // peca, e quem decide quem vai como imagem e a lista toda: olhando so a
+    // pagina, a peca 11 nunca teria foto, por mais que tivesse.
     const { fotos, tinhamUrl } = comFoto
       ? await this.fotos.buscar(
-          linhas.map((l) => ({
+          paraTabela.map((l) => ({
             codigo: l.codigo ?? '',
-        chave: l.fotoChave,
+            chave: l.fotoChave,
             url: l.fotoUrl,
-            legenda: `${l.descricao}${l.codigo ? ` — ${l.codigo}` : ''}`,
+            // A LEGENDA É A DOS DOIS CANAIS — ver `legendaDaPeca`.
+            legenda: legendaDaPeca({
+              codigo: l.codigo,
+              descricao: l.descricao,
+              valor: l.precoVenda,
+            }),
           })),
         )
       : { fotos: [], tinhamUrl: 0 };
@@ -351,6 +409,7 @@ export class ConsultarProdutosVendedoraUseCase {
       fotos,
       tinhamFoto: tinhamUrl,
       pecaUnica,
+      paraTabela,
     };
   }
 
@@ -399,27 +458,24 @@ export class ConsultarProdutosVendedoraUseCase {
       .filter((p): p is NonNullable<typeof p> => !!p);
     const pagina = todas.slice(pulados, pulados + MAXIMO);
 
-    const linhas = pagina.map((p) => ({
-      descricao: p.descricaoEtiqueta ?? `${p.categoria} ${p.familia}`,
-      categoria: p.categoria,
-      familia: p.familia,
-      codigo: p.codigoErp,
-      precoVenda: p.valorVenda,
-      disponivel: p.estoqueAtual > 0,
-      fotoChave: p.fotoArquivoId ?? null,
-      fotoUrl: p.fotoUrl ?? null,
-    }));
+    const linhas = pagina.map(emLinha);
+    // Aqui a lista inteira e a JA CONFERIDA: so quem tem foto de verdade.
+    const paraTabela = todas.map(emLinha);
 
-    // `true`: ela FILTROU por foto, então a página inteira vai com imagem —
-    // ver `TETO_QUANDO_ELA_PEDIU`.
+    // A LISTA INTEIRA, e não a página — 04/12/2026. Ela filtrou por foto, e
+    // agora a foto É a forma de apresentar a peça: quem decide quem vira
+    // imagem é o recorte conferido inteiro, com o teto de 50 do serviço.
     const { fotos } = await this.fotos.buscar(
-      linhas.map((l) => ({
+      paraTabela.map((l) => ({
         codigo: l.codigo ?? '',
         chave: l.fotoChave,
         url: l.fotoUrl,
-        legenda: `${l.descricao}${l.codigo ? ` — ${l.codigo}` : ''}`,
+        legenda: legendaDaPeca({
+          codigo: l.codigo,
+          descricao: l.descricao,
+          valor: l.precoVenda,
+        }),
       })),
-      true,
     );
 
     return {
@@ -437,6 +493,7 @@ export class ConsultarProdutosVendedoraUseCase {
       fotos,
       tinhamFoto: candidatas.length,
       soComFoto: true,
+      paraTabela,
       naoConferidas: cortadas,
     };
   }

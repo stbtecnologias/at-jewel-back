@@ -9,6 +9,7 @@ import {
 } from './ferramentas-gestao.service';
 import { moeda } from '../../../shared/formato/moeda';
 import { TETO_DE_LISTA } from '../../../shared/limites/teto-de-lista';
+import { quaisViraramFoto } from './pecas-com-foto';
 import {
   recorteDoPedido,
   tituloComRecorte,
@@ -632,6 +633,19 @@ export class FerramentasVendedoraService {
         if (achados.pecaUnica) ctx.aoFalarDePeca?.(achados.pecaUnica);
 
         // ================================================================
+        // A TABELA E A LISTA INTEIRA, E NAO A PAGINA — 04/12/2026.
+        //
+        // Ate aqui ela guardava `achados.produtos`, os dez da conversa, e o
+        // preco eram dois: o PDF saia com dez linhas, e a "lista inteira por
+        // padrao" (28/10) nunca tinha o que mandar — a conta e
+        // `guardadas - mostradas`, e dez menos dez e zero. O print de 04/12
+        // mostrou o sintoma: "(1 a 10 de 28) ... Faltam 18. Quer que eu
+        // mande a continuacao?".
+        //
+        // O `?? achados.produtos` nao e zelo: o caminho da PECA UNICA nao
+        // monta lista, e guardar vazio apagaria a tabela anterior — o "manda
+        // em PDF" seguinte responderia que nao ha nada.
+        // ================================================================
         // A TABELA FICA GUARDADA, para virar PDF ou planilha — RF36/RF37.
         //
         // O texto que o modelo recebe nao muda; o que muda e que a MESMA
@@ -639,41 +653,67 @@ export class FerramentasVendedoraService {
         // motivo que vale na gestao, e foi pedido assim: "tanto a gestao com
         // a Anastasia como a Helena".
         // ================================================================
-        this.ultimoRelatorio.guardar(ctx.chaveDaConversa, {
-          titulo: busca?.trim() ? `Peças — ${busca.trim()}` : 'Peças',
-          posicao: `Posição em ${agoraPorExtenso()}`,
-          colunas: [
-            { chave: 'codigo', titulo: 'Código', peso: 1.1, mono: true },
-            { chave: 'descricao', titulo: 'Descrição', peso: 3.25 },
-            { chave: 'categoria', titulo: 'Categoria', peso: 1.2 },
-            { chave: 'saldo', titulo: 'Saldo', peso: 1 },
-            {
-              // O CENTAVO PEDIU MAIS LARGURA — 28/10/2026. Com 1.2 sobravam
-              // 58pt e o maior valor pede 76,8: o preço sairia a 6pt ao lado
-              // de vizinhos de 8. E aqui ele é o número que ela fala para o
-              // cliente. Os 0,35 saem da descrição.
-              chave: 'valor',
-              titulo: 'Valor',
-              peso: 1.55,
-              alinhamento: 'direita',
-              mono: true,
-            },
-          ],
-          linhas: achados.produtos.map((p) => ({
-            codigo: p.codigo ?? '—',
-            descricao: p.descricao,
-            categoria: `${p.categoria} / ${p.familia}`,
-            // DISPONIVEL, E NAO QUANTOS: a mesma regra da linha de texto, e
-            // pelo mesmo motivo — o numero nao chega ate aqui.
-            saldo: p.disponivel ? 'Disponível' : 'Indisponível',
-            valor: moeda(p.precoVenda),
-          })),
-          exibindo:
-            achados.total > achados.produtos.length
-              ? { mostradas: achados.produtos.length, total: achados.total }
-              : undefined,
-          nota: 'Valores unitários de tabela. Saldo conforme o ERP na última sincronização.',
-        });
+        this.ultimoRelatorio.guardar(
+          ctx.chaveDaConversa,
+          {
+            titulo: busca?.trim() ? `Peças — ${busca.trim()}` : 'Peças',
+            posicao: `Posição em ${agoraPorExtenso()}`,
+            colunas: [
+              { chave: 'codigo', titulo: 'Código', peso: 1.1, mono: true },
+              { chave: 'descricao', titulo: 'Descrição', peso: 3.25 },
+              { chave: 'categoria', titulo: 'Categoria', peso: 1.2 },
+              { chave: 'saldo', titulo: 'Saldo', peso: 1 },
+              {
+                // O CENTAVO PEDIU MAIS LARGURA — 28/10/2026. Com 1.2 sobravam
+                // 58pt e o maior valor pede 76,8: o preço sairia a 6pt ao lado
+                // de vizinhos de 8. E aqui ele é o número que ela fala para o
+                // cliente. Os 0,35 saem da descrição.
+                chave: 'valor',
+                titulo: 'Valor',
+                peso: 1.55,
+                alinhamento: 'direita',
+                mono: true,
+              },
+            ],
+            linhas: (achados.paraTabela ?? achados.produtos).map((p) => ({
+              codigo: p.codigo ?? '—',
+              descricao: p.descricao,
+              categoria: `${p.categoria} / ${p.familia}`,
+              // DISPONIVEL, E NAO QUANTOS: a mesma regra da linha de texto, e
+              // pelo mesmo motivo — o numero nao chega ate aqui.
+              saldo: p.disponivel ? 'Disponível' : 'Indisponível',
+              valor: moeda(p.precoVenda),
+            })),
+            exibindo:
+              achados.total > (achados.paraTabela ?? achados.produtos).length
+                ? {
+                    mostradas: (achados.paraTabela ?? achados.produtos).length,
+                    total: achados.total,
+                  }
+                : undefined,
+            nota: 'Valores unitários de tabela. Saldo conforme o ERP na última sincronização.',
+            // ==============================================================
+            // AS QUE VÃO COMO IMAGEM SAEM DA LISTA DE TEXTO — 04/12/2026.
+            //
+            // Ver `quaisViraramFoto`: quem marca é quem BAIXOU a foto. O PDF
+            // e a planilha leem esta mesma tabela e levam as 28.
+            // ==============================================================
+            foraDaLista: quaisViraramFoto(
+              achados.paraTabela ?? achados.produtos,
+              achados.fotos,
+            ),
+          },
+          {
+            // A LISTA DESTA FERRAMENTA NÃO APARECE NA CONVERSA —
+            // 04/12/2026, o mesmo caminho do `vendas_detalhadas` (17/11).
+            //
+            // A descrição manda o modelo NÃO listar: as linhas que ele
+            // recebe são contexto, e a lista sai do nosso código. Sem esta
+            // marca o portão da entrega descontaria essas linhas como "já
+            // vistas", e uma lista de dez ou menos não sairia nunca.
+            listaNaoAparece: true,
+          },
+        );
 
         return {
           total: achados.total,

@@ -15,6 +15,7 @@ import {
 import { faixaDePreco } from '../../../shared/catalogo/faixa-de-preco';
 import { tabelaDasPecasNaFaixa } from './pecas-por-valor';
 import { FotosDeProdutoService } from './fotos-de-produto.service';
+import { legendaDaPeca, quaisViraramFoto } from './pecas-com-foto';
 import { FotosDaPecaUseCase } from '../../produtos/application/use-cases/fotos-da-peca.use-case';
 import { UltimoRelatorioService } from '../../relatorios/application/ultimo-relatorio.service';
 import type { ColunaDoRelatorio } from '../../relatorios/domain/relatorio';
@@ -202,6 +203,36 @@ const TETO_DE_PRODUTOS = 10;
  * ==========================================================================
  */
 const TETO_DO_ARQUIVO = TETO_DE_LISTA;
+
+/**
+ * AS COLUNAS DA TABELA DE PEÇAS — num lugar só, desde 04/12/2026.
+ *
+ * Dois caminhos do `gestaoProdutos` guardam tabela de peças: a busca comum
+ * e o filtro "só as que têm foto". Com o array escrito duas vezes, o ajuste
+ * de largura do centavo (28/10) valeria num e não no outro — e a diferença
+ * só apareceria no PDF de quem usou o filtro.
+ */
+const COLUNAS_DE_PECAS: ColunaDoRelatorio[] = [
+  { chave: 'peca', titulo: 'Peça', peso: 2.9 },
+  { chave: 'codigo', titulo: 'Código', peso: 1, mono: true },
+  {
+    // O CENTAVO PEDIU MAIS LARGURA — 28/10/2026. Com 1 sobravam 70,1pt e o
+    // maior valor que a casa escreve pede 76,8. Os 0,1 saem da descrição da
+    // peça, que é texto e encurta sem mentir.
+    chave: 'valor',
+    titulo: 'Valor',
+    peso: 1.1,
+    alinhamento: 'direita',
+    mono: true,
+  },
+  {
+    chave: 'estoque',
+    titulo: 'Estoque',
+    peso: 0.8,
+    alinhamento: 'direita',
+    mono: true,
+  },
+];
 
 /**
  * Quantos clientes cabem na CONVERSA — era o teto do caso de uso (20), e
@@ -2348,18 +2379,58 @@ export class FerramentasGestaoService {
             .map((c) => porCodigo.get(c.codigo))
             .filter((p): p is NonNullable<typeof p> => !!p);
           const pagina = todas.slice(pulados, pulados + TETO_DE_PRODUTOS);
+          // A LISTA INTEIRA CONFERIDA, e não a página — 04/12/2026. O teto
+          // de 50 é do serviço; o que passar dele volta na lista de texto.
           const comImagem = await this.fotosDeProduto.buscar(
-            pagina.map((p) => ({
+            todas.map((p) => ({
               codigo: p.codigoErp ?? '',
               chave: p.fotoArquivoId ?? null,
               url: p.fotoUrl ?? null,
-              legenda:
-                `${p.descricaoEtiqueta ?? `${p.categoria} ${p.familia}`}` +
-                `${p.codigoErp ? ` — ${p.codigoErp}` : ''}`,
+              // A LEGENDA É A DOS DOIS CANAIS — ver `legendaDaPeca`.
+              legenda: legendaDaPeca({
+                codigo: p.codigoErp,
+                descricao: p.descricaoEtiqueta ?? `${p.categoria} ${p.familia}`,
+                valor: p.valorVenda,
+              }),
             })),
-            // Ela filtrou por foto: a pagina inteira vai com imagem.
-            true,
           );
+
+          // ============================================================
+          // ESTE CAMINHO TAMBÉM GUARDA TABELA — 04/12/2026.
+          //
+          // Antes de hoje ele não guardava nenhuma, e isso tinha ficado
+          // sem preço porque todas as peças daqui têm foto: a lista era a
+          // própria galeria. Com o teto de 50 deixou de ser verdade — numa
+          // busca de 60 conferidas, as dez que não couberam não sairiam
+          // nem como imagem nem como linha, e some sem ninguém ver.
+          //
+          // Com a tabela, elas são exatamente o que a lista de texto
+          // escreve: `foraDaLista` marca as 50 que viraram imagem.
+          // ============================================================
+          this.ultimoRelatorio.guardar(
+            chaveDaConversa,
+            {
+              titulo: busca?.trim()
+                ? `Peças com foto — ${busca.trim()}`
+                : 'Peças com foto',
+              posicao: `Posição em ${agoraPorExtenso()}`,
+              colunas: COLUNAS_DE_PECAS,
+              linhas: todas.map((p) => ({
+                peca: p.descricaoEtiqueta ?? `${p.categoria} ${p.familia}`,
+                codigo: p.codigoErp ?? '—',
+                valor: moeda(p.valorVenda),
+                estoque: String(p.estoqueAtual ?? 0),
+              })),
+              nota: 'Só peças com foto conferida na Conexa.',
+              geradoPor: solicitante ?? undefined,
+              foraDaLista: quaisViraramFoto(
+                todas.map((p) => ({ codigo: p.codigoErp })),
+                comImagem.fotos,
+              ),
+            },
+            { listaNaoAparece: true },
+          );
+
           return {
             total: todas.length,
             semEstoque: 0,
@@ -2395,53 +2466,6 @@ export class FerramentasGestaoService {
           this.listarProdutos.execute({ ...filtro, limit: TETO_DO_ARQUIVO }),
         ]);
 
-        // ================================================================
-        // A TABELA DO ARQUIVO É A LISTA INTEIRA, e não a página.
-        //
-        // Ela é guardada como TABELA (`guardar`), e não como texto: o texto
-        // que o modelo escreve tem só os dez da conversa, e seria ele que
-        // viraria PDF. Rico ganha de texto na mesma mensagem — é a regra do
-        // `UltimoRelatorioService`, e é ela que faz isto funcionar.
-        // ================================================================
-        this.ultimoRelatorio.guardar(chaveDaConversa, {
-          titulo: 'Peças',
-          posicao: `Posição em ${agoraPorExtenso()}`,
-          colunas: [
-            { chave: 'peca', titulo: 'Peça', peso: 2.9 },
-            { chave: 'codigo', titulo: 'Código', peso: 1, mono: true },
-            {
-              // O CENTAVO PEDIU MAIS LARGURA — 28/10/2026. Com 1 sobravam
-              // 70,1pt e o maior valor que a casa escreve pede 76,8. Os 0,1
-              // saem da descrição da peça, que é texto e encurta sem mentir.
-              chave: 'valor',
-              titulo: 'Valor',
-              peso: 1.1,
-              alinhamento: 'direita',
-              mono: true,
-            },
-            {
-              chave: 'estoque',
-              titulo: 'Estoque',
-              peso: 0.8,
-              alinhamento: 'direita',
-              mono: true,
-            },
-          ],
-          linhas: paraOArquivo.map((p) => ({
-            peca: p.descricaoEtiqueta ?? `${p.categoria} ${p.familia}`,
-            codigo: p.codigoErp ?? '—',
-            valor: moeda(p.valorVenda),
-            estoque: String(p.estoqueAtual ?? 0),
-          })),
-          exibindo:
-            total > paraOArquivo.length
-              ? { mostradas: paraOArquivo.length, total }
-              : undefined,
-          nota: incluirSemEstoque
-            ? 'Inclui peças sem saldo.'
-            : 'Só peças com saldo disponível.',
-          geradoPor: solicitante ?? undefined,
-        });
         const [noCatalogo, semRecorte] = await Promise.all([
           incluirSemEstoque
             ? Promise.resolve(total)
@@ -2514,23 +2538,75 @@ export class FerramentasGestaoService {
                       url: null,
                       legenda: '',
                     })),
-                    true,
                   )
                 ).fotos,
                 tinhamUrl: umaSo.length,
               }
             : comFoto !== false
               ? await this.fotosDeProduto.buscar(
-                  achados.map((p) => ({
+                  // A LISTA INTEIRA, e não a página — 04/12/2026. É o mesmo
+                  // recorte que vai para o arquivo: a peça 11 passou a poder
+                  // ter foto, por mais que a conversa mostre só dez linhas.
+                  paraOArquivo.map((p) => ({
                     codigo: p.codigoErp ?? '',
                     chave: p.fotoArquivoId ?? null,
                     url: p.fotoUrl ?? null,
-                    legenda:
-                      `${p.descricaoEtiqueta ?? `${p.categoria} ${p.familia}`}` +
-                      `${p.codigoErp ? ` — ${p.codigoErp}` : ''}`,
+                    legenda: legendaDaPeca({
+                      codigo: p.codigoErp,
+                      descricao:
+                        p.descricaoEtiqueta ?? `${p.categoria} ${p.familia}`,
+                      valor: p.valorVenda,
+                    }),
                   })),
                 )
               : { fotos: [], tinhamUrl: 0 };
+
+        // ================================================================
+        // A TABELA DO ARQUIVO É A LISTA INTEIRA, e não a página.
+        //
+        // Ela é guardada como TABELA (`guardar`), e não como texto: o texto
+        // que o modelo escreve tem só os dez da conversa, e seria ele que
+        // viraria PDF. Rico ganha de texto na mesma mensagem — é a regra do
+        // `UltimoRelatorioService`, e é ela que faz isto funcionar.
+        // ================================================================
+        this.ultimoRelatorio.guardar(
+          chaveDaConversa,
+          {
+            titulo: 'Peças',
+            posicao: `Posição em ${agoraPorExtenso()}`,
+            colunas: COLUNAS_DE_PECAS,
+            linhas: paraOArquivo.map((p) => ({
+              peca: p.descricaoEtiqueta ?? `${p.categoria} ${p.familia}`,
+              codigo: p.codigoErp ?? '—',
+              valor: moeda(p.valorVenda),
+              estoque: String(p.estoqueAtual ?? 0),
+            })),
+            exibindo:
+              total > paraOArquivo.length
+                ? { mostradas: paraOArquivo.length, total }
+                : undefined,
+            nota: incluirSemEstoque
+              ? 'Inclui peças sem saldo.'
+              : 'Só peças com saldo disponível.',
+            geradoPor: solicitante ?? undefined,
+            // ==============================================================
+            // AS QUE VÃO COMO IMAGEM SAEM DA LISTA DE TEXTO — 04/12/2026.
+            //
+            // É por isto que esta chamada desceu para depois do download:
+            // quem marca é quem BAIXOU a foto, e antes daqui ninguém sabia
+            // quais das URLs a Conexa respondeu. Ver `quaisViraramFoto`.
+            // ==============================================================
+            foraDaLista: quaisViraramFoto(
+              paraOArquivo.map((p) => ({ codigo: p.codigoErp })),
+              fotos,
+            ),
+          },
+          {
+            // A LISTA DESTA FERRAMENTA NÃO APARECE NA CONVERSA —
+            // 04/12/2026, o mesmo caminho do `vendas_detalhadas` (17/11).
+            listaNaoAparece: true,
+          },
+        );
 
         // A FICHA, PRONTA: `REF — descricao — R$ valor`. So existe quando as
         // fotos sao de UMA peca — e e exatamente aí que a legenda saiu, entao
