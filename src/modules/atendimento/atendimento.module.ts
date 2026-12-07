@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AgenteEventosModule } from '../agente-eventos/agente-eventos.module';
 import { AgentesModule } from '../agentes/agentes.module';
 import { AuthModule } from '../auth/auth.module';
 import { AtendimentosModule } from '../atendimentos/atendimentos.module';
@@ -27,6 +28,9 @@ import { WahaAdminModule } from './waha-admin.module';
   // Sem ciclo: o AtendimentosModule (plural) ja o importa, e ninguem
   // importa este modulo alem do AppModule.
   imports: [
+    // O rastro da falha de envio (04/12/2026): quando a resposta da agente
+    // nao sai, grava-se `resposta_nao_enviada` com rotulo fechado.
+    AgenteEventosModule,
     AgentesModule,
     AuthModule,
     WhatsappGatewayModule,

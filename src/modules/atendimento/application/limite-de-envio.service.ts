@@ -6,10 +6,42 @@ import { ConfigService } from '@nestjs/config';
  * chama poder distinguir "o WAHA recusou" de "nos recusamos" — sao problemas
  * diferentes e a reacao certa e diferente.
  */
+/**
+ * DE ONDE VEM O ENVIO, para o teto saber se pode recusar.
+ *
+ * ==========================================================================
+ * RESPOSTA e o que a agente devolve a uma mensagem que acabou de chegar — o
+ * texto, a lista daquela resposta, as fotos daquela resposta, o arquivo que
+ * ela pediu. E no maximo UMA por mensagem recebida.
+ *
+ * AVULSO e todo o resto: o leque do recado, o agendador, o aviso de lead. Sao
+ * esses que podem virar laco, fila represada ou retry sem fim — e e contra
+ * esses que o RF-12 existe.
+ *
+ * A DISTINCAO NASCEU DE UM INCIDENTE (04/12/2026): a gestora bateu os trinta
+ * do destino dela e a Anastasia emudeceu para ela, e so para ela, ate o
+ * container reiniciar. O teto estava fazendo o que foi escrito para fazer,
+ * na coisa errada.
+ * ==========================================================================
+ */
+export type TipoDeEnvio = 'AVULSO' | 'RESPOSTA';
+
+/** Qual dos dois tetos bateu. */
+export type EscopoDoTeto = 'DESTINO' | 'NUMERO';
+
 export class LimiteDeEnvioExcedido extends Error {
-  constructor(motivo: string) {
+  /**
+   * QUAL TETO BATEU, e isto nao e enfeite: quem chama grava o evento com o
+   * motivo, e "chat de uma pessoa" contra "o chip inteiro" sao gravidades
+   * diferentes. Sem o campo, so a mensagem diria — e ler erro por substring
+   * e o tipo de coisa que quebra calada na primeira reescrita de frase.
+   */
+  readonly escopo: EscopoDoTeto;
+
+  constructor(motivo: string, escopo: EscopoDoTeto) {
     super(`Limite de envio excedido: ${motivo}`);
     this.name = 'LimiteDeEnvioExcedido';
+    this.escopo = escopo;
   }
 }
 
@@ -17,11 +49,27 @@ export class LimiteDeEnvioExcedido extends Error {
 const JANELA_PADRAO_MINUTOS = 60;
 
 /**
- * Teto por DESTINO. Trinta mensagens para a mesma pessoa numa hora ja e muito
- * acima de qualquer conversa real — a vendedora mais falante nao passa disso
- * com a agente. Quem chega aqui e laco, nao gente.
+ * Teto por DESTINO.
+ *
+ * ==========================================================================
+ * NOVENTA DESDE 04/12/2026, e eram trinta.
+ *
+ * Trinta foi escrito assim: "ja e muito acima de qualquer conversa real — a
+ * vendedora mais falante nao passa disso com a agente. Quem chega aqui e
+ * laco, nao gente." Estava errado por um detalhe: o teto conta MENSAGEM, e
+ * uma resposta vale muitas. Cada foto e uma mensagem, e a lista inteira vale
+ * tres — uma consulta com dez pecas gasta onze, e quem perguntou viu UMA
+ * resposta.
+ *
+ * Em 04/12 isso emudeceu a gestora em producao. Pedido dele no mesmo dia:
+ * *"aumenta de 30 para 90 a mensagem.. para ficar com folga"*.
+ *
+ * E A FOLGA NAO E O CONSERTO: o conserto e a resposta direta nao ser
+ * recusavel aqui — ver TipoDeEnvio. Noventa e a margem para o envio AVULSO
+ * que sobrou.
+ * ==========================================================================
  */
-const PADRAO_POR_DESTINO = 30;
+const PADRAO_POR_DESTINO = 90;
 
 /**
  * Teto por NUMERO DA CASA. O mesmo numero atende toda a equipe, entao ele
@@ -90,7 +138,10 @@ export class LimiteDeEnvioService {
   }
 
   private get janelaMs(): number {
-    return this.numeroDoEnv('WHATSAPP_JANELA_MINUTOS', JANELA_PADRAO_MINUTOS) * 60_000;
+    return (
+      this.numeroDoEnv('WHATSAPP_JANELA_MINUTOS', JANELA_PADRAO_MINUTOS) *
+      60_000
+    );
   }
 
   /**
@@ -106,7 +157,15 @@ export class LimiteDeEnvioService {
    * @param destino chatId de quem vai receber
    * @param numero  a sessao da casa que envia (o chip)
    */
-  registrar(destino: string, numero: string, agora = Date.now()): void {
+  registrar(
+    destino: string,
+    numero: string,
+    agora = Date.now(),
+    // NO FIM DA LISTA e com padrao AVULSO: os tres chamadores de hoje
+    // seguem com o comportamento de hoje, sem uma linha de edicao, e quem
+    // esquecer de passar o tipo erra para o lado seguro.
+    tipo: TipoDeEnvio = 'AVULSO',
+  ): void {
     const janela = this.janelaMs;
     const porDestino = this.numeroDoEnv(
       'WHATSAPP_LIMITE_POR_DESTINO',
@@ -126,11 +185,20 @@ export class LimiteDeEnvioService {
     // A CHECAGEM VEM ANTES DO REGISTRO. Registrando primeiro, a mensagem
     // recusada ainda contaria — e um laco travado ficaria empurrando a janela
     // para a frente sozinho, sem nunca voltar a poder enviar.
-    if (dosDestino.length >= porDestino) {
-      this.bloquear(`${dosDestino.length} envios para o mesmo destino`, numero);
+    // A RESPOSTA DIRETA NAO E RECUSADA AQUI. Ela nao tem como virar laco:
+    // existe no maximo uma por mensagem recebida. Recusa-la foi o que
+    // emudeceu a gestora em 04/12 — ver TipoDeEnvio.
+    if (tipo !== 'RESPOSTA' && dosDestino.length >= porDestino) {
+      this.bloquear(
+        `${dosDestino.length} envios para o mesmo destino`,
+        numero,
+        'DESTINO',
+      );
     }
+    // O TETO POR NUMERO VALE PARA TODO MUNDO, resposta inclusive: e a rede
+    // global, e chegar nele significa que alguma coisa esta de fato em laco.
     if (doNumero.length >= porNumero) {
-      this.bloquear(`${doNumero.length} envios pelo número`, numero);
+      this.bloquear(`${doNumero.length} envios pelo número`, numero, 'NUMERO');
     }
 
     dosDestino.push(agora);
@@ -139,7 +207,11 @@ export class LimiteDeEnvioService {
     this.envios.set(chaveNumero, doNumero);
   }
 
-  private bloquear(motivo: string, numero: string): never {
+  private bloquear(
+    motivo: string,
+    numero: string,
+    escopo: EscopoDoTeto,
+  ): never {
     // O LOG E PARTE DO REQUISITO ("bloquear e registrar em log"), e por isso e
     // `error` e nao `warn`: chegar aqui significa que alguma coisa esta em
     // laco, e ninguem vai procurar por isso ate ver a linha vermelha.
@@ -149,7 +221,7 @@ export class LimiteDeEnvioService {
       `Envio BLOQUEADO pela sessão ${numero}: ${motivo} na janela configurada. ` +
         `Verifique laço de repetição ou fila represada antes de aumentar o teto.`,
     );
-    throw new LimiteDeEnvioExcedido(motivo);
+    throw new LimiteDeEnvioExcedido(motivo, escopo);
   }
 
   /** Os carimbos ainda dentro da janela, descartando os velhos no caminho. */

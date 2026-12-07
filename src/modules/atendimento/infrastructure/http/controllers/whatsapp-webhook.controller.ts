@@ -21,6 +21,9 @@ import {
 import { WahaAuthGuard } from '../guards/waha-auth.guard';
 import { TriagemClient } from '../../whatsapp/triagem.client';
 import { ConexoesService } from '../../../application/conexoes.service';
+import { LimiteDeEnvioExcedido } from '../../../application/limite-de-envio.service';
+import { RegistrarEventoUseCase } from '../../../../agente-eventos/application/use-cases/registrar-evento.use-case';
+import type { AgenteDaCasa } from '../../../domain/agente-da-casa';
 import { SessoesDaCasaService } from '../../../application/sessoes-da-casa.service';
 import { RegistrarContatoWhatsappUseCase } from '../../../../atendimentos/application/use-cases/registrar-contato-whatsapp.use-case';
 
@@ -45,6 +48,10 @@ export class WhatsappWebhookController {
     private readonly config: ConfigService,
     @Inject(WHATSAPP_GATEWAY)
     private readonly whatsapp: IWhatsappGateway,
+    // O RASTRO DA FALHA DE ENVIO — 04/12/2026. No fim da lista, pelo motivo
+    // de sempre: parametro novo no meio quebra os testes que constroem isto
+    // a mao.
+    private readonly eventos: RegistrarEventoUseCase,
   ) {}
 
   @Post('webhook')
@@ -194,7 +201,41 @@ export class WhatsappWebhookController {
       // NUMERO em que a mensagem chegou. Responder pelo outro faria a pessoa
       // receber, de um numero que ela nao procurou, a resposta de uma conversa
       // que ela abriu noutro lugar.
-      await this.whatsapp.enviarTexto(de, resultado.resposta, agente);
+      // ====================================================================
+      // MARCADO COMO RESPOSTA — 04/12/2026, e o turno INTEIRO vai assim.
+      //
+      // O teto de envio nao pode recusar o que a agente devolve a uma
+      // mensagem que acabou de chegar. Em 04/12 recusou: a gestora bateu os
+      // trinta do destino dela num dia de consulta com foto, e a Anastasia
+      // emudeceu so para ela ate o container reiniciar. Ver `TipoDeEnvio`.
+      // ====================================================================
+      try {
+        await this.whatsapp.enviarTexto(
+          de,
+          resultado.resposta,
+          agente,
+          'RESPOSTA',
+        );
+      } catch (err) {
+        // ==================================================================
+        // FALHA DE ENVIO NAO E FALHA DE PROCESSAMENTO — 04/12/2026.
+        //
+        // Ate aqui as duas caiam no mesmo catch la embaixo, com a mesma
+        // linha de log. O preco: a Anastasia emudeceu para a gestora em
+        // producao, o processamento seguia inteiro — a previa do recado dela
+        // foi GRAVADA no banco — e nao havia como saber que o que faltava
+        // era a mensagem de VOLTA. Reiniciamos producao as cegas.
+        //
+        // O EVENTO E O CONSERTO DISSO, e nao da recusa: a recusa em si some
+        // com as outras duas pecas do dia. Isto e para a proxima causa, a
+        // que ninguem previu.
+        // ==================================================================
+        await this.registrarRespostaNaoEnviada(err, agente);
+        // NAO SEGUE para lista, fotos e arquivo: sem a frase que os
+        // apresenta, lista solta e pior do que silencio — parece resposta
+        // completa. E o mesmo efeito que o catch de fora ja tinha.
+        return { ok: true, erro: true, motivo: 'resposta_nao_enviada' };
+      }
 
       // ======================================================================
       // E A LISTA INTEIRA, QUANDO ELA PEDIU POR AQUI — 28/10/2026.
@@ -215,7 +256,7 @@ export class WhatsappWebhookController {
       if (resultado.lista) {
         for (const [i, mensagem] of resultado.lista.mensagens.entries()) {
           try {
-            await this.whatsapp.enviarTexto(de, mensagem, agente);
+            await this.whatsapp.enviarTexto(de, mensagem, agente, 'RESPOSTA');
           } catch (err) {
             this.logger.warn(
               `Parte ${i + 1}/${resultado.lista.mensagens.length} da lista ` +
@@ -245,6 +286,7 @@ export class WhatsappWebhookController {
             foto.mime,
             foto.legenda,
             agente,
+            'RESPOSTA',
           );
         } catch (err) {
           this.logger.warn(
@@ -272,6 +314,7 @@ export class WhatsappWebhookController {
             resultado.arquivo.nome,
             resultado.arquivo.legenda,
             agente,
+            'RESPOSTA',
           );
         } catch (err) {
           this.logger.warn(
@@ -289,8 +332,54 @@ export class WhatsappWebhookController {
     } catch (err) {
       // Mesmo em erro, retornamos 200 para o WAHA nao entrar em retry-storm;
       // o erro fica registrado para diagnostico.
-      this.logger.error(`Falha ao processar mensagem do WhatsApp: ${String(err)}`);
+      this.logger.error(
+        `Falha ao processar mensagem do WhatsApp: ${String(err)}`,
+      );
       return { ok: true, erro: true };
+    }
+  }
+  /**
+   * ======================================================================
+   * O MOTIVO SAI DO TIPO DO ERRO, e nao de substring da mensagem.
+   *
+   * Os dois tetos sao gravidades diferentes: DESTINO cala UMA pessoa, e foi
+   * o que aconteceu em 04/12; NUMERO cala a casa inteira e significa que
+   * alguma coisa esta de fato em laco. Separa-los aqui e o que vai permitir
+   * ler no banco qual dos dois bateu.
+   *
+   * NADA DO REMETENTE ENTRA: nem telefone, nem chatId, nem o texto. A tabela
+   * recusaria, e a recusa viraria um evento perdido num catch — o rastro
+   * desapareceria exatamente como antes.
+   * ======================================================================
+   */
+  private async registrarRespostaNaoEnviada(
+    err: unknown,
+    agente: AgenteDaCasa | undefined,
+  ): Promise<void> {
+    const motivo =
+      err instanceof LimiteDeEnvioExcedido
+        ? err.escopo === 'DESTINO'
+          ? 'TETO_POR_DESTINO'
+          : 'TETO_POR_NUMERO'
+        : err instanceof Error && err.message.includes('WAHA')
+          ? 'WAHA'
+          : 'ERRO';
+
+    this.logger.error(
+      `A resposta da agente NAO SAIU (motivo: ${motivo}): ${String(err)}`,
+    );
+
+    try {
+      await this.eventos.execute({
+        // O enum da coluna e minusculo: anastasia | elena | sofia | sistema.
+        agente: agente === 'ELENA' ? 'elena' : 'anastasia',
+        tipoEvento: 'resposta_nao_enviada',
+        payload: { canal: 'whatsapp', origem: 'webhook', motivo },
+      });
+    } catch (falha) {
+      // Evento que nao grava nao pode derrubar o turno: aqui ja estamos no
+      // caminho de erro, e o pior desfecho aceitavel e perder o rastro.
+      this.logger.warn(`A falha de envio nao foi registrada: ${String(falha)}`);
     }
   }
   /**
@@ -344,9 +433,10 @@ export class WhatsappWebhookController {
     } catch (err) {
       // 200 mesmo em erro, como no ramo da loja: o WAHA reenviaria o evento e
       // a rajada de retentativas seria pior que o ponto perdido.
-      this.logger.error(`Falha ao registrar contato no WhatsApp: ${String(err)}`);
+      this.logger.error(
+        `Falha ao registrar contato no WhatsApp: ${String(err)}`,
+      );
       return { ok: true, erro: true };
     }
   }
-
 }

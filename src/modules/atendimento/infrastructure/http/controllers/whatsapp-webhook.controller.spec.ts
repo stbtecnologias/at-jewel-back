@@ -1,3 +1,4 @@
+import { LimiteDeEnvioExcedido } from '../../../application/limite-de-envio.service';
 import { SessoesDaCasaService } from '../../../application/sessoes-da-casa.service';
 import { WhatsappWebhookController } from './whatsapp-webhook.controller';
 
@@ -21,7 +22,12 @@ describe('WhatsappWebhookController — porta dos dois publicos', () => {
   };
 
   let processar: { execute: jest.Mock };
-  let whatsapp: { resolverRemetente: jest.Mock; enviarTexto: jest.Mock };
+  let whatsapp: {
+    resolverRemetente: jest.Mock;
+    enviarTexto: jest.Mock;
+    enviarImagem: jest.Mock;
+    enviarArquivo: jest.Mock;
+  };
   let triagem: { disponivel: jest.Mock; encaminhar: jest.Mock };
   let config: { get: jest.Mock };
   let conexoes: { vendedoraDaSessao: jest.Mock };
@@ -32,6 +38,7 @@ describe('WhatsappWebhookController — porta dos dois publicos', () => {
    */
   let sessoes: SessoesDaCasaService;
   let registrarContato: { execute: jest.Mock };
+  let eventos: { execute: jest.Mock };
   let controller: WhatsappWebhookController;
 
   beforeEach(() => {
@@ -39,6 +46,8 @@ describe('WhatsappWebhookController — porta dos dois publicos', () => {
     whatsapp = {
       resolverRemetente: jest.fn().mockResolvedValue('558598888777@c.us'),
       enviarTexto: jest.fn(),
+      enviarImagem: jest.fn(),
+      enviarArquivo: jest.fn(),
     };
     triagem = {
       disponivel: jest.fn().mockReturnValue(true),
@@ -49,6 +58,7 @@ describe('WhatsappWebhookController — porta dos dois publicos', () => {
     sessoes = new SessoesDaCasaService({
       get: (k: string) => (k === 'WAHA_SESSION' ? 'default' : undefined),
     } as never);
+    eventos = { execute: jest.fn().mockResolvedValue({}) };
     registrarContato = {
       execute: jest.fn().mockResolvedValue({ registrado: true, atendimentoId: 'at-1', tipo: 'CONTATO_CLIENTE' }),
     };
@@ -61,6 +71,7 @@ describe('WhatsappWebhookController — porta dos dois publicos', () => {
       processar as never,
       config as never,
       whatsapp as never,
+      eventos as never,
     );
   });
 
@@ -108,6 +119,9 @@ describe('WhatsappWebhookController — porta dos dois publicos', () => {
       // `undefined` = um numero so, e ele responde por si. Com dois, aqui
       // viria o agente em que a mensagem entrou.
       undefined,
+      // RESPOSTA desde 04/12: o teto de envio nao recusa o que a agente
+      // devolve a uma mensagem. Ver o teste do turno inteiro, no fim.
+      'RESPOSTA',
     );
   });
 
@@ -251,6 +265,150 @@ describe('WhatsappWebhookController — porta dos dois publicos', () => {
 
       await controller.webhook({ ...CORPO, session: 'atjewel' });
       expect(processar.execute).toHaveBeenCalled();
+    });
+  });
+  /**
+   * ======================================================================
+   * TUDO O QUE O TURNO DEVOLVE SAI COMO RESPOSTA — 04/12/2026.
+   *
+   * O teto de envio (RF-12) nao pode recusar o que a agente devolve a uma
+   * mensagem que acabou de chegar: em 04/12 isso emudeceu a gestora em
+   * producao, so para ela, ate o container reiniciar.
+   *
+   * E E O TURNO INTEIRO, nao so o texto. A lista, as fotos e o arquivo sao
+   * a MESMA resposta repartida em mensagens — deixar qualquer um deles como
+   * AVULSO seria a frase chegar e a lista dela sumir, que e pior do que o
+   * silencio porque parece resposta completa.
+   * ======================================================================
+   */
+  it('o turno inteiro sai marcado como RESPOSTA', async () => {
+    processar.execute.mockResolvedValue({
+      resposta: 'são 12 peças',
+      motivo: 'conversa',
+      lista: { mensagens: ['parte 1', 'parte 2'], linhas: 12 },
+      fotos: [
+        { codigo: 'AN1', conteudo: Buffer.from('a'), mime: 'image/png', legenda: 'AN1' },
+      ],
+      arquivo: {
+        conteudo: Buffer.from('b'),
+        mime: 'application/pdf',
+        nome: 'lista.pdf',
+        legenda: 'a lista',
+      },
+    });
+
+    await controller.webhook(CORPO);
+
+    // O texto e as duas partes da lista: o ultimo argumento de cada um.
+    expect(whatsapp.enviarTexto).toHaveBeenCalledTimes(3);
+    for (const chamada of whatsapp.enviarTexto.mock.calls) {
+      expect(chamada[chamada.length - 1]).toBe('RESPOSTA');
+    }
+    expect(whatsapp.enviarImagem.mock.calls[0].slice(-1)[0]).toBe(
+      'RESPOSTA',
+    );
+    expect(whatsapp.enviarArquivo.mock.calls[0].slice(-1)[0]).toBe(
+      'RESPOSTA',
+    );
+  });
+  /**
+   * ======================================================================
+   * ENVIO RECUSADO DEIXA RASTRO — 04/12/2026.
+   *
+   * O QUE CUSTOU ESTE TESTE: em producao a Anastasia emudeceu para a gestora
+   * e ninguem soube por que. O processamento seguia inteiro — a previa do
+   * recado dela foi GRAVADA no banco —, e so a mensagem de volta nao saia. A
+   * unica marca estava num log de stdout, dentro do container, que ninguem
+   * da operacao alcanca. Foi preciso reiniciar producao as cegas.
+   *
+   * O canal interno nao grava evento por turno, de proposito: evento por
+   * mensagem seria ruido. Mas FALHA DE ENVIO nao e turno, e sem rastro ela
+   * reaparece do mesmo jeito, invisivel, na proxima vez.
+   *
+   * SO ROTULO FECHADO no payload: nem telefone, nem chatId, nem texto.
+   * ======================================================================
+   */
+  describe('quando a resposta nao consegue sair', () => {
+    const comResposta = () =>
+      processar.execute.mockResolvedValue({
+        resposta: 'são 12 peças',
+        motivo: 'conversa',
+      });
+
+    it('o teto por DESTINO grava o motivo', async () => {
+      comResposta();
+      whatsapp.enviarTexto.mockRejectedValue(
+        new LimiteDeEnvioExcedido('90 envios para o mesmo destino', 'DESTINO'),
+      );
+
+      await controller.webhook(CORPO);
+
+      expect(eventos.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tipoEvento: 'resposta_nao_enviada',
+          payload: expect.objectContaining({
+            motivo: 'TETO_POR_DESTINO',
+            canal: 'whatsapp',
+            origem: 'webhook',
+          }),
+        }),
+      );
+    });
+
+    it('o teto por NUMERO se distingue do de destino', async () => {
+      comResposta();
+      whatsapp.enviarTexto.mockRejectedValue(
+        new LimiteDeEnvioExcedido('300 envios pelo número', 'NUMERO'),
+      );
+
+      await controller.webhook(CORPO);
+
+      expect(eventos.execute.mock.calls[0][0].payload.motivo).toBe(
+        'TETO_POR_NUMERO',
+      );
+    });
+
+    it('falha do WAHA e outra coisa, e o motivo diz isso', async () => {
+      comResposta();
+      whatsapp.enviarTexto.mockRejectedValue(
+        new Error('WAHA sendText retornou 500'),
+      );
+
+      await controller.webhook(CORPO);
+
+      expect(eventos.execute.mock.calls[0][0].payload.motivo).toBe('WAHA');
+    });
+
+    // NENHUM TELEFONE NO EVENTO. A tabela recusaria, e com razao — mas a
+    // recusa viraria um evento perdido num catch, e o rastro que este teste
+    // existe para garantir desapareceria de novo.
+    it('nada do remetente entra no evento', async () => {
+      comResposta();
+      whatsapp.enviarTexto.mockRejectedValue(new Error('qualquer coisa'));
+
+      await controller.webhook(CORPO);
+
+      const gravado = JSON.stringify(eventos.execute.mock.calls[0][0]);
+      expect(gravado).not.toContain('558598888777');
+      expect(gravado).not.toContain('são 12 peças');
+    });
+
+    it('e o evento que falha nao derruba o turno', async () => {
+      comResposta();
+      whatsapp.enviarTexto.mockRejectedValue(new Error('qualquer coisa'));
+      eventos.execute.mockRejectedValue(new Error('tabela fora do ar'));
+
+      await expect(controller.webhook(CORPO)).resolves.toEqual(
+        expect.objectContaining({ ok: true }),
+      );
+    });
+
+    it('envio que deu certo nao grava nada', async () => {
+      comResposta();
+
+      await controller.webhook(CORPO);
+
+      expect(eventos.execute).not.toHaveBeenCalled();
     });
   });
 });

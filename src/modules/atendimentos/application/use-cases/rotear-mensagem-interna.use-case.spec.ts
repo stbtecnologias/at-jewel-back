@@ -1949,6 +1949,155 @@ describe('RotearMensagemInternaUseCase', () => {
       expect(canalCatalogo.foto).toHaveBeenCalled();
     });
   });
+
+  /**
+   * ======================================================================
+   * UMA PESSOA DE CADA VEZ — 04/12/2026.
+   *
+   * O INCIDENTE. A gestao confirmou um recado, nao recebeu resposta, e
+   * mandou cinco audios. Os cinco chegaram por webhooks diferentes e
+   * viraram cinco turnos EM PARALELO: cinco transcricoes pagas e uma
+   * memoria de conversa que cada turno leu no inicio e reescreveu no fim,
+   * a ultima gravacao apagando as outras quatro.
+   *
+   * O QUE ESTES TESTES FIXAM nao e a fila em si — isso e assunto do
+   * `FilaPorPessoaService` e do spec dele. E a LIGACAO: que o roteador
+   * passa por ela, que o "digitando" cobre a espera, e que ela nao se
+   * mete onde nao e chamada.
+   * ======================================================================
+   */
+  describe('fila por pessoa', () => {
+    it('duas mensagens do mesmo numero nao chamam o canal em paralelo', async () => {
+      identificarAdmin.execute.mockResolvedValue(ADMIN);
+
+      const ordem: string[] = [];
+      canalGestao.execute.mockImplementation(async (m: { texto: string }) => {
+        ordem.push(`entrou:${m.texto}`);
+        await new Promise((r) => setTimeout(r, m.texto === 'primeira' ? 20 : 1));
+        ordem.push(`saiu:${m.texto}`);
+        return { resposta: 'ok', motivo: 'conversa' };
+      });
+
+      await Promise.all([
+        useCase.execute({ de: '558586467241@c.us', texto: 'primeira' }),
+        useCase.execute({ de: '558586467241@c.us', texto: 'segunda' }),
+      ]);
+
+      expect(ordem).toEqual([
+        'entrou:primeira',
+        'saiu:primeira',
+        'entrou:segunda',
+        'saiu:segunda',
+      ]);
+    });
+
+    it('duas pessoas diferentes continuam sendo atendidas ao mesmo tempo', async () => {
+      identificarAdmin.execute.mockResolvedValue(ADMIN);
+
+      const ordem: string[] = [];
+      canalGestao.execute.mockImplementation(async (m: { texto: string }) => {
+        ordem.push(`entrou:${m.texto}`);
+        await new Promise((r) => setTimeout(r, m.texto === 'devagar' ? 20 : 1));
+        ordem.push(`saiu:${m.texto}`);
+        return { resposta: 'ok', motivo: 'conversa' };
+      });
+
+      await Promise.all([
+        useCase.execute({ de: '558586467241@c.us', texto: 'devagar' }),
+        useCase.execute({ de: '558599999999@c.us', texto: 'rapida' }),
+      ]);
+
+      // A fila e POR PESSOA: uma gestora lenta nao pode represar a conversa
+      // de outra.
+      expect(ordem).toEqual([
+        'entrou:devagar',
+        'entrou:rapida',
+        'saiu:rapida',
+        'saiu:devagar',
+      ]);
+    });
+
+    /**
+     * QUEM ESPERA TEM DE VER "DIGITANDO", e por isso a fila mora DENTRO do
+     * `comDigitando`. Do lado de fora, a segunda mensagem ficaria em
+     * silencio durante toda a espera e a resposta chegaria do nada — o
+     * mesmo sintoma que o indicador existe para evitar.
+     */
+    it('quem espera na fila ja ve digitando', async () => {
+      identificarAdmin.execute.mockResolvedValue(ADMIN);
+
+      let digitandoQuandoASegundaEsperava = 0;
+      canalGestao.execute.mockImplementation(async (m: { texto: string }) => {
+        if (m.texto === 'primeira') {
+          await new Promise((r) => setTimeout(r, 20));
+          digitandoQuandoASegundaEsperava =
+            whatsapp.iniciarDigitando.mock.calls.length;
+        }
+        return { resposta: 'ok', motivo: 'conversa' };
+      });
+
+      await Promise.all([
+        useCase.execute({ de: '558586467241@c.us', texto: 'primeira' }),
+        useCase.execute({ de: '558586467241@c.us', texto: 'segunda' }),
+      ]);
+
+      // DOIS: o da primeira, em atendimento, e o da segunda, que ainda
+      // esperava a vez.
+      expect(digitandoQuandoASegundaEsperava).toBe(2);
+    });
+
+    /**
+     * A TRANSCRICAO ENTRA NA FILA, e isto e o coracao do incidente: fora
+     * dela, cinco audios continuariam virando cinco transcricoes pagas em
+     * paralelo, mesmo com os canais em serie.
+     */
+    it('a transcricao do audio acontece dentro da fila', async () => {
+      identificarAdmin.execute.mockResolvedValue(ADMIN);
+      whatsapp.baixarMidia.mockResolvedValue({
+        conteudo: Buffer.from('ogg'),
+        mimetype: 'audio/ogg',
+      });
+
+      const ordem: string[] = [];
+      transcricao.transcrever.mockImplementation(async () => {
+        ordem.push('transcreveu');
+        await new Promise((r) => setTimeout(r, 5));
+        return 'como foi a semana?';
+      });
+      canalGestao.execute.mockImplementation(async () => {
+        ordem.push('canal');
+        return { resposta: 'ok', motivo: 'conversa' };
+      });
+
+      const audio = {
+        de: '558586467241@c.us',
+        texto: '',
+        audio: { url: 'http://x/a.ogg', mimetype: 'audio/ogg', segundos: 5 },
+      };
+
+      await Promise.all([useCase.execute(audio), useCase.execute(audio)]);
+
+      expect(ordem).toEqual(['transcreveu', 'canal', 'transcreveu', 'canal']);
+    });
+
+    /**
+     * DESCONHECIDO NAO ENTRA NA FILA, e nao e economia: a fila mora dentro
+     * do `comDigitando`, que mora depois do reconhecimento. Se um dia ela
+     * subir para a borda, este teste cai — e e isso que ele existe para
+     * fazer, porque na borda a espera viraria "digitando" para quem sondasse
+     * o numero.
+     */
+    it('remetente desconhecido nao e enfileirado', async () => {
+      const r = await useCase.execute({
+        de: '5511999999999@c.us',
+        texto: 'oi',
+      });
+
+      expect(r.motivo).toBe('ignorado_remetente_desconhecido');
+      expect(whatsapp.iniciarDigitando).not.toHaveBeenCalled();
+    });
+  });
+
 });
 
 /**
@@ -2009,6 +2158,10 @@ describe('RotearMensagemInternaUseCase — a conversa do Yerlon, de ponta a pont
       }),
       enviarTexto: jest.fn().mockResolvedValue(undefined),
       enviarImagem: jest.fn().mockResolvedValue(undefined),
+      // 04/12 — o indicador passou a cobrir o turno INTEIRO, inclusive o
+      // caminho do catalogo: ele liga antes de resolver o texto.
+      iniciarDigitando: jest.fn(),
+      pararDigitando: jest.fn(),
     };
 
     // O tratamento pela IA fica PRESO ate o teste soltar: e o intervalo em
@@ -2173,7 +2326,12 @@ describe('RotearMensagemInternaUseCase — a consulta do Lucas, de ponta a ponta
         mime: 'image/png',
       }),
     };
-    const whatsapp = { enviarImagem: jest.fn().mockResolvedValue(undefined) };
+    const whatsapp = {
+      enviarImagem: jest.fn().mockResolvedValue(undefined),
+      // 04/12 — o indicador cobre o turno inteiro, o do catalogo tambem.
+      iniciarDigitando: jest.fn(),
+      pararDigitando: jest.fn(),
+    };
 
     const canalCatalogo = new ProcessarFotoCatalogoUseCase(
       catalogos as never,
@@ -2200,7 +2358,9 @@ describe('RotearMensagemInternaUseCase — a consulta do Lucas, de ponta a ponta
       { execute: jest.fn() } as never,
       canalCatalogo,
       new RecepcionarUseCase(new RecepcaoService()),
-      {} as never,
+      // O canal do roteador: so o indicador, que desde 04/12 cobre o turno
+      // inteiro — o do catalogo tambem.
+      { iniciarDigitando: jest.fn(), pararDigitando: jest.fn() } as never,
       { transcrever: jest.fn(), disponivel: () => true },
       new MemoriaDeGrupoService(),
       { ler: jest.fn() } as never,

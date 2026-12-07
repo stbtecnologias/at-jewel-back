@@ -178,6 +178,117 @@ describe('LimiteDeEnvioService', () => {
     }
   });
 
+  /**
+   * ======================================================================
+   * A RESPOSTA DIRETA NAO E RECUSAVEL PELO TETO POR DESTINO — 04/12/2026.
+   *
+   * O INCIDENTE: a gestao confirmou um recado e a Anastasia nunca respondeu
+   * de novo. Muda para tudo, SO para ela, com todo mundo sendo atendido
+   * normalmente, e so voltou com o reinicio do container.
+   *
+   * Era este servico. O teto conta MENSAGEM, e uma resposta vale muitas:
+   * cada foto e uma mensagem, a lista inteira vale tres. Batidos os trinta,
+   * TODA resposta para aquele chat passou a ser recusada, e o erro morria
+   * num log inalcancavel.
+   *
+   * O QUE O TETO GUARDA e disparo em lote ACIDENTAL — laco, fila represada,
+   * retry sem fim. Uma resposta e no maximo UMA por mensagem recebida: nao
+   * tem como virar laco, entao nao e o risco que o teto existe para cobrir.
+   *
+   * O TETO POR NUMERO CONTINUA VALENDO PARA ELA. Aquele e a rede global, e
+   * chegar nele significa que alguma coisa esta de fato em laco.
+   * ======================================================================
+   */
+  describe('a resposta direta a uma mensagem', () => {
+    it('passa mesmo com o teto por destino estourado', () => {
+      const s = new LimiteDeEnvioService(
+        configCom({ WHATSAPP_LIMITE_POR_DESTINO: '1' }),
+      );
+      s.registrar('5585@c.us', 'default', T0);
+
+      expect(() =>
+        s.registrar('5585@c.us', 'default', T0, 'RESPOSTA'),
+      ).not.toThrow();
+    });
+
+    // O CONTADOR CONTINUA DIZENDO A VERDADE: isentar nao e deixar de contar.
+    // E ele que alimenta o teto por numero e o diagnostico.
+    it('CONTA — o avulso seguinte continua recusado', () => {
+      const s = new LimiteDeEnvioService(
+        configCom({ WHATSAPP_LIMITE_POR_DESTINO: '2' }),
+      );
+      s.registrar('5585@c.us', 'default', T0, 'RESPOSTA');
+      s.registrar('5585@c.us', 'default', T0, 'RESPOSTA');
+
+      expect(() => s.registrar('5585@c.us', 'default', T0)).toThrow(
+        LimiteDeEnvioExcedido,
+      );
+    });
+
+    it('ainda respeita o teto por NUMERO', () => {
+      const s = new LimiteDeEnvioService(
+        configCom({
+          WHATSAPP_LIMITE_POR_DESTINO: '99',
+          WHATSAPP_LIMITE_POR_NUMERO: '1',
+        }),
+      );
+      s.registrar('5585@c.us', 'default', T0, 'RESPOSTA');
+
+      expect(() =>
+        s.registrar('5586@c.us', 'default', T0, 'RESPOSTA'),
+      ).toThrow(LimiteDeEnvioExcedido);
+    });
+
+    it('o avulso continua bloqueado como antes', () => {
+      const s = new LimiteDeEnvioService(
+        configCom({ WHATSAPP_LIMITE_POR_DESTINO: '1' }),
+      );
+      s.registrar('5585@c.us', 'default', T0);
+
+      expect(() => s.registrar('5585@c.us', 'default', T0)).toThrow();
+    });
+  });
+
+  // O ESCOPO ESTA NO ERRO porque quem chama precisa dele para o evento: sem
+  // ele, 'teto batido' nao diz se foi o chat de uma pessoa ou o chip inteiro
+  // — e sao gravidades diferentes. Ver `resposta_nao_enviada`.
+  it('o erro diz o ESCOPO do teto que bateu', () => {
+    const porDestino = new LimiteDeEnvioService(
+      configCom({ WHATSAPP_LIMITE_POR_DESTINO: '1' }),
+    );
+    porDestino.registrar('5585@c.us', 'default', T0);
+
+    const porNumero = new LimiteDeEnvioService(
+      configCom({
+        WHATSAPP_LIMITE_POR_DESTINO: '99',
+        WHATSAPP_LIMITE_POR_NUMERO: '1',
+      }),
+    );
+    porNumero.registrar('5585@c.us', 'default', T0);
+
+    expect(() => porDestino.registrar('5585@c.us', 'default', T0)).toThrow(
+      expect.objectContaining({ escopo: 'DESTINO' }),
+    );
+    expect(() => porNumero.registrar('5586@c.us', 'default', T0)).toThrow(
+      expect.objectContaining({ escopo: 'NUMERO' }),
+    );
+  });
+
+  // NOVENTA DESDE 04/12/2026 — pedido dele: *"aumenta de 30 para 90 a
+  // mensagem.. para ficar com folga"*. Trinta foi escolhido quando a
+  // resposta era uma mensagem; hoje uma consulta com dez fotos vale onze.
+  it('o padrao por destino e 90', () => {
+    const s = new LimiteDeEnvioService(configCom({}));
+
+    // Noventa passam; o nonagesimo primeiro e que bate — o mesmo contrato do
+    // teste de cima, 'deixa passar ate o limite e bloqueia o seguinte'.
+    for (let i = 0; i < 90; i++) {
+      expect(() => s.registrar('5585@c.us', 'default', T0 + i)).not.toThrow();
+    }
+    expect(() => s.registrar('5585@c.us', 'default', T0 + 90)).toThrow(
+      LimiteDeEnvioExcedido,
+    );
+  });
   it('`limpar` destrava sem precisar de restart', () => {
     const s = new LimiteDeEnvioService(
       configCom({ WHATSAPP_LIMITE_POR_DESTINO: '1' }),

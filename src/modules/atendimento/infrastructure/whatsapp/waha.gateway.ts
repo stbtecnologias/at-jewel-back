@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LimiteDeEnvioService } from '../../application/limite-de-envio.service';
+import type { TipoDeEnvio } from '../../application/limite-de-envio.service';
 import { SessoesDaCasaService } from '../../application/sessoes-da-casa.service';
 import type { AgenteDaCasa } from '../../domain/agente-da-casa';
 import type { IWhatsappGateway } from '../../domain/ports/whatsapp-gateway.port';
@@ -248,6 +249,7 @@ export class WahaGateway implements IWhatsappGateway {
     chatId: string,
     texto: string,
     agente: AgenteDaCasa = 'ANASTASIA',
+    tipo: TipoDeEnvio = 'AVULSO',
   ): Promise<void> {
     const baseUrl = this.config.get<string>('WAHA_BASE_URL');
     const apiKey = this.config.get<string>('WAHA_API_KEY');
@@ -266,7 +268,7 @@ export class WahaGateway implements IWhatsappGateway {
     //
     // Depois da guarda de configuracao de proposito: sem WAHA nada e enviado,
     // e contar tentativa que nao saiu encheria a janela a toa.
-    this.limite.registrar(chatId, session);
+    this.limite.registrar(chatId, session, undefined, tipo);
 
     const url = `${baseUrl.replace(/\/$/, '')}/api/sendText`;
     const resp = await fetch(url, {
@@ -294,6 +296,7 @@ export class WahaGateway implements IWhatsappGateway {
     mime: string,
     legenda: string,
     agente: AgenteDaCasa = 'ANASTASIA',
+    tipo: TipoDeEnvio = 'AVULSO',
   ): Promise<void> {
     const baseUrl = this.config.get<string>('WAHA_BASE_URL');
     const apiKey = this.config.get<string>('WAHA_API_KEY');
@@ -308,7 +311,7 @@ export class WahaGateway implements IWhatsappGateway {
 
     // Imagem conta no MESMO teto do texto: para a Meta e uma mensagem, e o
     // que dispara bloqueio e o volume, nao o formato.
-    this.limite.registrar(chatId, session);
+    this.limite.registrar(chatId, session, undefined, tipo);
 
     const url = `${baseUrl.replace(/\/$/, '')}/api/sendImage`;
     const resp = await fetch(url, {
@@ -355,6 +358,7 @@ export class WahaGateway implements IWhatsappGateway {
     nome: string,
     legenda: string,
     agente: AgenteDaCasa = 'ANASTASIA',
+    tipo: TipoDeEnvio = 'AVULSO',
   ): Promise<void> {
     const baseUrl = this.config.get<string>('WAHA_BASE_URL');
     const apiKey = this.config.get<string>('WAHA_API_KEY');
@@ -368,7 +372,7 @@ export class WahaGateway implements IWhatsappGateway {
     }
 
     // MESMO TETO do texto e da imagem: para a Meta e uma mensagem.
-    this.limite.registrar(chatId, session);
+    this.limite.registrar(chatId, session, undefined, tipo);
 
     const url = `${baseUrl.replace(/\/$/, '')}/api/sendFile`;
     const resp = await fetch(url, {
@@ -507,4 +511,3 @@ export class WahaGateway implements IWhatsappGateway {
     }
   }
 }
-

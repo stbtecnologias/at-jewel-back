@@ -1,3 +1,5 @@
+import type { TipoDeEnvio } from '../../application/limite-de-envio.service';
+
 import type { AgenteDaCasa } from '../agente-da-casa';
 
 // Porta que abstrai o gateway de WhatsApp (implementada via WAHA na infra).
@@ -15,10 +17,16 @@ export interface IWhatsappGateway {
    *   ela pode responder, senao a resposta dela cai no canal errado e ouve
    *   "me chama no outro numero".
    */
+  /**
+   * `tipo`: RESPOSTA quando isto e o que a agente devolve a uma mensagem que
+   * acabou de chegar. Omitido, vale AVULSO — ver `TipoDeEnvio`, que explica
+   * por que a distincao existe e o que ela muda no teto de envio.
+   */
   enviarTexto(
     chatId: string,
     texto: string,
     agente?: AgenteDaCasa,
+    tipo?: TipoDeEnvio,
   ): Promise<void>;
 
   /**
@@ -34,6 +42,7 @@ export interface IWhatsappGateway {
     mime: string,
     legenda: string,
     agente?: AgenteDaCasa,
+    tipo?: TipoDeEnvio,
   ): Promise<void>;
 
   /**
@@ -70,6 +79,7 @@ export interface IWhatsappGateway {
     nome: string,
     legenda: string,
     agente?: AgenteDaCasa,
+    tipo?: TipoDeEnvio,
   ): Promise<void>;
 
   /**

@@ -16,6 +16,7 @@ import {
   ProcessarMensagemInternaUseCase,
   type AudioInterno,
 } from './processar-mensagem-interna.use-case';
+import { FilaPorPessoaService } from '../fila-por-pessoa.service';
 import { MemoriaConversaService } from '../memoria-conversa.service';
 import { ProcessarMensagemGestaoUseCase } from './processar-mensagem-gestao.use-case';
 import { LeitorDeArquivoService } from '../leitor-de-arquivo.service';
@@ -179,6 +180,24 @@ export interface RespostaDoCanal {
 }
 
 /**
+ * Quem o reconhecimento achou — o que `atender` precisa saber sem ter de
+ * perguntar de novo.
+ *
+ * Os tipos saem dos proprios use cases de busca: repetir a forma do
+ * registro de vendedora e de admin aqui seria uma segunda verdade para
+ * manter.
+ */
+type Reconhecida = {
+  msg: MensagemDoCanal;
+  telefone: string;
+  vendedora: Awaited<ReturnType<BuscarVendedoraPorWhatsappUseCase['execute']>>;
+  admin: Awaited<ReturnType<BuscarAdminPorTelefoneUseCase['execute']>>;
+  doCatalogo: Awaited<ReturnType<BuscarAdminPorTelefoneUseCase['execute']>>;
+  /** `undefined` = ainda nao resolvi; `null` = tinha audio e nao deu. */
+  textoResolvido: string | null | undefined;
+};
+
+/**
  * Quem esta falando comigo — e, a partir disso, qual agente responde.
  *
  * ==========================================================================
@@ -252,6 +271,13 @@ export class RotearMensagemInternaUseCase {
     //
     // NO FIM DA LISTA pela mesma regra escrita acima.
     private readonly promptDeImagem: PromptDeImagemUseCase,
+    // UMA PESSOA DE CADA VEZ — 04/12/2026. Ver `atender`.
+    //
+    // COM PADRAO, e nao por preguica: sao nove testes que constroem este use
+    // case a mao, e a fila nao e uma dependencia que algum deles queira
+    // dublar — eles querem a de verdade, que e o que prova a serializacao.
+    // Em producao o Nest injeta a registrada no modulo, como as outras.
+    private readonly fila: FilaPorPessoaService = new FilaPorPessoaService(),
   ) {}
 
   async execute(msg: MensagemDoCanal): Promise<RespostaDoCanal> {
@@ -440,13 +466,18 @@ export class RotearMensagemInternaUseCase {
     // segue preservada: nenhum deles faz lookup antes de ser verdade.
     // ---------------------------------------------------------------------
     const noCatalogo = msg.agente !== 'ANASTASIA';
-    const esperandoCatalogo = noCatalogo && this.canalCatalogo.temFotoEsperando(msg.de);
-    const esperandoCodigo = noCatalogo && this.canalCatalogo.temCodigoEsperando(msg.de);
-    const esperandoConsulta = noCatalogo && this.canalCatalogo.esperandoConsulta(msg.de);
-    const fotoComFalha = noCatalogo && this.canalCatalogo.temFotoComFalha(msg.de);
+    const esperandoCatalogo =
+      noCatalogo && this.canalCatalogo.temFotoEsperando(msg.de);
+    const esperandoCodigo =
+      noCatalogo && this.canalCatalogo.temCodigoEsperando(msg.de);
+    const esperandoConsulta =
+      noCatalogo && this.canalCatalogo.esperandoConsulta(msg.de);
+    const fotoComFalha =
+      noCatalogo && this.canalCatalogo.temFotoComFalha(msg.de);
     // Desde o RF31 a foto entra crua e o tratamento virou pedido — entao uma
     // foto guardada ha pouco faz o canal escutar o "trata" que pode vir.
-    const fotoTratavel = noCatalogo && this.canalCatalogo.temFotoTratavel(msg.de);
+    const fotoTratavel =
+      noCatalogo && this.canalCatalogo.temFotoTratavel(msg.de);
 
     // O CATALOGO ESTA NO MEIO DE ALGUMA COISA? So isso decide se a deducao
     // pode usar a peca da conversa quando a frase nao traz codigo: com o
@@ -524,7 +555,9 @@ export class RotearMensagemInternaUseCase {
       }
     }
 
-    const comandoDeFoto = FotosDePecaPeloWhatsappUseCase.pareceComando(msg.texto);
+    const comandoDeFoto = FotosDePecaPeloWhatsappUseCase.pareceComando(
+      msg.texto,
+    );
     const falaDeFotoDePeca =
       FotosDePecaPeloWhatsappUseCase.pareceSobreFotoDePeca(msg.texto);
     if (comandoDeFoto || falaDeFotoDePeca) {
@@ -824,6 +857,55 @@ export class RotearMensagemInternaUseCase {
       return this.desviar('ANASTASIA', admin!.nome ?? '');
     }
 
+    // ====================================================================
+    // DAQUI PARA BAIXO, UMA PESSOA DE CADA VEZ — 04/12/2026.
+    //
+    // O "digitando" POR FORA e a fila POR DENTRO, e essa ordem e a peca:
+    // quem espera a vez ve "digitando" durante a espera, em vez de
+    // silencio seguido de uma resposta que chega do nada.
+    //
+    // E AQUI, E NAO NA BORDA, pela mesma razao que o indicador mora aqui:
+    // a fila so pega quem foi RECONHECIDO. Na borda, a espera de dois
+    // webhooks simultaneos acenderia "digitando" para quem estivesse
+    // sondando o numero — exatamente o que o silencio acima existe para
+    // nao dar.
+    //
+    // A TRANSCRICAO ENTROU JUNTO, e nao por simetria: ela e a parte lenta
+    // e PAGA do turno, e acontece na primeira linha de `atender`. Do lado
+    // de fora, cinco audios continuariam virando cinco transcricoes em
+    // paralelo mesmo com os canais em serie — que foi o incidente.
+    // ====================================================================
+    return this.comDigitando(msg, () =>
+      this.fila.enfileirar(msg.de, () =>
+        this.atender({
+          msg,
+          telefone,
+          vendedora,
+          admin,
+          doCatalogo,
+          textoResolvido,
+        }),
+      ),
+    );
+  }
+
+  /**
+   * O TURNO DE QUEM JA FOI RECONHECIDO: resolver o texto (transcrever, se
+   * for audio), decidir o caminho e responder.
+   *
+   * Separado de `execute` em 04/12/2026 para caber inteiro dentro da fila
+   * por pessoa — nao e uma camada nova, e o mesmo trecho com um nome. O
+   * reconhecimento e os desvios ficaram do outro lado de proposito: eles
+   * sao consultas indexadas e nao podem esperar na fila de ninguem.
+   */
+  private async atender({
+    msg,
+    telefone,
+    vendedora,
+    admin,
+    doCatalogo,
+    textoResolvido,
+  }: Reconhecida): Promise<RespostaDoCanal> {
     let texto =
       textoResolvido !== undefined
         ? textoResolvido
@@ -1065,9 +1147,10 @@ export class RotearMensagemInternaUseCase {
     // em silencio por um canal que nao sabe ler arquivo.
     // ---------------------------------------------------------------------
     if (msg.documento) {
-      const doArquivo = await this.comDigitando(msg, () =>
-        this.lerDocumento(msg, admin, vendedora?.nome),
-      );
+      // SEM `comDigitando` AQUI: o turno inteiro ja esta dentro de um,
+      // ligado antes da transcricao. Aninhar outro faria o `finally` do de
+      // dentro apagar o indicador no meio do turno.
+      const doArquivo = await this.lerDocumento(msg, admin, vendedora?.nome);
       if (doArquivo.resposta !== undefined) return doArquivo.resposta;
       if (doArquivo.texto) texto = doArquivo.texto;
     }
@@ -1080,15 +1163,11 @@ export class RotearMensagemInternaUseCase {
       // O `gestao` VAI JUNTO quando a MESMA pessoa tambem gerencia — e o
       // caso da Nathalia, gerente de vendas e vendedora com um numero so.
       // Vazio para quase todo mundo, e ai nada muda.
-      return this.comDigitando(msg, () =>
-        this.canalVendedora.execute({
-          de: msg.de,
-          texto,
-          ...(admin
-            ? { gestao: { usuarioId: admin.id, role: admin.role } }
-            : {}),
-        }),
-      );
+      return this.canalVendedora.execute({
+        de: msg.de,
+        texto,
+        ...(admin ? { gestao: { usuarioId: admin.id, role: admin.role } } : {}),
+      });
     }
 
     // O ID vai junto: e a chave da memoria de conversa dele. Telefone nao
@@ -1098,28 +1177,26 @@ export class RotearMensagemInternaUseCase {
     // ver tudo igual. Quem gerencia as vendedoras (GERENTE_VENDAS) recebe as
     // mesmas 17 ferramentas, mas nenhuma delas fala da loja em dinheiro — ver
     // `MensagemGestao.role`.
-    return this.comDigitando(msg, () =>
-      this.canalGestao.execute({
-        usuarioId: admin!.id,
-        nome: admin!.nome,
-        role: admin!.role,
-        // ----------------------------------------------------------------
-        // NO GRUPO, A CONVERSA E DO GRUPO — 30/09/2026.
-        //
-        // Sem isto, cada pessoa teria o proprio fio e "e das outras?" do
-        // segundo a falar chegaria sem o assunto do primeiro. A conversa de
-        // um grupo e uma so, e todos a leem.
-        //
-        // E NAO VAZA NADA: tudo que entra nesta memoria ja esta escrito no
-        // grupo, visivel para os mesmos olhos. O que continua sendo por
-        // pessoa e o ESCOPO da resposta — o `role` acima e de quem
-        // mencionou.
-        // ----------------------------------------------------------------
-        ...(msg.grupo ? { conversaId: `grupo:${msg.de}` } : {}),
-        ...(msg.grupo ? { contexto: this.contextoDoGrupo(msg) } : {}),
-        texto,
-      }),
-    );
+    return this.canalGestao.execute({
+      usuarioId: admin!.id,
+      nome: admin!.nome,
+      role: admin!.role,
+      // ----------------------------------------------------------------
+      // NO GRUPO, A CONVERSA E DO GRUPO — 30/09/2026.
+      //
+      // Sem isto, cada pessoa teria o proprio fio e "e das outras?" do
+      // segundo a falar chegaria sem o assunto do primeiro. A conversa de
+      // um grupo e uma so, e todos a leem.
+      //
+      // E NAO VAZA NADA: tudo que entra nesta memoria ja esta escrito no
+      // grupo, visivel para os mesmos olhos. O que continua sendo por
+      // pessoa e o ESCOPO da resposta — o `role` acima e de quem
+      // mencionou.
+      // ----------------------------------------------------------------
+      ...(msg.grupo ? { conversaId: `grupo:${msg.de}` } : {}),
+      ...(msg.grupo ? { contexto: this.contextoDoGrupo(msg) } : {}),
+      texto,
+    });
   }
 
   /**

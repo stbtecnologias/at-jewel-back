@@ -49,6 +49,7 @@ import { ProcessarRelatoVendedoraUseCase } from './application/use-cases/process
 import { FerramentasGestaoService } from './application/ferramentas-gestao.service';
 import { FerramentasVendedoraService } from './application/ferramentas-vendedora.service';
 import { MemoriaConversaService } from './application/memoria-conversa.service';
+import { FilaPorPessoaService } from './application/fila-por-pessoa.service';
 import { MemoriaDeGrupoService } from './application/memoria-de-grupo.service';
 import { SessaoCatalogoService } from './application/sessao-catalogo.service';
 import { RecepcaoService } from './application/recepcao.service';
@@ -175,6 +176,8 @@ import { AnalisarTomUseCase } from '../atendimento/application/analisar-tom.use-
     // Memoria de conversa dos DOIS canais. Singleton do Nest — uma instancia
     // para o processo inteiro, que e onde o Map vive.
     MemoriaConversaService,
+    // Uma pessoa de cada vez (04/12/2026) — ver `RotearMensagemInternaUseCase.atender`.
+    FilaPorPessoaService,
     MemoriaDeGrupoService,
     FerramentasGestaoService,
     FerramentasVendedoraService,
