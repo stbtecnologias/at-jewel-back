@@ -34,3 +34,4 @@ Thumbs.db
 # Os arquivos que a conferencia de relatorios escreve para alguem OLHAR.
 # Sao gerados do banco, mudam a cada rodada e levam dado de cliente.
 tmp/
+.superpowers/

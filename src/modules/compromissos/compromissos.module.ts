@@ -1,0 +1,31 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { COMPROMISSOS_REPOSITORY } from './domain/ports/injection-tokens';
+import { CompromissoOrmEntity } from './infrastructure/database/typeorm/entities/compromisso.orm-entity';
+import { CompromissosRepository } from './infrastructure/database/typeorm/repositories/compromissos.repository';
+
+/**
+ * A agenda de trabalho, em modulo proprio — 08/12/2026.
+ *
+ * ==========================================================================
+ * SO IMPORTA FOLHAS, pela razao do `LembretesModule`.
+ *
+ * O `AgentesModule` importa o `AtendimentosModule`, e os dois canais vao
+ * precisar desta agenda. Se ela importasse qualquer um deles, fecharia ciclo e
+ * o Nest recusa. Entao aqui entram apenas TypeORM e, quando o relogio chegar,
+ * `AuthModule`, `VendedorasModule` e `WhatsappGatewayModule` — que nao
+ * importam nada de volta.
+ * ==========================================================================
+ *
+ * A entidade entra pelo `autoLoadEntities` do `app.module`, que e a rede de
+ * seguranca criada justamente para nao repetir o "No metadata for X" de
+ * Role/RolePermission/AgentePrompt.
+ */
+@Module({
+  imports: [TypeOrmModule.forFeature([CompromissoOrmEntity])],
+  providers: [
+    { provide: COMPROMISSOS_REPOSITORY, useClass: CompromissosRepository },
+  ],
+  exports: [COMPROMISSOS_REPOSITORY],
+})
+export class CompromissosModule {}

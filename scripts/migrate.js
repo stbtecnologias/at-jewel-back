@@ -172,6 +172,10 @@ const MANIFESTO = {
   // 82 nao cria objeto: muda a ESCALA de uma coluna que ja existe. O marcador
   // e a propria escala — `coluna` diria "existe" antes e depois da migracao.
   '82_valor_unitario_com_rateio.sql':         { tipo: 'consulta', alvo: "SELECT 1 FROM information_schema.columns WHERE table_name = 'movimentacoes_itens' AND column_name = 'valor_unitario' AND numeric_scale = 6" },
+  // O CHECK, e nao a tabela. Os dois provariam a 83 — mas a tabela passaria
+  // o verify com a invariante AUSENTE, e e dela que o codigo depende sem
+  // conferir: havendo atendimento, a cobranca e a dele, e so existe UMA.
+  '83_compromissos.sql':                     { tipo: 'constraint', alvo: 'ck_compromissos_cobranca_nao_duplica' },
 };
 
 // ---------------------------------------------------------------------------

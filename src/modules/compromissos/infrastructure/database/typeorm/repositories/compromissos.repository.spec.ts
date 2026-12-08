@@ -1,0 +1,126 @@
+import {
+  comQuemDaLinha,
+  donoNoWhere,
+  nomeDoComQuem,
+} from './compromissos.repository';
+import type { CompromissoOrmEntity } from '../entities/compromisso.orm-entity';
+
+/**
+ * ===========================================================================
+ * O QUE ESTE ARQUIVO PROTEGE, E O QUE ELE NAO ALCANCA.
+ *
+ * A casa nao tem teste contra banco: toda spec e unitaria. Entao o SQL dos
+ * dois chapeus foi provado UMA VEZ contra a base local, em 08/12/2026, com um
+ * vinculo temporario numa vendedora inativa (e desfeito logo depois):
+ *
+ *   perguntando como USUARIO   -> achou as duas linhas
+ *   perguntando como VENDEDORA -> achou as duas linhas
+ *   a gerente, recortando por `vendedora_id` -> achou as duas
+ *
+ * O que fica aqui e o que uma edicao futura pode quebrar calada: os QUATRO
+ * ramos do `donoNoWhere` (tirar um faria metade da agenda desaparecer de um
+ * dos chapeus) e a reconstrucao do COM QUEM, onde mora a decisao do SET NULL.
+ * ===========================================================================
+ */
+
+const linha = (p: Partial<CompromissoOrmEntity> = {}): CompromissoOrmEntity =>
+  ({
+    id: 'c1',
+    donoId: null,
+    vendedoraId: 'v1',
+    canal: 'HELENA',
+    tipo: 'VISITA',
+    quando: new Date('2026-12-09T15:00:00-03:00'),
+    clienteId: null,
+    leadId: null,
+    fornecedorId: null,
+    comQuemTexto: null,
+    assunto: null,
+    lugar: null,
+    estado: 'MARCADO',
+    notificarEm: null,
+    notificadoEm: null,
+    cobrarEm: null,
+    cobradoEm: null,
+    relato: null,
+    atendimentoId: null,
+    criadoPor: null,
+    criadoEm: new Date(),
+    atualizadoEm: new Date(),
+    ...p,
+  }) as CompromissoOrmEntity;
+
+describe('donoNoWhere — a pessoa é uma, os chapéus são dois', () => {
+  /* ESTE É O TESTE. Tirar um ramo esconde metade da agenda. */
+  it('alcança os dois chapéus nos dois sentidos', () => {
+    const sql = donoNoWhere('c');
+
+    expect(sql).toContain('c.admin_user_id = :donoId');
+    expect(sql).toContain('c.vendedora_id = :donoId');
+    expect(sql).toMatch(/v2\.admin_user_id = :donoId/);
+    expect(sql).toMatch(/v3\.id = :donoId/);
+  });
+
+  it('o UPDATE não tem alias, e o fragmento acompanha', () => {
+    // No Postgres o UPDATE do TypeORM sai sem alias; um fragmento com `c.`
+    // ali derruba a consulta em tempo de execução, não de compilação.
+    const sql = donoNoWhere('');
+
+    expect(sql).toContain('admin_user_id = :donoId');
+    expect(sql).not.toContain('c.');
+  });
+
+  it('o parâmetro é um só — nenhum ramo inventa nome novo', () => {
+    const nomes = donoNoWhere('c').match(/:[a-zA-Z]+/g) ?? [];
+
+    expect(new Set(nomes)).toEqual(new Set([':donoId']));
+  });
+});
+
+describe('comQuemDaLinha — o nome sobrevive ao cadastro', () => {
+  it('cliente: o id manda, e o nome vem do texto guardado', () => {
+    expect(
+      comQuemDaLinha(linha({ clienteId: 'cl1', comQuemTexto: 'Rosangela' })),
+    ).toEqual({ tipo: 'CLIENTE', id: 'cl1', nome: 'Rosangela' });
+  });
+
+  it('fornecedor leva o lugar junto', () => {
+    expect(
+      comQuemDaLinha(
+        linha({ fornecedorId: 'f1', comQuemTexto: 'Safira', lugar: 'Rua X, 10 — Belém' }),
+      ),
+    ).toEqual({
+      tipo: 'FORNECEDOR',
+      id: 'f1',
+      nome: 'Safira',
+      lugar: 'Rua X, 10 — Belém',
+    });
+  });
+
+  /* ESTE É O TESTE do SET NULL: cadastro que sai não emudece a agenda. */
+  it('cadastro removido deixa o id nulo, e o compromisso ainda diz com quem era', () => {
+    expect(
+      comQuemDaLinha(linha({ fornecedorId: null, comQuemTexto: 'Safira' })),
+    ).toEqual({ tipo: 'TEXTO', nome: 'Safira' });
+  });
+
+  it('sem id e sem nome é com NINGUÉM — e isso é um caso legítimo, não falta de dado', () => {
+    expect(comQuemDaLinha(linha())).toEqual({ tipo: 'NINGUEM' });
+  });
+});
+
+describe('nomeDoComQuem — o que vai para com_quem_texto', () => {
+  it('guarda o nome mesmo quando há id ao lado', () => {
+    expect(nomeDoComQuem({ tipo: 'CLIENTE', id: 'cl1', nome: 'Rosangela' })).toBe(
+      'Rosangela',
+    );
+  });
+
+  it('com NINGUÉM não guarda nada', () => {
+    expect(nomeDoComQuem({ tipo: 'NINGUEM' })).toBeNull();
+  });
+
+  it('nome só de espaços não vira nome', () => {
+    expect(nomeDoComQuem({ tipo: 'TEXTO', nome: '   ' })).toBeNull();
+  });
+});
