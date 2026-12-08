@@ -44,6 +44,43 @@ describe('referência é a palavra da casa', () => {
     texto: readFileSync(require.resolve(caminho), 'utf8'),
   }));
 
+  /**
+   * ==========================================================================
+   * A LINHA DA PEÇA TAMBÉM FALA — nos DOIS canais.
+   *
+   * A tabela diz "Referência" na coluna, mas o que o MODELO lê é a `linha`
+   * que a ferramenta devolve, e é a palavra dela que ele repete. Com a linha
+   * dizendo "— código AN24084" a agente responde "o código é AN24084" na
+   * mesma mensagem em que a tabela embaixo diz Referência: é a metade que
+   * desmente a outra, que é exatamente o motivo pelo qual a abordagem só-de-
+   * prompt foi recusada no desenho.
+   *
+   * O CANAL DA VENDEDORA é o do pedido — "hoje elas não têm a palavra código
+   * no dia a dia" —, então ele não podia ficar de fora.
+   *
+   * E o `codigoErp` de CLIENTE, nas outras listas dos mesmos arquivos,
+   * continua "código": é outro código, e o pedido não é sobre ele.
+   * ==========================================================================
+   */
+  it('a linha da peça diz referência nos dois canais', () => {
+    const CANAIS = [
+      '../../modules/atendimentos/application/ferramentas-gestao.service.ts',
+      '../../modules/atendimentos/application/ferramentas-vendedora.service.ts',
+    ];
+    for (const caminho of CANAIS) {
+      const texto = readFileSync(require.resolve(caminho), 'utf8');
+      // a linha da PEÇA é a de `p.`; a do cliente é `c.` e fica como está
+      expect({ caminho, acha: /— código \${p./.test(texto) }).toEqual({
+        caminho,
+        acha: false,
+      });
+      expect({ caminho, usa: texto.includes('REFERENCIA_TERMO') }).toEqual({
+        caminho,
+        usa: true,
+      });
+    }
+  });
+
   it('a palavra tem uma fonte só', () => {
     expect(REFERENCIA_ROTULO).toBe('Referência');
     expect(REFERENCIA_TERMO).toBe('referência');
@@ -87,6 +124,10 @@ describe('referência é a palavra da casa', () => {
    *
    * As larguras saem do PRÓPRIO serviço (`larguras`), e não de uma cópia da
    * fórmula: copiar `(peso / soma) * util` para cá seria testar a cópia.
+   *
+   * OS PESOS, SIM, SÃO CÓPIA — e cópia se mantém à mão. Dois dos seis
+   * conjuntos são locais a um método e não há como importá-los. Quem mexer em
+   * peso na produção precisa mexer aqui; o teste não avisa sozinho.
    * ==========================================================================
    */
   const CONJUNTOS_DE_COLUNAS: {
@@ -101,7 +142,7 @@ describe('referência é a palavra da casa', () => {
         { chave: 'peca', titulo: 'Peça', peso: 2.9 },
         { chave: 'codigo', titulo: REFERENCIA_ROTULO, peso: 1, mono: true },
         { chave: 'valor', titulo: 'Valor', peso: 1.1, mono: true },
-        { chave: 'estoque', titulo: 'Saldo', peso: 0.8 },
+        { chave: 'estoque', titulo: 'Estoque', peso: 0.8 },
       ],
     },
     {
@@ -143,8 +184,8 @@ describe('referência é a palavra da casa', () => {
       onde: 'relatorio-de-produtos.use-case.ts — lista de produtos',
       paisagem: false,
       colunas: [
-        { chave: 'codigo', titulo: REFERENCIA_ROTULO, peso: 1.1, mono: true },
-        { chave: 'descricao', titulo: 'Descrição', peso: 3.0 },
+        { chave: 'codigo', titulo: REFERENCIA_ROTULO, peso: 1.2, mono: true },
+        { chave: 'descricao', titulo: 'Descrição', peso: 2.9 },
         { chave: 'categoria', titulo: 'Categoria', peso: 1.1 },
         { chave: 'empresa', titulo: 'Empresa', peso: 1.3 },
         { chave: 'qtd', titulo: 'Qtd', peso: 0.5, mono: true },
@@ -179,6 +220,26 @@ describe('referência é a palavra da casa', () => {
     return larguras[i];
   }
 
+  /**
+   * O AVANÇO VERTICAL depois de desenhar o cabeçalho na caixa real, com as
+   * MESMAS opções do `cabecalhoDaTabela`. Uma linha de 6,5pt avança 7,73pt;
+   * duas, 15,47. É o jeito de perguntar ao pdfkit quantas linhas ele usou.
+   */
+  function avancoNaCaixa(texto: string, caixa: number): number {
+    const doc = new PDFDocument({ size: [595.28, 841.89], margin: 48 });
+    doc.font('Helvetica-Bold').fontSize(6.5);
+    const y = doc.y;
+    doc.text(texto, 56, y, {
+      width: caixa,
+      align: 'left',
+      characterSpacing: 0.8,
+      lineBreak: false,
+    });
+    const avanco = doc.y - y;
+    doc.end();
+    return avanco;
+  }
+
   it('REFERÊNCIA cabe no cabeçalho dos seis conjuntos de colunas', () => {
     // A mesma fonte e corpo do `cabecalhoDaTabela`.
     const doc = new PDFDocument({ size: [595.28, 841.89], margin: 48 });
@@ -194,12 +255,18 @@ describe('referência é a palavra da casa', () => {
         cabe: doc.widthOfString(cabecalho) <= largura - 16,
       }).toEqual({ onde: conjunto.onde, cabe: true });
 
-      // E desenhado de verdade não passa da coluna.
+      // E SAI EM UMA LINHA SÓ — não mais do que a palavra que ele
+      // substituiu. Esta é a asserção que importa: o `cortar` mede SEM
+      // `characterSpacing`, e o desenho é COM, então a palavra pode passar
+      // da caixa sem ganhar reticência nenhuma — e aí o pdfkit quebra, mesmo
+      // com `lineBreak: false`.
       expect({
         onde: conjunto.onde,
-        cabe:
-          doc.widthOfString(cabecalho, { characterSpacing: 0.8 }) <= largura,
-      }).toEqual({ onde: conjunto.onde, cabe: true });
+        avanco: avancoNaCaixa(cabecalho, largura - 16),
+      }).toEqual({
+        onde: conjunto.onde,
+        avanco: avancoNaCaixa('CÓDIGO', largura - 16),
+      });
     }
   });
 });

@@ -60,11 +60,56 @@ describe('o vocabulário da casa nas personas', () => {
   });
 
   /**
-   * Quem diz "referência" é a EQUIPE. Se uma cliente disser, a descrição da
-   * ferramenta já basta — e ensinar o jargão da casa a quem está do lado de
-   * fora é vazar o vocabulário interno para a conversa de venda.
+   * ==========================================================================
+   * A OUTRA REFERÊNCIA SE DECIDE PELA IMAGEM, E NÃO PELA PALAVRA "CATÁLOGO".
+   *
+   * A primeira redação deste bloco, em 07/12, terminava em *"se a frase fala
+   * de capa, de imagem ou de catálogo, não é código de peça"* — e três linhas
+   * acima dava como exemplo de código de peça *"tira a referência AN2568 do
+   * catálogo"*, que é o uso diário do `ajustar_catalogo` e está no objetivo 1
+   * do desenho. A regra anulava o próprio exemplo.
+   *
+   * O preço seria este: a gestora pede *"tira a referência AN2568 do catálogo
+   * 0042"*, a agente responde *"você quer dizer a imagem de capa?"* em vez de
+   * chamar a ferramenta — e a peça fica no PDF que ela vai mandar para as
+   * clientes.
+   *
+   * O que distingue as duas referências é a IMAGEM, não a palavra catálogo.
+   * ==========================================================================
    */
-  it('as personas da CLIENTE ficam de fora', () => {
+  it('a outra referência se decide pela imagem, não pela palavra catálogo', () => {
+    // a referência do marketing, nomeada como IMAGEM
+    expect(VOCABULARIO_DA_CASA).toMatch(/imagem de referência/i);
+    expect(VOCABULARIO_DA_CASA).toMatch(/capa/i);
+
+    // e a peça DENTRO do catálogo dita como peça, com o exemplo que o
+    // objetivo 1 do desenho exige que ela entenda
+    expect(VOCABULARIO_DA_CASA).toMatch(
+      /AN2568 do catálogo.{0,120}é código de peça/is,
+    );
+
+    // a regra NÃO pode pender da palavra catálogo
+    expect(VOCABULARIO_DA_CASA).not.toMatch(
+      /de catálogo, não é código de peça/,
+    );
+  });
+
+  /**
+   * AS TRÊS QUE FICARAM DE FORA — e vale dizer o que elas são, porque o
+   * desenho as chamou de "canais do CLIENTE" e só UMA é:
+   *
+   *  - ANASTASIA_TRIAGEM_SYSTEM atende a cliente NOVA pelo WhatsApp — essa
+   *    sim está do lado de fora, e ensinar o jargão da casa a ela seria
+   *    vazar vocabulário interno para a conversa de venda;
+   *  - ELENA_SYSTEM e ANASTASIA_SYSTEM são do PAINEL (estão em
+   *    AGENTES_PROMPT, com override gravável no banco) e falam com a casa,
+   *    não com a cliente.
+   *
+   * As duas do painel ficaram fora porque o desenho as listou, e porque lá
+   * o prompt é EDITÁVEL por quem usa. Se a Helena do painel tiver de falar
+   * referência também, é decisão do Lucas — não um fato deste teste.
+   */
+  it('as três personas de fora do canal interno ficam sem o bloco', () => {
     for (const [nome, persona] of [
       ['ELENA_SYSTEM', ELENA_SYSTEM],
       ['ANASTASIA_SYSTEM', ANASTASIA_SYSTEM],

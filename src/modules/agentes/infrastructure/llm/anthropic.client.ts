@@ -1791,7 +1791,7 @@ const GESTAO_PDF_CATALOGO_TOOL: Anthropic.Tool = {
     'As fotos ja estao no catalogo e ja trazem o preco na imagem — este PDF nao escreve nada por cima delas. ' +
     'A CAPA E PADRAO: a primeira foto do catalogo abre o PDF com a marca e o nome do catalogo escritos por cima, e a peca continua aparecendo na pagina dela. NAO pergunte nada disso. ' +
     'SE O CATALOGO JA TIVER UMA IMAGEM DE CAPA — aquela que ela mandou dizendo "essa e a capa" —, e essa que abre o PDF, e ela NAO se repete como pagina de peca. ' +
-    'So preencha quando ela PEDIR: "capa" com o CODIGO da peca que ela quer na frente, e "texto_capa" com o que ela quer escrito ("tira o Under 25k e poe News"). ' +
+    'So preencha quando ela PEDIR: "capa" com o CODIGO da peca que ela quer na frente — a REFERENCIA, no jargao dela —, e "texto_capa" com o que ela quer escrito ("tira o Under 25k e poe News"). ' +
     'Voce NAO cria imagem nova: se ela pedir uma capa desenhada, diga que da para escolher uma das fotos como abertura.',
   input_schema: {
     type: 'object',
@@ -1803,7 +1803,7 @@ const GESTAO_PDF_CATALOGO_TOOL: Anthropic.Tool = {
       capa: {
         type: 'string',
         description:
-          'O CODIGO da peca cuja foto abre o PDF, SO se ela escolher outra. Sem isso, e a primeira do catalogo.',
+          'O CODIGO da peca cuja foto abre o PDF — a REFERENCIA, como ela chama —, SO se ela escolher outra. Sem isso, e a primeira do catalogo.',
       },
       texto_capa: {
         type: 'string',
@@ -1851,7 +1851,7 @@ const GESTAO_CRIAR_CATALOGO_TOOL: Anthropic.Tool = {
       usar_ultima_lista: {
         type: 'boolean',
         description:
-          'true quando ela se referir as pecas da ULTIMA lista ("essas", "as que voce listou"). Os codigos saem da lista guardada, inteira — nao os redigite.',
+          'true quando ela se referir as pecas da ULTIMA lista ("essas", "as que voce listou", "essas referencias"). Os codigos — as REFERENCIAS, no jargao dela — saem da lista guardada, inteira: nao os redigite.',
       },
       pecas: {
         type: 'array',

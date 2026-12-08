@@ -101,8 +101,20 @@ export class RelatorioDeProdutosUseCase {
       titulo: 'Lista de Produtos',
       posicao: `Posição em ${agora()}`,
       colunas: [
-        { chave: 'codigo', titulo: REFERENCIA_ROTULO, peso: 1.1, mono: true },
-        { chave: 'descricao', titulo: 'Descrição', peso: 3.0 },
+        {
+          // A PALAVRA MAIS LONGA PEDIU MAIS LARGURA — 08/12/2026, pelo mesmo
+          // motivo do centavo em 28/10. "REFERÊNCIA" desenhada com o
+          // `characterSpacing: 0.8` do cabeçalho pede 49,5pt, e com peso 1.1
+          // a caixa tinha 47,9: o pdfkit QUEBRAVA o cabeçalho em duas linhas
+          // ("REFERÊNCI" e um "A" pendurado), sem reticência nenhuma para
+          // avisar — o `cortar` mede sem o espaçamento e achava que cabia.
+          // Os 0,1 saem da descrição, que é o texto mais folgado da tabela.
+          chave: 'codigo',
+          titulo: REFERENCIA_ROTULO,
+          peso: 1.2,
+          mono: true,
+        },
+        { chave: 'descricao', titulo: 'Descrição', peso: 2.9 },
         { chave: 'categoria', titulo: 'Categoria', peso: 1.1 },
         { chave: 'empresa', titulo: 'Empresa', peso: 1.3 },
         {

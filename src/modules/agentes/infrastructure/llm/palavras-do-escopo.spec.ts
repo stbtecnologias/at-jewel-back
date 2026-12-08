@@ -187,6 +187,47 @@ describe('referência, o jargão da casa', () => {
     }
   });
 
+  /**
+   * O CAMPO, e não só o bloco inteiro.
+   *
+   * O desenho nomeia TRÊS pontos do `criar_catalogo` — a descrição, o
+   * `usar_ultima_lista` e o `pecas` — e um teste de bloco passa com a
+   * palavra num canto só. Foi exatamente assim que o `usar_ultima_lista`
+   * ficou para trás na primeira volta desta entrega, em silêncio.
+   */
+  function campoDaFerramenta(bloco: string, campo: string): string {
+    const i = bloco.indexOf(campo + ': {');
+    if (i === -1) throw new Error(`campo ${campo} nao achado`);
+    const resto = bloco.slice(i);
+    const fim = resto.indexOf('\n      },');
+    return fim === -1 ? resto : resto.slice(0, fim);
+  }
+
+  it('o criar_catalogo ensina a palavra nos TRÊS pontos do desenho', () => {
+    const [bloco] = blocosDaFerramenta('criar_catalogo');
+    const descricao = bloco.slice(0, bloco.indexOf('input_schema:'));
+    expect(descricao).toMatch(/referencia/i);
+    for (const campo of ['usar_ultima_lista', 'pecas']) {
+      expect({
+        campo,
+        tem: /referencia/i.test(campoDaFerramenta(bloco, campo)),
+      }).toEqual({ campo, tem: true });
+    }
+  });
+
+  /**
+   * A CAPA DO PDF é a quinta frase da mesma família, e a persona já foi
+   * trocada: `ANASTASIA_GESTAO_SYSTEM` agora diz "a referência da peça que
+   * ela quer na frente". A ferramenta dizia só "o CODIGO da peca".
+   */
+  it('a capa do PDF do catálogo também', () => {
+    for (const bloco of blocosDaFerramenta('gerar_pdf_do_catalogo')) {
+      expect(bloco).toMatch(/referencia/i);
+      expect(bloco).toMatch(/codigo/i);
+      expect(campoDaFerramenta(bloco, 'capa')).toMatch(/referencia/i);
+    }
+  });
+
   it('o enviar_aviso NÃO aprende a palavra', () => {
     for (const bloco of blocosDaFerramenta('enviar_aviso')) {
       expect(bloco).not.toMatch(/referencia/i);

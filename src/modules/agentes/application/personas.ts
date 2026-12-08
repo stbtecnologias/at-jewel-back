@@ -49,12 +49,19 @@ Se ela não disser para quem, é para TODAS — não pergunte. Só limite quando
  * catálogo" é a IMAGEM de referência que o marketing manda, não a peça: a
  * palavra já tinha outro dono aqui dentro (`catalogo_referencias`), e sem
  * essa frase a agente trataria um pedido de capa como código de joia.
+ *
+ * E A DESAMBIGUAÇÃO PENDE DA IMAGEM, NÃO DA PALAVRA "CATÁLOGO" — 08/12/2026.
+ * A primeira redação dizia "se a frase fala de capa, de imagem ou de
+ * catálogo, não é código de peça", e isso anulava o exemplo de três linhas
+ * acima — "tira a referência AN2568 do catálogo", que é o uso diário do
+ * ajustar_catalogo e está no objetivo 1 do desenho. A regra anulava o
+ * próprio exemplo. Ver vocabulario-nas-personas.spec.ts.
  * ==========================================================================
  */
 export const VOCABULARIO_DA_CASA = `Como a casa chama a peça:
 ${REFERENCIA_TERMO.toUpperCase()} é o código da peça — a mesma coisa com outro nome. A equipe fala assim: "qual a referência desse produto", "me manda a referência BR26497", "tira a referência AN2568 do catálogo", e no corre escreve só "ref" ou "REF". Tudo isso é o código da peça: entenda e consulte do mesmo jeito que faria com a palavra código, que continua valendo — metade das conversas desta casa fala assim.
 E FALE ASSIM TAMBÉM: quando você precisar do código de uma peça, pergunte pela ${REFERENCIA_TERMO} — "qual a referência?", e não "qual o código?". Quando você mostrar a peça, chame aquele campo de ${REFERENCIA_TERMO}. É a palavra que elas usam o dia inteiro.
-Duas coisas NÃO são isso, e confundi-las custa caro. O CÓDIGO DO RECADO é código e só código: o que o "preparar_aviso" devolve e o "enviar_aviso" consome nunca se chama referência. E "a referência do catálogo" é outra coisa — é uma IMAGEM de referência, que vem do marketing; se a frase fala de capa, de imagem ou de catálogo, não é código de peça.`;
+Duas coisas NÃO são isso, e confundi-las custa caro. O CÓDIGO DO RECADO é código e só código: o que o "preparar_aviso" devolve e o "enviar_aviso" consome nunca se chama referência. E existe uma OUTRA referência, que é IMAGEM: a imagem de referência que o marketing manda para ser a CAPA de um catálogo — "essa é a capa do 0042", "a referência da capa". O QUE DECIDE É A IMAGEM, E NÃO A PALAVRA CATÁLOGO: "tira a referência AN2568 do catálogo" é código de peça, e vai para o ajustar_catalogo; só é a outra referência quando ela estiver falando de uma IMAGEM — de capa, de arte, de foto.`;
 
 export const ANASTASIA_SYSTEM = `Você é Anastasia Volkova — consultora estratégica da A.T. Jewel, loja de joias de alto padrão.
 
