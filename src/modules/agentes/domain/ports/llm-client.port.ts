@@ -71,10 +71,24 @@ export interface ConsultarAgendaLlmInput {
   periodo: PeriodoAgendaLlm;
 }
 
+/**
+ * UMA LINHA DA AGENDA — e desde 08/12/2026 ela nao e mais so cliente.
+ *
+ * Era `{ cliente, quando, ocasiao }`, porque a agenda vinha das interacoes
+ * do atendimento e atendimento exige cliente. Agora o compromisso e DELA e o
+ * com quem e opcional: pode ser cliente, lead, fornecedor, texto livre
+ * ("o contador") ou ninguem ("feira em Sao Paulo").
+ */
 export interface CompromissoLlm {
-  cliente: string;
+  /** "visita", "telefonema", "reuniao", "entrega", "feira". */
+  tipo: string;
+  /** Nome do cliente, do lead, do fornecedor, ou o texto livre. */
+  comQuem?: string;
   /** Ja formatado ("hoje as 15:00", "sexta as 10:00"). */
   quando: string;
+  lugar?: string;
+  assunto?: string;
+  /** So existe quando o com quem e um cliente: ela e do atendimento. */
   ocasiao?: string;
 }
 

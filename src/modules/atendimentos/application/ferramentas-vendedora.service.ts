@@ -47,7 +47,11 @@ import type {
   GestaoPorTipoHandler,
 } from '../../agentes/domain/ports/llm-client.port';
 import { AgendarContatoVendedoraUseCase } from './use-cases/agendar-contato-vendedora.use-case';
-import { ConsultarAgendaVendedoraUseCase } from './use-cases/consultar-agenda-vendedora.use-case';
+import {
+  ConsultarCompromissosUseCase,
+  nomeNaAgenda,
+  rotuloDoTipo,
+} from '../../compromissos/application/consultar-compromissos.use-case';
 import { ConsultarCarteiraVendedoraUseCase } from './use-cases/consultar-carteira-vendedora.use-case';
 import { ConsultarVendasUseCase } from '../../movimentacoes/application/use-cases/consultar-vendas.use-case';
 import {
@@ -328,7 +332,7 @@ function normalizar(s: string): string {
 @Injectable()
 export class FerramentasVendedoraService {
   constructor(
-    private readonly agenda: ConsultarAgendaVendedoraUseCase,
+    private readonly agenda: ConsultarCompromissosUseCase,
     private readonly desempenho: ConsultarDesempenhoVendedoraUseCase,
     private readonly produtos: ConsultarProdutosVendedoraUseCase,
     private readonly carteira: ConsultarCarteiraVendedoraUseCase,
@@ -389,11 +393,20 @@ export class FerramentasVendedoraService {
 
     const ferramentas: FerramentasVendedora = {
       consultarAgenda: async ({ periodo }) => {
-        const compromissos = await this.agenda.execute(vendedoraId, periodo);
+        // O DONO E ELA, e vem do telefone resolvido na entrada do canal. A
+        // consulta nao tem parametro de pessoa: nenhuma frase alcanca outra
+        // agenda. E o chapeu nao importa na leitura — ver `donoNoWhere`.
+        const compromissos = await this.agenda.daPessoa(
+          { tipo: 'VENDEDORA', id: vendedoraId },
+          periodo,
+        );
         return {
           compromissos: compromissos.map((c) => ({
-            cliente: c.cliente,
+            tipo: rotuloDoTipo(c.tipo),
+            comQuem: nomeNaAgenda(c.comQuem),
             quando: formatarQuando(c.quando),
+            lugar: c.lugar ?? undefined,
+            assunto: c.assunto ?? undefined,
             ocasiao: c.ocasiao ?? undefined,
           })),
         };

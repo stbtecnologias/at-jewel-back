@@ -673,8 +673,14 @@ describe('o artefato que a ferramenta produz', () => {
         ...base(),
         consultarAgenda: jest.fn().mockResolvedValue({
           compromissos: [
-            { cliente: 'Cliente A', quando: 'hoje 10:00' },
-            { cliente: 'Cliente B', quando: 'hoje 15:00', ocasiao: 'ANIVERSARIO' },
+            { tipo: 'telefonema', comQuem: 'Cliente A', quando: 'hoje 10:00' },
+            {
+              tipo: 'visita',
+              comQuem: 'Cliente B',
+              quando: 'hoje 15:00',
+              lugar: 'casa dela',
+              ocasiao: 'ANIVERSARIO',
+            },
           ],
         }),
         aoResponderConsulta: aoResponder,
@@ -682,7 +688,11 @@ describe('o artefato que a ferramenta produz', () => {
 
       expect(aoResponder).toHaveBeenCalledTimes(1);
       expect(aoResponder.mock.calls[0][0]).toBe('consultar_agenda');
-      expect(aoResponder.mock.calls[0][1]).toContain('Cliente A');
+      expect(aoResponder.mock.calls[0][1]).toContain('telefonema com Cliente A');
+      // O TIPO E O LUGAR VAO NA TABELA GUARDADA. Sem eles, "manda em pdf"
+      // devolveria uma lista de nomes e horas sem dizer o que e cada coisa.
+      expect(aoResponder.mock.calls[0][1]).toContain('visita com Cliente B');
+      expect(aoResponder.mock.calls[0][1]).toContain('casa dela');
     });
 
     it('a falha da agenda nao derruba o turno, e nao guarda nada', async () => {

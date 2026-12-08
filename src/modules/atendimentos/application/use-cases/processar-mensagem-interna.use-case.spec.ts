@@ -25,7 +25,7 @@ describe('ProcessarMensagemInternaUseCase', () => {
 
   let identificar: { execute: jest.Mock };
   let relato: { execute: jest.Mock };
-  let agenda: { execute: jest.Mock };
+  let agenda: { daPessoa: jest.Mock; daEquipe: jest.Mock };
   let desempenho: { vendas: jest.Mock; metas: jest.Mock };
   let produtos: { execute: jest.Mock };
   let carteira: { semComprar: jest.Mock; maioresCompradores: jest.Mock };
@@ -56,7 +56,7 @@ describe('ProcessarMensagemInternaUseCase', () => {
     identificar = { execute: jest.fn().mockResolvedValue(VENDEDORA) };
     eventos = { execute: jest.fn().mockResolvedValue(undefined) };
     relato = { execute: jest.fn().mockResolvedValue({ status: 'SEM_PENDENCIA' }) };
-    agenda = { execute: jest.fn().mockResolvedValue([]) };
+    agenda = { daPessoa: jest.fn().mockResolvedValue([]), daEquipe: jest.fn().mockResolvedValue([]) };
     desempenho = {
       vendas: jest
         .fn()
@@ -196,7 +196,12 @@ describe('ProcessarMensagemInternaUseCase', () => {
       // A ferramenta recebe apenas o periodo — quem e ela ja esta fechado.
       await params().consultarAgenda!({ periodo: 'HOJE' });
 
-      expect(agenda.execute).toHaveBeenCalledWith('vd-1', 'HOJE');
+      // O DONO vai no lugar do id solto: a leitura alcanca os dois chapeus
+      // dela (login e linha de vendedora) sem o canal precisar saber qual e.
+      expect(agenda.daPessoa).toHaveBeenCalledWith(
+        { tipo: 'VENDEDORA', id: 'vd-1' },
+        'HOJE',
+      );
     });
 
     it('as vendas sao sempre as da vendedora identificada', async () => {

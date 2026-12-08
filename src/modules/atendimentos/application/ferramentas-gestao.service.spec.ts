@@ -19,7 +19,7 @@ const SEM_FOTOS = {
  */
 describe('FerramentasGestaoService', () => {
   let resolverVendedora: { execute: jest.Mock };
-  let agenda: { execute: jest.Mock };
+  let agenda: { daPessoa: jest.Mock; daEquipe: jest.Mock };
   let desempenho: { vendas: jest.Mock; metas: jest.Mock };
   let carteira: {
     semComprar: jest.Mock;
@@ -70,7 +70,7 @@ describe('FerramentasGestaoService', () => {
 
   beforeEach(() => {
     resolverVendedora = { execute: jest.fn().mockResolvedValue(MARINA) };
-    agenda = { execute: jest.fn().mockResolvedValue([]) };
+    agenda = { daPessoa: jest.fn().mockResolvedValue([]), daEquipe: jest.fn().mockResolvedValue([]) };
     desempenho = {
       vendas: jest
         .fn()
@@ -435,9 +435,32 @@ describe('FerramentasGestaoService', () => {
       ]);
     });
 
+    const compromisso = (parcial = {}) => ({
+      id: 'k1',
+      tipo: 'TELEFONEMA',
+      quando: new Date(2026, 8, 30, 14, 0),
+      comQuem: { tipo: 'CLIENTE', id: 'c-1', nome: 'Karina' },
+      assunto: null,
+      lugar: null,
+      estado: 'MARCADO',
+      ocasiao: null,
+      vendedoraId: 'vd-1',
+      vendedoraNome: 'Marina',
+      ...parcial,
+    });
+
+    /**
+     * UMA CONSULTA, e agora de verdade — 08/12/2026.
+     *
+     * O nome deste teste sempre disse "numa chamada so", mas a consulta era
+     * uma POR VENDEDORA: o que era uma so era a ida ao modelo. Desde que a
+     * agenda virou tabela propria, `daEquipe` traz a equipe inteira de uma vez
+     * e o agrupamento e feito aqui.
+     */
     it('sem nome, traz TODAS numa chamada só', async () => {
-      agenda.execute.mockResolvedValue([
-        { cliente: 'Karina', quando: new Date(2026, 8, 30, 14, 0), ocasiao: null },
+      agenda.daEquipe.mockResolvedValue([
+        compromisso(),
+        compromisso({ vendedoraId: 'vd-2', vendedoraNome: 'Beatriz' }),
       ]);
 
       const r = await servico.montar().gestaoAgenda({ periodo: 'HOJE' });
@@ -446,14 +469,58 @@ describe('FerramentasGestaoService', () => {
       expect(r.linhas).toHaveLength(2);
       expect(r.linhas[0]).toContain('Marina:');
       expect(r.linhas[1]).toContain('Beatriz:');
-      expect(agenda.execute).toHaveBeenCalledTimes(2);
+      expect(agenda.daEquipe).toHaveBeenCalledTimes(1);
+    });
+
+    /**
+     * A LINHA DIZ O TIPO, e nao so o nome — 08/12/2026.
+     *
+     * Antes toda linha era um contato com cliente, entao o nome bastava. Agora
+     * a mesma lista tem visita, telefonema e feira: sem o tipo, quem le nao
+     * distingue "ligar para a Karina" de "ir ate a casa dela".
+     */
+    it('a linha traz o tipo, com quem, o lugar e a ocasião', async () => {
+      agenda.daEquipe.mockResolvedValue([
+        compromisso({
+          tipo: 'VISITA',
+          lugar: 'casa dela',
+          ocasiao: 'NOIVADO',
+        }),
+      ]);
+
+      const r = await servico.montar().gestaoAgenda({ periodo: 'HOJE' });
+
+      expect(r.linhas[0]).toContain('visita com Karina');
+      expect(r.linhas[0]).toContain('casa dela');
+      expect(r.linhas[0]).toContain('(NOIVADO)');
+    });
+
+    /**
+     * O compromisso SEM com quem ("feira em Sao Paulo") entra na lista da
+     * gestao do mesmo jeito, e sem a palavra "ninguem" aparecer.
+     */
+    it('compromisso sem com quem entra, e não diz "ninguém"', async () => {
+      agenda.daEquipe.mockResolvedValue([
+        compromisso({
+          tipo: 'FEIRA',
+          comQuem: { tipo: 'NINGUEM' },
+          lugar: 'São Paulo',
+        }),
+      ]);
+
+      const r = await servico.montar().gestaoAgenda({ periodo: 'HOJE' });
+
+      expect(r.linhas[0]).toContain('feira');
+      expect(r.linhas[0]).toContain('São Paulo');
+      expect(r.linhas[0]).not.toContain('ninguém');
+      expect(r.linhas[0]).not.toContain('com undefined');
     });
 
     /* Omitir quem nao tem nada faria a lista parecer a equipe inteira
      * ocupada, e quem le nao distinguiria "sem compromisso" de "nao
      * consultada". */
     it('quem não tem nada aparece dizendo que não tem', async () => {
-      agenda.execute.mockResolvedValue([]);
+      agenda.daEquipe.mockResolvedValue([]);
 
       const r = await servico.montar().gestaoAgenda({ periodo: 'HOJE' });
 
@@ -464,26 +531,23 @@ describe('FerramentasGestaoService', () => {
     });
 
     it('"equipe toda" da gerente é a equipe DELA', async () => {
-      agenda.execute.mockResolvedValue([]);
-
       const r = await servico
         .montar({ equipe: ['vd-1'] })
         .gestaoAgenda({ periodo: 'HOJE' });
 
       expect(r.linhas).toEqual(['Marina: nada agendado.']);
-      expect(agenda.execute).toHaveBeenCalledTimes(1);
+      // O RECORTE VAI AO BANCO, e nao a um filtro depois.
+      expect(agenda.daEquipe).toHaveBeenCalledWith(['vd-1'], 'HOJE');
     });
 
     it('com nome, continua sendo só aquela pessoa', async () => {
-      agenda.execute.mockResolvedValue([]);
-
       const r = await servico
         .montar()
         .gestaoAgenda({ vendedora: 'Marina', periodo: 'HOJE' });
 
       expect(r.vendedora).toBe('Marina Albuquerque');
-      expect(agenda.execute).toHaveBeenCalledTimes(1);
-      expect(agenda.execute).toHaveBeenCalledWith('vd-1', 'HOJE');
+      expect(agenda.daEquipe).toHaveBeenCalledTimes(1);
+      expect(agenda.daEquipe).toHaveBeenCalledWith(['vd-1'], 'HOJE');
       // Nao varreu a equipe para responder por uma so.
       expect(vendedoras.listar).not.toHaveBeenCalled();
     });

@@ -5786,15 +5786,25 @@ export class AnthropicClient implements ILlmClient {
         return 'Nenhum compromisso agendado nesse periodo. Diga isso a ela em uma frase, sem inventar nada.';
       }
 
+      // A LINHA COMECA PELO TIPO desde 08/12/2026: a agenda dela tem visita,
+      // telefonema e feira na mesma lista, e sem o tipo quem le nao distingue.
+      // O `comQuem` e OPCIONAL de verdade — "feira em Sao Paulo" nao tem com
+      // quem, e escrever "com ninguem" faria a agente dizer isso em voz alta.
       const linhas = compromissos
-        .map(
-          (c) =>
-            `- ${c.cliente}, ${c.quando}${c.ocasiao ? ` (${c.ocasiao.toLowerCase()})` : ''}`,
-        )
+        .map((c) => {
+          const partes = [
+            c.comQuem ? `${c.tipo} com ${c.comQuem}` : c.tipo,
+            c.quando,
+          ];
+          if (c.lugar) partes.push(c.lugar);
+          if (c.assunto) partes.push(c.assunto);
+          const cauda = c.ocasiao ? ` (${c.ocasiao.toLowerCase()})` : "";
+          return `- ${partes.join(", ")}${cauda}`;
+        })
         .join('\n');
 
       return (
-        `Compromissos dela:\n${linhas}\n\nRepasse exatamente estes nomes e horarios, ` +
+        `Compromissos dela:\n${linhas}\n\nRepasse exatamente estes compromissos e horarios, ` +
         'sem alterar nem completar. Escreva em uma ou duas frases naturais.'
       );
     });

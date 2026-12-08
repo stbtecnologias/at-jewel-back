@@ -123,7 +123,11 @@ import {
   LIMITE_PADRAO,
 } from '../../movimentacoes/application/use-cases/consultar-vendas.use-case';
 import { ListarProdutosUseCase } from '../../produtos/application/use-cases/listar-produtos.use-case';
-import { ConsultarAgendaVendedoraUseCase } from './use-cases/consultar-agenda-vendedora.use-case';
+import {
+  ConsultarCompromissosUseCase,
+  nomeNaAgenda,
+  rotuloDoTipo,
+} from '../../compromissos/application/consultar-compromissos.use-case';
 import { ConsultarCarteiraVendedoraUseCase } from './use-cases/consultar-carteira-vendedora.use-case';
 import { ConsultarDesempenhoVendedoraUseCase } from './use-cases/consultar-desempenho-vendedora.use-case';
 import { ResolverVendedoraPorNomeUseCase } from './use-cases/resolver-vendedora-por-nome.use-case';
@@ -619,7 +623,7 @@ export class FerramentasGestaoService {
     private readonly waha: WahaAdminClient,
     private readonly listarProdutos: ListarProdutosUseCase,
     private readonly fotosDeProduto: FotosDeProdutoService,
-    private readonly agenda: ConsultarAgendaVendedoraUseCase,
+    private readonly agenda: ConsultarCompromissosUseCase,
     private readonly desempenho: ConsultarDesempenhoVendedoraUseCase,
     private readonly carteira: ConsultarCarteiraVendedoraUseCase,
     private readonly agendarGestao: AgendarContatoGestaoUseCase,
@@ -752,17 +756,46 @@ export class FerramentasGestaoService {
        * O RECORTE DA GERENTE CONTINUA VALENDO: "equipe toda" e a equipe DELA.
        */
       gestaoAgenda: async ({ vendedora, periodo }) => {
-        const linhasDe = async (id: string): Promise<string[]> => {
-          const compromissos = await this.agenda.execute(id, periodo);
-          return compromissos.map(
-            (c) =>
-              `${c.cliente} — ${formatarQuando(c.quando)}` +
-              `${c.ocasiao ? ` (${c.ocasiao})` : ''}`,
+        // A LINHA DA AGENDA, e agora ela comeca pelo TIPO: a lista tem visita,
+        // telefonema e feira junto, e sem o tipo quem le nao distingue.
+        const linhaDe = (c: {
+          tipo: Parameters<typeof rotuloDoTipo>[0];
+          comQuem: Parameters<typeof nomeNaAgenda>[0];
+          quando: Date;
+          lugar: string | null;
+          ocasiao: string | null;
+        }): string => {
+          const quem = nomeNaAgenda(c.comQuem);
+          return (
+            `${rotuloDoTipo(c.tipo)}${quem ? ` com ${quem}` : ''}` +
+            ` — ${formatarQuando(c.quando)}` +
+            `${c.lugar ? ` · ${c.lugar}` : ''}` +
+            `${c.ocasiao ? ` (${c.ocasiao})` : ''}`
           );
         };
 
         if (vendedora && vendedora.trim()) {
-          return this.comVendedora(equipe, vendedora, linhasDe);
+          // UMA vendedora: o recorte vira lista de uma, e o nome e resolvido
+          // pelo `comVendedora` de sempre — com a trava de alcance dele.
+          return this.comVendedora(equipe, vendedora, async (id) =>
+            (await this.agenda.daEquipe([id], periodo)).map(linhaDe),
+          );
+        }
+
+        // ================================================================
+        // A EQUIPE INTEIRA EM UMA CONSULTA, e nao uma por vendedora.
+        //
+        // O RECORTE E O `equipe`, e nao o `recorteDeVendedoras`: e o que esta
+        // ferramenta usa desde 30/09 (pelo `alcanca`), e os dois diferem para
+        // quem tem `verLoja` E equipe — ali o `recorteDeVendedoras` abriria a
+        // loja. Recorte mais estreito e o lado certo para errar.
+        // ================================================================
+        const todos = await this.agenda.daEquipe(equipe, periodo);
+        const porVendedora = new Map<string, string[]>();
+        for (const c of todos) {
+          const dela = porVendedora.get(c.vendedoraId) ?? [];
+          dela.push(linhaDe(c));
+          porVendedora.set(c.vendedoraId, dela);
         }
 
         const ativas = (await this.vendedoras.listar({ ativo: true })).filter(
@@ -771,7 +804,7 @@ export class FerramentasGestaoService {
 
         const linhas: string[] = [];
         for (const v of ativas) {
-          const dela = await linhasDe(v.id!);
+          const dela = porVendedora.get(v.id!) ?? [];
           // QUEM NAO TEM NADA APARECE ASSIM MESMO. Omitir faria a lista
           // parecer a equipe inteira ocupada, e quem le nao teria como
           // distinguir "sem compromisso" de "nao foi consultada".

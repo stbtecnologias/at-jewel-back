@@ -4,6 +4,7 @@ import { AtendimentoPersistenciaModule } from '../atendimentos/atendimento-persi
 import { ClientesModule } from '../clientes/clientes.module';
 import { FornecedoresModule } from '../fornecedores/fornecedores.module';
 import { LeadsModule } from '../leads/leads.module';
+import { ConsultarCompromissosUseCase } from './application/consultar-compromissos.use-case';
 import { MarcarCompromissoUseCase } from './application/marcar-compromisso.use-case';
 import { COMPROMISSOS_REPOSITORY } from './domain/ports/injection-tokens';
 import { CompromissoOrmEntity } from './infrastructure/database/typeorm/entities/compromisso.orm-entity';
@@ -45,7 +46,12 @@ import { CompromissosRepository } from './infrastructure/database/typeorm/reposi
   providers: [
     { provide: COMPROMISSOS_REPOSITORY, useClass: CompromissosRepository },
     MarcarCompromissoUseCase,
+    ConsultarCompromissosUseCase,
   ],
-  exports: [COMPROMISSOS_REPOSITORY, MarcarCompromissoUseCase],
+  exports: [
+    COMPROMISSOS_REPOSITORY,
+    MarcarCompromissoUseCase,
+    ConsultarCompromissosUseCase,
+  ],
 })
 export class CompromissosModule {}

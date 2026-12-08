@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import type {
   Compromisso,
   CompromissoDeVendedora,
+  CompromissoNaAgenda,
   CompromissoVencido,
   ComQuem,
   DonoDoCompromisso,
@@ -80,6 +81,22 @@ function paraDominio(l: CompromissoOrmEntity): Compromisso {
   };
 }
 
+/**
+ * A OCASIAO VEM DO JOIN, e por isso a agenda nao usa `paraDominio` direto.
+ *
+ * O join e LEFT: compromisso sem atendimento (fornecedor, feira, lead) nao tem
+ * ocasiao e isso nao e falta de dado.
+ */
+function paraAgenda(
+  l: CompromissoOrmEntity,
+  ocasiao: unknown,
+): CompromissoNaAgenda {
+  return {
+    ...paraDominio(l),
+    ocasiao: typeof ocasiao === 'string' && ocasiao ? ocasiao : null,
+  };
+}
+
 function paraVencido(l: CompromissoOrmEntity): CompromissoVencido {
   return {
     id: l.id,
@@ -135,15 +152,17 @@ export class CompromissosRepository implements ICompromissosRepository {
     dono: DonoDoCompromisso,
     de: Date,
     ate: Date,
-  ): Promise<Compromisso[]> {
-    const linhas = await this.repo
+  ): Promise<CompromissoNaAgenda[]> {
+    const { entities, raw } = await this.repo
       .createQueryBuilder('c')
+      .leftJoin('atendimentos', 'a', 'a.id = c.atendimento_id')
+      .addSelect('a.ocasiao', 'a_ocasiao')
       .where(donoNoWhere('c'), { donoId: dono.id })
       .andWhere('c.quando >= :de AND c.quando <= :ate', { de, ate })
       .andWhere("c.estado = 'MARCADO'")
       .orderBy('c.quando', 'ASC')
-      .getMany();
-    return linhas.map(paraDominio);
+      .getRawAndEntities();
+    return entities.map((e, i) => paraAgenda(e, raw[i]?.a_ocasiao));
   }
 
   /**
@@ -170,8 +189,10 @@ export class CompromissosRepository implements ICompromissosRepository {
         'v',
         '(c.vendedora_id = v.id OR (v.admin_user_id IS NOT NULL AND c.admin_user_id = v.admin_user_id))',
       )
+      .leftJoin('atendimentos', 'a', 'a.id = c.atendimento_id')
       .addSelect('v.id', 'v_id')
       .addSelect('v.nome', 'v_nome')
+      .addSelect('a.ocasiao', 'a_ocasiao')
       .where('c.quando >= :de AND c.quando <= :ate', { de, ate })
       .andWhere("c.estado = 'MARCADO'")
       .orderBy('c.quando', 'ASC');
@@ -184,7 +205,7 @@ export class CompromissosRepository implements ICompromissosRepository {
 
     const { entities, raw } = await qb.getRawAndEntities();
     return entities.map((e, i) => ({
-      ...paraDominio(e),
+      ...paraAgenda(e, raw[i]?.a_ocasiao),
       vendedoraId: String(raw[i].v_id),
       vendedoraNome: String(raw[i].v_nome ?? ''),
     }));

@@ -96,8 +96,23 @@ export interface Compromisso {
   estado: EstadoCompromisso;
 }
 
+/**
+ * O QUE A AGENDA LE — o compromisso mais a OCASIAO do atendimento.
+ *
+ * A ocasiao ("noivado", "aniversario") nao e coluna daqui: ela pertence ao
+ * atendimento, e so existe quando o com quem e um cliente. Ela entra porque a
+ * agenda da vendedora ja a mostrava antes desta tabela existir, e tirar
+ * empobreceria a resposta dela sem ninguem pedir.
+ *
+ * NAO esta no `Compromisso`: quem acabou de MARCAR nao tem o que fazer com ela,
+ * e um campo que vem nulo pela metade do codigo ensina a desconfiar do tipo.
+ */
+export interface CompromissoNaAgenda extends Compromisso {
+  ocasiao: string | null;
+}
+
 /** O que a gestao le: o mesmo, mais de quem e. */
-export interface CompromissoDeVendedora extends Compromisso {
+export interface CompromissoDeVendedora extends CompromissoNaAgenda {
   vendedoraId: string;
   vendedoraNome: string;
 }
@@ -142,7 +157,7 @@ export interface ICompromissosRepository {
     dono: DonoDoCompromisso,
     de: Date,
     ate: Date,
-  ): Promise<Compromisso[]>;
+  ): Promise<CompromissoNaAgenda[]>;
 
   /** `null` e a loja inteira; a lista e a equipe da gerente. */
   listarDeVendedoras(

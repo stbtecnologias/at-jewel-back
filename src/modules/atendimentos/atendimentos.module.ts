@@ -19,7 +19,6 @@ import { VendedorasModule } from '../vendedoras/vendedoras.module';
 import { AuthModule } from '../auth/auth.module';
 import { LlmModule } from '../agentes/llm.module';
 import { TranscricaoModule } from '../transcricao/transcricao.module';
-import { ConsultarAgendaVendedoraUseCase } from './application/use-cases/consultar-agenda-vendedora.use-case';
 import { ConsultarDesempenhoVendedoraUseCase } from './application/use-cases/consultar-desempenho-vendedora.use-case';
 import { AgendarContatoVendedoraUseCase } from './application/use-cases/agendar-contato-vendedora.use-case';
 import { ConsultarCarteiraVendedoraUseCase } from './application/use-cases/consultar-carteira-vendedora.use-case';
@@ -168,7 +167,6 @@ import { AnalisarTomUseCase } from '../atendimento/application/analisar-tom.use-
     RankingsDeAtendimentoUseCase,
     AnalisarTomUseCase,
     DispararPendenciasUseCase,
-    ConsultarAgendaVendedoraUseCase,
     ConsultarDesempenhoVendedoraUseCase,
     FotosDeProdutoService,
     // RF38 — o dossie que vira plano de vendas, 22/10/2026.
