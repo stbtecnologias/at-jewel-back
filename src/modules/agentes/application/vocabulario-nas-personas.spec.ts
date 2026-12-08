@@ -126,6 +126,39 @@ describe('o vocabulário da casa nas personas', () => {
     }
   });
 
+  /**
+   * ==========================================================================
+   * A LICENCA TEM DE SER DE MAO UNICA — 08/12/2026.
+   *
+   * Primeiro teste pelo WhatsApp, logo depois de subir o build:
+   *
+   *   — "me manda a referência BR26497"
+   *   — "Não achei nenhuma peça com a REFERÊNCIA BR26497. Quer que eu
+   *      procure de outro jeito — por descrição ou OUTRO CÓDIGO?"
+   *
+   * Palavra nova na primeira oração, palavra velha na segunda. O motivo
+   * estava neste bloco: ele dizia que "código continua valendo" sem dizer
+   * PARA QUEM, e a regra do falar cobria dois casos — perguntar pela peça
+   * e rotular o campo. Oferecer outra busca não era nenhum dos dois, então
+   * a regra não alcançou e a licença alcançou.
+   *
+   * Ela ENTENDE as duas palavras; FALA uma só. Isso é o teste.
+   * ==========================================================================
+   */
+  it('o código vale para ela ENTENDER, e não para ela falar', () => {
+    // a licença, agora com dono
+    expect(VOCABULARIO_DA_CASA).toMatch(/que continua valendo quando ELA fala/);
+    expect(VOCABULARIO_DA_CASA).toMatch(/na SUA boca, a palavra é referência/);
+
+    // e a regra do falar deixa de ser uma lista de casos
+    expect(VOCABULARIO_DA_CASA).toMatch(
+      /TODA vez que você falar do código de uma peça/,
+    );
+
+    // o contraexemplo é a frase real que ela escreveu
+    expect(VOCABULARIO_DA_CASA).toMatch(/por outra referência/i);
+    expect(VOCABULARIO_DA_CASA).toMatch(/nunca.{0,30}por outro código/is);
+  });
   it('as frases que pediam o código da peça agora pedem a referência', () => {
     expect(ANASTASIA_GESTAO_SYSTEM).not.toMatch(/pergunte o código antes/);
     expect(ANASTASIA_GESTAO_SYSTEM).toMatch(/pergunte a referência antes/);

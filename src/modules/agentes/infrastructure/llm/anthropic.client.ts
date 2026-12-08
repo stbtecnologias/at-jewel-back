@@ -6745,7 +6745,15 @@ export function textoDeProdutos(
         'pergunte o que ela quer ver.'
       );
     }
-    return 'Nenhuma peca encontrada com esse termo. Diga isso e pergunte se quer procurar de outro jeito.';
+    // OS JEITOS SAO NOMEADOS AQUI — 08/12/2026.
+    //
+    // Ate hoje esta frase terminava em "pergunte se quer procurar de outro
+    // jeito", e quem escolhia as palavras era o modelo. No primeiro teste
+    // da referencia ele escolheu a velha: *"por descricao ou outro codigo"*.
+    // Lacuna nossa, nao defeito dele: quem deixa o jeito em aberto recebe a
+    // palavra que vier.
+    return ('Nenhuma peca encontrada com esse termo. Diga isso e pergunte se ela ' +
+      'quer procurar por descricao ou por outra referencia.');
   }
 
   // ========================================================================

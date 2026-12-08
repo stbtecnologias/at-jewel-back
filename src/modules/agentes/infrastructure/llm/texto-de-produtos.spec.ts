@@ -42,6 +42,23 @@ describe('textoDeProdutos — o que a agente ouve depois da busca', () => {
     expect(texto).not.toContain('Nenhuma peca encontrada');
   });
 
+  /**
+   * A BUSCA VAZIA PRECISA NOMEAR OS CAMINHOS — 08/12/2026.
+   *
+   * O texto dizia "pergunte se quer procurar de outro jeito", e quem
+   * escolhia as palavras era o modelo. Ele escolheu a velha: *"por
+   * descrição ou outro código"*. Quem nomeia os jeitos é esta frase.
+   */
+  it('a busca vazia oferece descricao ou outra REFERENCIA', () => {
+    const texto = textoDeProdutos(
+      { produtos: [], total: 0, semEstoque: 0 },
+      FECHO,
+    );
+
+    expect(texto).toContain('por outra referencia');
+    // a lacuna que o modelo preenchia com a palavra velha
+    expect(texto).not.toContain('de outro jeito');
+  });
   it('lista vazia de verdade continua dizendo que não achou', () => {
     const texto = textoDeProdutos(
       { produtos: [], total: 0, semEstoque: 0 },
