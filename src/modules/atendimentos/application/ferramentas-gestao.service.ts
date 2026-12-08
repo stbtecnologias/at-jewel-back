@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { REFERENCIA_ROTULO } from '../../../shared/catalogo/vocabulario';
 import { categoriaDaBusca } from '../../../shared/catalogo/categorias';
 import type { PecasNaFaixa } from '../../movimentacoes/domain/ports/repositories/vendas-movimentacao-repository.port';
 import {
@@ -214,7 +215,7 @@ const TETO_DO_ARQUIVO = TETO_DE_LISTA;
  */
 const COLUNAS_DE_PECAS: ColunaDoRelatorio[] = [
   { chave: 'peca', titulo: 'Peça', peso: 2.9 },
-  { chave: 'codigo', titulo: 'Código', peso: 1, mono: true },
+  { chave: 'codigo', titulo: REFERENCIA_ROTULO, peso: 1, mono: true },
   {
     // O CENTAVO PEDIU MAIS LARGURA — 28/10/2026. Com 1 sobravam 70,1pt e o
     // maior valor que a casa escreve pede 76,8. Os 0,1 saem da descrição da
@@ -2715,7 +2716,7 @@ export class FerramentasGestaoService {
           ),
           posicao: `Posição em ${agoraPorExtenso()}`,
           colunas: [
-            { chave: 'codigo', titulo: 'Código', peso: 1, mono: true },
+            { chave: 'codigo', titulo: REFERENCIA_ROTULO, peso: 1, mono: true },
             { chave: 'item', titulo: 'Item', peso: 3.4 },
             {
               chave: 'quantidade',

@@ -1,6 +1,7 @@
 import { datasDeRecorte } from '../../../shared/tempo/recorte-de-datas';
 // OS FORMATADORES VEM DA GESTAO, e nao sao copiados: muda o recorte, nao o
 // formato. Exportados de la em 17/11 por este motivo.
+import { REFERENCIA_ROTULO } from '../../../shared/catalogo/vocabulario';
 import {
   linhaDaPedra,
   linhaDoMetal,
@@ -659,7 +660,7 @@ export class FerramentasVendedoraService {
             titulo: busca?.trim() ? `Peças — ${busca.trim()}` : 'Peças',
             posicao: `Posição em ${agoraPorExtenso()}`,
             colunas: [
-              { chave: 'codigo', titulo: 'Código', peso: 1.1, mono: true },
+              { chave: 'codigo', titulo: REFERENCIA_ROTULO, peso: 1.1, mono: true },
               { chave: 'descricao', titulo: 'Descrição', peso: 3.25 },
               { chave: 'categoria', titulo: 'Categoria', peso: 1.2 },
               { chave: 'saldo', titulo: 'Saldo', peso: 1 },

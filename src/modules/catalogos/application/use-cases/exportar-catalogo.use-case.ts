@@ -4,6 +4,7 @@ import { BadRequestException, Inject, Injectable, Logger, NotFoundException } fr
 // CommonJS. Do 8 em diante so daria para carrega-lo com `await import()` no
 // meio do fluxo. Subir de versao aqui exige antes decidir sobre o modulo do
 // projeto inteiro.
+import { REFERENCIA_ROTULO } from '../../../../shared/catalogo/vocabulario';
 import archiver from 'archiver';
 import type { Readable } from 'node:stream';
 import type { IArmazenamento } from '../../domain/ports/armazenamento.port';
@@ -37,7 +38,7 @@ const BOM = '﻿';
 const COLUNAS = [
   'Ordem',
   'Arquivo',
-  'Código',
+  REFERENCIA_ROTULO,
   'Descrição',
   'Preço à vista',
   'Parcelas',

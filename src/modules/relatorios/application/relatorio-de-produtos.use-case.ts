@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { REFERENCIA_ROTULO } from '../../../shared/catalogo/vocabulario';
 import { DataSource } from 'typeorm';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { Relatorio } from '../domain/relatorio';
@@ -100,7 +101,7 @@ export class RelatorioDeProdutosUseCase {
       titulo: 'Lista de Produtos',
       posicao: `Posição em ${agora()}`,
       colunas: [
-        { chave: 'codigo', titulo: 'Código', peso: 1.1, mono: true },
+        { chave: 'codigo', titulo: REFERENCIA_ROTULO, peso: 1.1, mono: true },
         { chave: 'descricao', titulo: 'Descrição', peso: 3.0 },
         { chave: 'categoria', titulo: 'Categoria', peso: 1.1 },
         { chave: 'empresa', titulo: 'Empresa', peso: 1.3 },

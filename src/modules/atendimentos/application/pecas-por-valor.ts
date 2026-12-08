@@ -1,4 +1,5 @@
 import type { PecasNaFaixa } from '../../movimentacoes/domain/ports/repositories/vendas-movimentacao-repository.port';
+import { REFERENCIA_ROTULO } from '../../../shared/catalogo/vocabulario';
 import { datasDeRecorte } from '../../../shared/tempo/recorte-de-datas';
 import { moeda } from '../../../shared/formato/moeda';
 
@@ -176,7 +177,7 @@ export function tabelaDasPecasNaFaixa(
     paisagem: true,
     colunas: [
       { chave: 'data', titulo: 'Data', peso: 1, mono: true },
-      { chave: 'codigo', titulo: 'Código', peso: 1, mono: true },
+      { chave: 'codigo', titulo: REFERENCIA_ROTULO, peso: 1, mono: true },
       { chave: 'peca', titulo: 'Peça', peso: 3.2 },
       { chave: 'quantidade', titulo: 'Qtd', peso: 0.5, alinhamento: 'direita' as const, mono: true },
       {

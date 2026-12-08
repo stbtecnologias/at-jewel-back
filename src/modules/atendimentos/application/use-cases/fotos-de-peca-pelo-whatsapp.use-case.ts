@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { REFERENCIA_ROTULO } from '../../../../shared/catalogo/vocabulario';
 import { WHATSAPP_GATEWAY } from '../../../atendimento/domain/ports/injection-tokens';
 import type { IWhatsappGateway } from '../../../atendimento/domain/ports/whatsapp-gateway.port';
 import { PRODUTO_REPOSITORY } from '../../../erp/domain/ports/injection-tokens';
@@ -242,7 +243,7 @@ export class FotosDePecaPeloWhatsappUseCase {
     this.ultimoRelatorio.guardar(chaveDaConversa, {
       titulo: `Peça ${codigo}`,
       colunas: [
-        { chave: 'referencia', titulo: 'Referência', peso: 1, mono: true },
+        { chave: 'referencia', titulo: REFERENCIA_ROTULO, peso: 1, mono: true },
         { chave: 'descricao', titulo: 'Descrição', peso: 3 },
         {
           chave: 'valor',
