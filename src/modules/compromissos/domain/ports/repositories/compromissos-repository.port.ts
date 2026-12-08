@@ -150,6 +150,18 @@ export interface ICompromissosRepository {
     de: Date,
     ate: Date,
   ): Promise<CompromissoDeVendedora[]>;
+  /**
+   * O compromisso MARCADO daquele atendimento, se houver.
+   *
+   * Existe para "marca a Rosangela amanha as 15h" dito duas vezes corrigir o
+   * horario em vez de deixar duas linhas na agenda — a mesma regra que o
+   * reagendar ja aplica do lado das interacoes. So o caminho do cliente a usa,
+   * que e de onde ela vem.
+   */
+  buscarMarcadoDoAtendimento(
+    atendimentoId: string,
+  ): Promise<{ id: string } | null>;
+
 
   /** Quantos MARCADOS o dono tem. Serve ao teto. */
   contarMarcados(dono: DonoDoCompromisso): Promise<number>;

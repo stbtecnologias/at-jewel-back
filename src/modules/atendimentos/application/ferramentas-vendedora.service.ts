@@ -1290,6 +1290,14 @@ export class FerramentasVendedoraService {
               status: r.status,
               mensagem: `${r.cliente} já tem um atendimento em andamento que não é dela. Diga que a administração precisa resolver isso antes.`,
             };
+          case 'TETO_ATINGIDO':
+            return {
+              status: r.status,
+              mensagem:
+                `Ela já tem ${r.teto} compromissos marcados na agenda, que é o limite. ` +
+                'Diga isso e peça que ela conclua ou cancele algum antes de marcar outro. ' +
+                'NÃO diga que marcou.',
+            };
           default: {
             // ================================================================
             // ANTES DE DIZER "NAO ACHEI", VER SE E UM LEAD DELA.

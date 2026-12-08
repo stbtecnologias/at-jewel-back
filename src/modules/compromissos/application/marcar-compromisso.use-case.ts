@@ -1,4 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ATENDIMENTO_REPOSITORY } from '../../atendimentos/domain/ports/injection-tokens';
+import type { IAtendimentoRepository } from '../../atendimentos/domain/ports/repositories/atendimento-repository.port';
 import { CLIENTE_REPOSITORY } from '../../clientes/domain/ports/injection-tokens';
 import type { IClienteRepository } from '../../clientes/domain/ports/repositories/cliente-repository.port';
 import { FORNECEDOR_REPOSITORY } from '../../fornecedores/domain/ports/injection-tokens';
@@ -36,6 +38,10 @@ export const MINUTOS_COBRANCA = 60;
  * mensagem (ela cola a agenda inteira). Aqui vale o mesmo, e sem teto uma
  * colagem repetida encheria a agenda que a GERENTE le — e a gerente nao tem
  * como saber que aquilo foi engano de colagem.
+ *
+ * FICA ANTES DE QUALQUER EFEITO, de proposito: no teto nada e escrito, nem no
+ * atendimento. O preco e que remarcar estando no teto tambem e recusado, e e o
+ * lado certo para errar — a resposta diz o teto, e cancelar um resolve.
  */
 export const TETO_DE_MARCADOS = 50;
 
@@ -49,18 +55,41 @@ export type ResultadoMarcar =
   | { status: 'MARCADO'; compromisso: Compromisso }
   | { status: 'AMBIGUO'; nomes: string[] }
   | { status: 'HORARIO_INVALIDO'; motivo: MotivoDoInstante }
-  | { status: 'TETO_ATINGIDO'; teto: number };
+  | { status: 'TETO_ATINGIDO'; teto: number }
+  /**
+   * A carteira foi remanejada: o cliente e dela hoje, mas o episodio em curso
+   * e de quem atendia antes. Reescrever ali apagaria historico de outra
+   * pessoa — e por isso nao mexemos, exatamente como desde agosto.
+   */
+  | { status: 'ATENDIMENTO_DE_OUTRA_PESSOA'; cliente: string };
 
 export interface PedidoDeCompromisso {
   dono: DonoDoCompromisso;
   canal: CanalDoCompromisso;
   /** Sem ele nao ha carteira nem leads — so fornecedor e texto. */
   vendedoraCodigoErp: string | null;
+  /**
+   * A LINHA de vendedora dela, que e o que o atendimento exige. Sem ela o
+   * compromisso de cliente ainda e marcado — perde o gancho do relato, e so.
+   */
+  vendedoraId?: string | null;
   tipo: TipoCompromisso;
   quandoIso: string;
   comQuem?: string | null;
+  /**
+   * O COM QUEM ja resolvido, para quem ja sabe de quem se trata.
+   *
+   * E por aqui que o `agendar_contato` entra: aquela ferramenta procura o
+   * cliente SO na carteira dela e responde "nao encontrei" para o resto, de
+   * proposito — a recusa que explica vaza que o cliente existe e tem dona.
+   * Se ela passasse o nome cru, o resolvedor cairia em lead, fornecedor ou
+   * texto livre e a ferramenta ganharia alcance que ninguem pediu.
+   */
+  comQuemResolvido?: ComQuem;
   assunto?: string | null;
   lugar?: string | null;
+  /** Quem marcou, para a NOTA da linha do tempo contar a historia certa. */
+  quemMarcou?: 'VENDEDORA' | 'GESTAO';
   criadoPor?: string | null;
   /** Para o teste poder fixar o instante. */
   agora?: Date;
@@ -97,10 +126,9 @@ function pareceCom(alvo: string | null, termo: string): boolean {
  * ===========================================================================
  * MARCAR — e o compromisso e DELA.
  *
- * O que esta aqui e a regra; o COM QUEM e resolvido no `com-quem.ts` e a
- * delegacao ao atendimento (quando ha cliente) entra em seguida, no proprio
- * caso de uso, porque e a mesma decisao: quem tem atendimento nao ganha
- * `cobrarEm` proprio.
+ * O COM QUEM e resolvido no `com-quem.ts`. O que esta aqui e o resto da regra:
+ * o horario, o teto, o toque, a cobranca — e a delegacao ao atendimento quando
+ * o com quem e um cliente, que e o caminho que ja esta em producao.
  * ===========================================================================
  */
 @Injectable()
@@ -116,6 +144,8 @@ export class MarcarCompromissoUseCase {
     private readonly leads: ILeadRepository,
     @Inject(FORNECEDOR_REPOSITORY)
     private readonly fornecedores: IFornecedorRepository,
+    @Inject(ATENDIMENTO_REPOSITORY)
+    private readonly atendimentos: IAtendimentoRepository,
   ) {}
 
   async execute(pedido: PedidoDeCompromisso): Promise<ResultadoMarcar> {
@@ -132,14 +162,19 @@ export class MarcarCompromissoUseCase {
       return { status: 'TETO_ATINGIDO', teto: TETO_DE_MARCADOS };
     }
 
-    const resolucao = await resolverComQuem(
-      pedido.comQuem,
-      this.buscas(pedido.vendedoraCodigoErp),
-    );
-    if (resolucao.status === 'AMBIGUO') {
-      return { status: 'AMBIGUO', nomes: resolucao.nomes };
+    let comQuem: ComQuem;
+    if (pedido.comQuemResolvido) {
+      comQuem = pedido.comQuemResolvido;
+    } else {
+      const resolucao = await resolverComQuem(
+        pedido.comQuem,
+        this.buscas(pedido.vendedoraCodigoErp),
+      );
+      if (resolucao.status === 'AMBIGUO') {
+        return { status: 'AMBIGUO', nomes: resolucao.nomes };
+      }
+      comQuem = resolucao.comQuem;
     }
-    const { comQuem } = resolucao;
 
     // O toque so e agendado se ainda estiver no futuro: compromisso daqui a
     // dez minutos nao ganha aviso de quinze minutos antes. E a mesma guarda
@@ -152,9 +187,99 @@ export class MarcarCompromissoUseCase {
       comQuem.tipo === 'CLIENTE' ||
       comQuem.tipo === 'LEAD' ||
       comQuem.tipo === 'FORNECEDOR';
-    const cobrarEm = temComQuem
-      ? new Date(quando.getTime() + MINUTOS_COBRANCA * 60_000)
-      : null;
+    const cobranca = new Date(quando.getTime() + MINUTOS_COBRANCA * 60_000);
+    let cobrarEm = temComQuem ? cobranca : null;
+    let atendimentoId: string | null = null;
+
+    // ====================================================================
+    // O CLIENTE PASSA PELO ATENDIMENTO, e o caminho e o de producao.
+    //
+    // E de la que saem o toque, a cobranca do relato e a linha do tempo — e e
+    // a interacao COBRANCA que o canal interno fecha quando ela responde
+    // "falei com ela". Nada disso se refaz aqui.
+    // ====================================================================
+    if (comQuem.tipo === 'CLIENTE' && pedido.vendedoraId) {
+      const emCurso = await this.atendimentos.buscarAbertoPorCliente(comQuem.id);
+      if (emCurso && emCurso.vendedoraId !== pedido.vendedoraId) {
+        return { status: 'ATENDIMENTO_DE_OUTRA_PESSOA', cliente: comQuem.nome };
+      }
+
+      const atendimento =
+        emCurso ??
+        (await this.atendimentos.abrir({
+          clienteId: comQuem.id,
+          vendedoraId: pedido.vendedoraId,
+        }));
+      atendimentoId = atendimento.id;
+
+      // `reagendar` MOVE a pendencia em vez de criar outra: marcar duas vezes
+      // o mesmo cliente corrige o horario, nao gera dois lembretes.
+      if (notificarEm) {
+        await this.atendimentos.reagendar(
+          atendimentoId,
+          'LEMBRETE',
+          notificarEm,
+          quando,
+        );
+      }
+      await this.atendimentos.reagendar(
+        atendimentoId,
+        'COBRANCA',
+        cobranca,
+        quando,
+      );
+
+      await this.atendimentos.criarInteracao({
+        atendimentoId,
+        tipo: 'NOTA',
+        ocorridoEm: new Date(),
+        status: 'CONCLUIDA',
+        relato: this.notaDeQuemMarcou(pedido.quemMarcou, quando),
+      });
+
+      // Com atendimento, a cobranca e a DELE — e o CHECK do banco recusaria a
+      // linha com as duas.
+      cobrarEm = null;
+
+      // ==================================================================
+      // E O COMPROMISSO TAMBEM NAO DUPLICA.
+      //
+      // O `reagendar` ja garante isso do lado das interacoes. Sem esta busca,
+      // "marca a Rosangela amanha as 15h" dito duas vezes deixaria DUAS linhas
+      // na agenda, com horarios diferentes, e a agenda que a gerente le
+      // mostraria as duas.
+      //
+      // SO NO CAMINHO DO CLIENTE, que e de onde a regra vem. Dois
+      // compromissos iguais com um FORNECEDOR sao dois compromissos, como dois
+      // lembretes iguais sao dois lembretes.
+      // ==================================================================
+      const jaMarcado =
+        await this.compromissos.buscarMarcadoDoAtendimento(atendimentoId);
+      if (jaMarcado) {
+        await this.compromissos.remarcar(
+          jaMarcado.id,
+          pedido.dono,
+          quando,
+          notificarEm,
+          null,
+        );
+        this.logger.log(
+          `Compromisso ${jaMarcado.id} remarcado no mesmo atendimento.`,
+        );
+        return {
+          status: 'MARCADO',
+          compromisso: {
+            id: jaMarcado.id,
+            tipo: pedido.tipo,
+            quando,
+            comQuem,
+            assunto: pedido.assunto?.trim() || null,
+            lugar: this.lugarFinal(pedido.lugar, comQuem),
+            estado: 'MARCADO',
+          },
+        };
+      }
+    }
 
     const compromisso = await this.compromissos.marcar({
       dono: pedido.dono,
@@ -166,7 +291,7 @@ export class MarcarCompromissoUseCase {
       lugar: this.lugarFinal(pedido.lugar, comQuem),
       notificarEm,
       cobrarEm,
-      atendimentoId: null,
+      atendimentoId,
       criadoPor: pedido.criadoPor ?? null,
     });
 
@@ -174,6 +299,20 @@ export class MarcarCompromissoUseCase {
       `Compromisso ${compromisso.id} marcado (${pedido.tipo}, com ${comQuem.tipo}).`,
     );
     return { status: 'MARCADO', compromisso };
+  }
+
+  /**
+   * Compromisso que o ADM marcou e compromisso que ela marcou contam historias
+   * diferentes, e daqui a um mes ninguem lembra qual foi qual.
+   */
+  private notaDeQuemMarcou(
+    quem: 'VENDEDORA' | 'GESTAO' | undefined,
+    quando: Date,
+  ): string {
+    const hora = quando.toLocaleString('pt-BR');
+    return quem === 'GESTAO'
+      ? `Contato agendado pela gestão para ${hora}.`
+      : `Contato agendado pela própria vendedora para ${hora}.`;
   }
 
   /** O que ela disse ganha do cadastro — ela esta vendo algo que ele nao sabe. */

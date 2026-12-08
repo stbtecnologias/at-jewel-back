@@ -493,6 +493,14 @@ export type StatusAgendamentoLlm =
   | 'HORARIO_INVALIDO'
   | 'ATENDIMENTO_DE_OUTRA_PESSOA'
   /**
+   * A AGENDA DELA ESTA NO TETO — 08/12/2026.
+   *
+   * Novo porque a ferramenta passou a gravar na agenda, que tem teto. Sem
+   * status proprio a resposta cairia no ramo de "nao encontrei esse
+   * cliente" e mandaria ela procurar o nome errado.
+   */
+  | 'TETO_ATINGIDO'
+  /**
    * O NOME E UM LEAD DELA, E NAO UM CLIENTE — 22/09/2026.
    *
    * ======================================================================

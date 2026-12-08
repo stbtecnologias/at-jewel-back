@@ -274,6 +274,26 @@ export class CompromissosRepository implements ICompromissosRepository {
     return linhas.map(paraVencido);
   }
 
+  /**
+   * O MARCADO daquele atendimento.
+   *
+   * Nao devolve a linha inteira de proposito: quem chama so precisa saber se
+   * ja existe, para remarcar em vez de criar outra. Sem `assunto` nem `relato`
+   * no caminho, nenhuma coluna cifrada e lida sem necessidade.
+   */
+  async buscarMarcadoDoAtendimento(
+    atendimentoId: string,
+  ): Promise<{ id: string } | null> {
+    const linha = await this.repo
+      .createQueryBuilder('c')
+      .select('c.id', 'id')
+      .where('c.atendimento_id = :atendimentoId', { atendimentoId })
+      .andWhere("c.estado = 'MARCADO'")
+      .orderBy('c.quando', 'ASC')
+      .limit(1)
+      .getRawOne<{ id: string }>();
+    return linha ?? null;
+  }
   async marcarTocado(id: string): Promise<void> {
     await this.repo.update({ id }, { notificadoEm: new Date() });
   }

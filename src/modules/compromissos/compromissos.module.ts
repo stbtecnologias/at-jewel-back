@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AtendimentoPersistenciaModule } from '../atendimentos/atendimento-persistencia.module';
 import { ClientesModule } from '../clientes/clientes.module';
 import { FornecedoresModule } from '../fornecedores/fornecedores.module';
 import { LeadsModule } from '../leads/leads.module';
@@ -32,6 +33,13 @@ import { CompromissosRepository } from './infrastructure/database/typeorm/reposi
     // Atendimentos, Agentes ou este modulo: nao ha ciclo por aqui.
     ClientesModule,
     LeadsModule,
+    // O CLIENTE PASSA PELO ATENDIMENTO, e e daqui que vem o repositorio.
+    //
+    // NAO e o `AtendimentosModule`: aquele importa `LeadsModule` e casos de
+    // uso, e o `AgentesModule` o importa — por ele o ciclo fecharia. Este,
+    // extraido em 23/09 justamente para quebrar ciclo, nao importa nada alem
+    // das proprias entidades.
+    AtendimentoPersistenciaModule,
     FornecedoresModule,
   ],
   providers: [

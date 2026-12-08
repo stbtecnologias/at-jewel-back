@@ -7,6 +7,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { WhatsappGatewayModule } from '../atendimento/whatsapp-gateway.module';
 import { ClientesModule } from '../clientes/clientes.module';
+import { CompromissosModule } from '../compromissos/compromissos.module';
 import { EmpresasModule } from '../empresas/empresas.module';
 import { LeadsModule } from '../leads/leads.module';
 import { MetasModule } from '../metas/metas.module';
@@ -100,6 +101,14 @@ import { AnalisarTomUseCase } from '../atendimento/application/analisar-tom.use-
     // O agendador precisa do nome do cliente, do WhatsApp da vendedora e do
     // gateway de envio. Nenhum destes importa atendimentos — sem ciclo.
     ClientesModule,
+    // A AGENDA. O `agendar_contato` delega a ela desde 08/12/2026, para que
+    // o contato que a vendedora marca apareca na agenda que a gerente le.
+    //
+    // Sem ciclo: o `CompromissosModule` nao importa este modulo — ele
+    // importa o `AtendimentoPersistenciaModule`, que existe desde 23/09
+    // exatamente para isso, e os tres do COM QUEM, nenhum deles chegando
+    // aqui.
+    CompromissosModule,
     // AS VENDAS DE UMA EMPRESA DO GRUPO — 26/10/2026. So o repositorio, para
     // resolver "SP" no CNPJ que emitiu a venda. EmpresasModule e folha (ORM e
     // Auth), entao nao ha ciclo.

@@ -50,6 +50,8 @@ function montar(
       estado: string | null;
     }[];
     marcados?: number;
+    emCurso?: { id: string; vendedoraId: string } | null;
+    jaMarcadoNoAtendimento?: { id: string } | null;
   } = {},
 ) {
   const gravados: MarcarCompromissoInput[] = [];
@@ -67,14 +69,25 @@ function montar(
       };
     }),
     contarMarcados: jest.fn().mockResolvedValue(opcoes.marcados ?? 0),
+    buscarMarcadoDoAtendimento: jest
+      .fn()
+      .mockResolvedValue(opcoes.jaMarcadoNoAtendimento ?? null),
+    remarcar: jest.fn().mockResolvedValue(true),
+  };
+  const atendimentos = {
+    buscarAbertoPorCliente: jest.fn().mockResolvedValue(opcoes.emCurso ?? null),
+    abrir: jest.fn().mockResolvedValue({ id: 'at1', vendedoraId: 'v1' }),
+    reagendar: jest.fn().mockResolvedValue(undefined),
+    criarInteracao: jest.fn().mockResolvedValue({ id: 'i1' }),
   };
   const uc = new MarcarCompromissoUseCase(
     repo as never,
     { buscarNaCarteiraPorNome: jest.fn().mockResolvedValue(opcoes.clientes ?? []) } as never,
     { listarPorVendedora: jest.fn().mockResolvedValue(opcoes.leads ?? []) } as never,
     { listar: jest.fn().mockResolvedValue(opcoes.fornecedores ?? []) } as never,
+    atendimentos as never,
   );
-  return { uc, repo, gravados };
+  return { uc, repo, gravados, atendimentos };
 }
 
 const pedido = (p: Partial<Parameters<MarcarCompromissoUseCase['execute']>[0]> = {}) => ({
@@ -237,5 +250,149 @@ describe('MarcarCompromissoUseCase — sem cliente', () => {
 
     expect(gravados[0].canal).toBe('ANASTASIA');
     expect(gravados[0].dono).toEqual({ tipo: 'USUARIO', id: 'u1' });
+  });
+});
+
+/**
+ * ===========================================================================
+ * COM CLIENTE, O CAMINHO E O QUE JA ESTA EM PRODUCAO — tarefa 4.
+ *
+ * O compromisso de cliente pendura no ATENDIMENTO, e e de la que saem o toque
+ * de 15 minutos, a cobranca de 60 e a nota de quem marcou. Nada disso pode
+ * mudar de comportamento: e o que o `agendar-contato-vendedora` faz desde
+ * agosto, e o canal interno fecha a pendencia pela interacao COBRANCA quando
+ * ela responde.
+ *
+ * Por isso a cobranca PROPRIA do compromisso fica nula aqui — duas cobrancas
+ * seriam duas mensagens perguntando a mesma coisa, e o CHECK
+ * `ck_compromissos_cobranca_nao_duplica` recusaria a linha.
+ * ===========================================================================
+ */
+describe('MarcarCompromissoUseCase — com cliente', () => {
+  const comCliente = (p = {}) =>
+    pedido({ comQuem: 'Rosangela', vendedoraId: 'v1', ...p });
+
+  const umCliente = { clientes: [{ id: 'cl1', nome: 'Rosangela Lima' }] };
+
+  /* ESTE É O TESTE: o que está em produção continua igual. */
+  it('continua criando LEMBRETE e COBRANCA no atendimento', async () => {
+    const { uc, atendimentos } = montar(umCliente);
+    const p = comCliente();
+
+    await uc.execute(p);
+
+    const quando = new Date(p.quandoIso);
+    expect(atendimentos.reagendar).toHaveBeenCalledWith(
+      'at1',
+      'LEMBRETE',
+      new Date(quando.getTime() - MINUTOS_TOQUE * 60_000),
+      quando,
+    );
+    expect(atendimentos.reagendar).toHaveBeenCalledWith(
+      'at1',
+      'COBRANCA',
+      new Date(quando.getTime() + MINUTOS_COBRANCA * 60_000),
+      quando,
+    );
+  });
+
+  it('a cobrança própria fica nula — a cobrança é a do atendimento', async () => {
+    const { uc, gravados } = montar(umCliente);
+
+    await uc.execute(comCliente());
+
+    expect(gravados[0].atendimentoId).toBe('at1');
+    expect(gravados[0].cobrarEm).toBeNull();
+  });
+
+  it('reaproveita o atendimento aberto em vez de abrir outro', async () => {
+    const { uc, atendimentos, gravados } = montar({
+      ...umCliente,
+      emCurso: { id: 'at9', vendedoraId: 'v1' },
+    });
+
+    await uc.execute(comCliente());
+
+    expect(atendimentos.abrir).not.toHaveBeenCalled();
+    expect(gravados[0].atendimentoId).toBe('at9');
+  });
+
+  /* Review Focus 3 — a carteira foi remanejada, o episódio é de outra. */
+  it('atendimento aberto de OUTRA vendedora não é tocado', async () => {
+    const { uc, atendimentos, repo } = montar({
+      ...umCliente,
+      emCurso: { id: 'at9', vendedoraId: 'OUTRA' },
+    });
+
+    const r = await uc.execute(comCliente());
+
+    expect(r).toEqual({
+      status: 'ATENDIMENTO_DE_OUTRA_PESSOA',
+      cliente: 'Rosangela Lima',
+    });
+    expect(atendimentos.reagendar).not.toHaveBeenCalled();
+    expect(atendimentos.criarInteracao).not.toHaveBeenCalled();
+    expect(repo.marcar).not.toHaveBeenCalled();
+  });
+
+  it('a NOTA na linha do tempo diz quem marcou', async () => {
+    const { uc, atendimentos } = montar(umCliente);
+
+    await uc.execute(comCliente());
+
+    expect(atendimentos.criarInteracao).toHaveBeenCalledWith(
+      expect.objectContaining({
+        atendimentoId: 'at1',
+        tipo: 'NOTA',
+        status: 'CONCLUIDA',
+        relato: expect.stringContaining('própria vendedora'),
+      }),
+    );
+  });
+
+  it('e quando foi a gestão que marcou, a NOTA conta a outra história', async () => {
+    const { uc, atendimentos } = montar(umCliente);
+
+    await uc.execute(comCliente({ quemMarcou: 'GESTAO' }));
+
+    expect(atendimentos.criarInteracao).toHaveBeenCalledWith(
+      expect.objectContaining({
+        relato: expect.stringContaining('gestão'),
+      }),
+    );
+  });
+
+  /* A lacuna que a autorrevisão do plano achou. */
+  it('marcar o MESMO cliente duas vezes corrige o horário em vez de criar dois', async () => {
+    const { uc, repo } = montar({
+      ...umCliente,
+      emCurso: { id: 'at9', vendedoraId: 'v1' },
+      jaMarcadoNoAtendimento: { id: 'k9' },
+    });
+    const p = comCliente();
+
+    const r = await uc.execute(p);
+
+    expect(repo.marcar).not.toHaveBeenCalled();
+    expect(repo.remarcar).toHaveBeenCalledWith(
+      'k9',
+      p.dono,
+      new Date(p.quandoIso),
+      new Date(new Date(p.quandoIso).getTime() - MINUTOS_TOQUE * 60_000),
+      null,
+    );
+    expect(r.status).toBe('MARCADO');
+  });
+
+  it('cliente sem a linha de vendedora: marca sem atendimento, e aí a cobrança é própria', async () => {
+    // Acontece se o vínculo não chegar até aqui. O compromisso dela não se
+    // perde por causa disso — perde o gancho do relato, e só.
+    const { uc, atendimentos, gravados } = montar(umCliente);
+
+    await uc.execute(comCliente({ vendedoraId: null }));
+
+    expect(atendimentos.abrir).not.toHaveBeenCalled();
+    expect(gravados[0].atendimentoId).toBeNull();
+    expect(gravados[0].cobrarEm).not.toBeNull();
   });
 });
