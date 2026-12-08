@@ -1,11 +1,16 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { WhatsappGatewayModule } from '../atendimento/whatsapp-gateway.module';
+import { AuthModule } from '../auth/auth.module';
+import { VendedorasModule } from '../vendedoras/vendedoras.module';
 import { AtendimentoPersistenciaModule } from '../atendimentos/atendimento-persistencia.module';
 import { ClientesModule } from '../clientes/clientes.module';
 import { FornecedoresModule } from '../fornecedores/fornecedores.module';
 import { LeadsModule } from '../leads/leads.module';
 import { ConsultarCompromissosUseCase } from './application/consultar-compromissos.use-case';
 import { MarcarCompromissoUseCase } from './application/marcar-compromisso.use-case';
+import { DispararCompromissosUseCase } from './application/use-cases/disparar-compromissos.use-case';
+import { CompromissosScheduler } from './infrastructure/schedule/compromissos.scheduler';
 import { COMPROMISSOS_REPOSITORY } from './domain/ports/injection-tokens';
 import { CompromissoOrmEntity } from './infrastructure/database/typeorm/entities/compromisso.orm-entity';
 import { CompromissosRepository } from './infrastructure/database/typeorm/repositories/compromissos.repository';
@@ -42,11 +47,19 @@ import { CompromissosRepository } from './infrastructure/database/typeorm/reposi
     // das proprias entidades.
     AtendimentoPersistenciaModule,
     FornecedoresModule,
+    // O RELOGIO: achar o dono e o telefone dele (Auth), o numero da
+    // vendedora (Vendedoras) e por onde mandar (gateway). Os tres sao
+    // folhas, a mesma soma que o `LembretesModule` faz desde 30/09.
+    AuthModule,
+    VendedorasModule,
+    WhatsappGatewayModule,
   ],
   providers: [
     { provide: COMPROMISSOS_REPOSITORY, useClass: CompromissosRepository },
     MarcarCompromissoUseCase,
     ConsultarCompromissosUseCase,
+    DispararCompromissosUseCase,
+    CompromissosScheduler,
   ],
   exports: [
     COMPROMISSOS_REPOSITORY,

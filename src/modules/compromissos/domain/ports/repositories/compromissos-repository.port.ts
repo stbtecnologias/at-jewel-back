@@ -179,7 +179,7 @@ export interface ICompromissosRepository {
 
 
   /** Quantos MARCADOS o dono tem. Serve ao teto. */
-  contarMarcados(dono: DonoDoCompromisso): Promise<number>;
+  contarMarcados(dono: DonoDoCompromisso, desde: Date): Promise<number>;
 
   /**
    * Muda a hora, e com ela o toque e a cobranca — que sao derivados dela.

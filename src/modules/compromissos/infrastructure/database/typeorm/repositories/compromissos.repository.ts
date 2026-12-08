@@ -211,11 +211,28 @@ export class CompromissosRepository implements ICompromissosRepository {
     }));
   }
 
-  contarMarcados(dono: DonoDoCompromisso): Promise<number> {
+  /**
+   * ========================================================================
+   * CONTA SO O QUE AINDA VEM, e o `desde` nao e enfeite.
+   *
+   * O teto existe para que uma colagem de agenda nao encha a lista que a
+   * gerente le. Contando tudo que esta MARCADO, ele tambem contaria o que ja
+   * aconteceu — e compromisso passado nao sai de MARCADO sozinho: ninguem
+   * conclui nada, e a agenda e lida por janela, entao ele fica invisivel e
+   * imortal.
+   *
+   * O efeito seria chegar ao teto DEVAGAR, por uso normal: cinquenta
+   * compromissos ao longo de dois meses e a vendedora recusada para sempre,
+   * com a agenda da semana vazia na tela. Aqui so conta o que ainda vem, que
+   * e exatamente o que o teto protege.
+   * ========================================================================
+   */
+  contarMarcados(dono: DonoDoCompromisso, desde: Date): Promise<number> {
     return this.repo
       .createQueryBuilder('c')
       .where(donoNoWhere('c'), { donoId: dono.id })
       .andWhere("c.estado = 'MARCADO'")
+      .andWhere('c.quando >= :desde', { desde })
       .getCount();
   }
 

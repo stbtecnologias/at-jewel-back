@@ -157,7 +157,7 @@ export class MarcarCompromissoUseCase {
     if (motivo !== 'OK') return { status: 'HORARIO_INVALIDO', motivo };
     const quando = new Date(pedido.quandoIso);
 
-    const jaTem = await this.compromissos.contarMarcados(pedido.dono);
+    const jaTem = await this.compromissos.contarMarcados(pedido.dono, agora);
     if (jaTem >= TETO_DE_MARCADOS) {
       return { status: 'TETO_ATINGIDO', teto: TETO_DE_MARCADOS };
     }

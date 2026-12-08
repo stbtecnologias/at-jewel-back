@@ -224,6 +224,25 @@ describe('MarcarCompromissoUseCase — sem cliente', () => {
   });
 
   /* Review Focus 5 — a colagem de vinte não enche a agenda da equipe. */
+  /**
+   * O TETO CONTA SO O QUE AINDA VEM.
+   *
+   * Compromisso passado nao sai de MARCADO sozinho — ninguem conclui nada — e
+   * a agenda e lida por janela, entao ele fica invisivel. Se contasse, a
+   * vendedora chegaria ao teto por USO NORMAL: cinquenta compromissos ao longo
+   * de dois meses, e recusada para sempre com a agenda da semana vazia na
+   * tela.
+   */
+  it('o teto pergunta ao banco so pelo que ainda vem', async () => {
+    const { uc, repo } = montar();
+
+    await uc.execute(pedido());
+
+    const [dono, desde] = repo.contarMarcados.mock.calls[0];
+    expect(dono).toEqual({ tipo: 'VENDEDORA', id: 'v1' });
+    expect(desde).toEqual(AGORA);
+  });
+
   it('no teto de marcados, recusa e diz qual é o teto', async () => {
     const { uc, repo } = montar({ marcados: TETO_DE_MARCADOS });
 
