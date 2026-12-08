@@ -1,5 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { REFERENCIA_ROTULO } from '../../../shared/catalogo/vocabulario';
+import {
+  REFERENCIA_ROTULO,
+  REFERENCIA_TERMO,
+} from '../../../shared/catalogo/vocabulario';
 import { categoriaDaBusca } from '../../../shared/catalogo/categorias';
 import type { PecasNaFaixa } from '../../movimentacoes/domain/ports/repositories/vendas-movimentacao-repository.port';
 import {
@@ -2447,7 +2450,7 @@ export class FerramentasGestaoService {
             produtos: pagina.map((p) => ({
               linha:
                 `${p.descricaoEtiqueta ?? `${p.categoria} ${p.familia}`}` +
-                `${p.codigoErp ? ` — código ${p.codigoErp}` : ''}: ` +
+                `${p.codigoErp ? ` — ${REFERENCIA_TERMO} ${p.codigoErp}` : ''}: ` +
                 `${moeda(p.valorVenda)}, ` +
                 `${saldoEmPalavras(p.estoqueAtual, verQuantidade)}`,
             })),
@@ -2633,7 +2636,7 @@ export class FerramentasGestaoService {
           produtos: achados.map((p) => ({
             linha:
               `${p.descricaoEtiqueta ?? `${p.categoria} ${p.familia}`}` +
-              `${p.codigoErp ? ` — código ${p.codigoErp}` : ''}: ` +
+              `${p.codigoErp ? ` — ${REFERENCIA_TERMO} ${p.codigoErp}` : ''}: ` +
               `${moeda(p.valorVenda)}, ` +
               `${saldoEmPalavras(p.estoqueAtual, verQuantidade)}`,
           })),

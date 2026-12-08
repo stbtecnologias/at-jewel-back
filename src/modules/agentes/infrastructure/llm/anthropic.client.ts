@@ -246,8 +246,8 @@ const PRODUTOS_TOOL: Anthropic.Tool = {
       busca: {
         type: 'string',
         description:
-          'O que procurar, nas palavras dela: nome da peca, categoria, familia, colecao, pedra, cor ou codigo do ERP. Ex.: "esmeralda", "alianca ouro 18k", "SEED-P0002".' +
-          'Se ela citar um CODIGO ("An24084", "o CO24022"), mande SO o codigo neste campo — nao repita a frase dela em volta.' +
+          'O que procurar, nas palavras dela: nome da peca, categoria, familia, colecao, pedra, cor ou codigo do ERP da peca — que a equipe chama de REFERENCIA. Ex.: "esmeralda", "alianca ouro 18k", "SEED-P0002".' +
+          'Se ela citar um CODIGO, mande SO o codigo neste campo — nao repita a frase dela em volta. E ELA VAI CHAMAR DE REFERENCIA, ou de "ref": "qual a referencia desse produto", "me manda a referencia BR26497", "o CO24022" sao a mesma coisa, e o que vai neste campo e so o codigo/a referencia.' +
           'AS SIGLAS DO CATALOGO SAO TERMO VALIDO, e sao o jeito que a equipe fala: OB e ouro branco, OA ouro amarelo, DTS e DMT sao diamante, ESM esmeralda. Se ela escrever uma sigla, MANDE A SIGLA neste campo e NAO pergunte o que significa — a busca entende. Sigla NAO e codigo do ERP. As que o catalogo conhece: ' +
           siglasEmTexto() +
           '. ' +
@@ -316,8 +316,8 @@ const GESTAO_PRODUTOS_TOOL: Anthropic.Tool = {
       busca: {
         type: 'string',
         description:
-          'O que procurar: nome da peca, categoria, familia, colecao, pedra, cor ou codigo do ERP.' +
-          'Se ela citar um CODIGO ("An24084", "o CO24022"), mande SO o codigo neste campo — nao repita a frase dela em volta.' +
+          'O que procurar: nome da peca, categoria, familia, colecao, pedra, cor ou codigo do ERP da peca — que a equipe chama de REFERENCIA.' +
+          'Se ela citar um CODIGO, mande SO o codigo neste campo — nao repita a frase dela em volta. E ELA VAI CHAMAR DE REFERENCIA, ou de "ref": "qual a referencia desse produto", "me manda a referencia BR26497", "o CO24022" sao a mesma coisa, e o que vai neste campo e so o codigo/a referencia.' +
           'AS SIGLAS DO CATALOGO SAO TERMO VALIDO, e sao o jeito que a equipe fala: OB e ouro branco, OA ouro amarelo, DTS e DMT sao diamante, ESM esmeralda. Se ela escrever uma sigla, MANDE A SIGLA neste campo e NAO pergunte o que significa — a busca entende. Sigla NAO e codigo do ERP. As que o catalogo conhece: ' +
           siglasEmTexto() +
           '. ' +
@@ -1823,7 +1823,7 @@ const GESTAO_CRIAR_CATALOGO_TOOL: Anthropic.Tool = {
     'PERGUNTE SO O NOME, e so se ela nao disser — todo catalogo precisa de um. ' +
     'NAO pergunte estilo, tema nem formato: tudo isso tem padrao e ela muda depois. So preencha se ela mesma falar. ' +
     'Se ela disser "ESSAS pecas", "as que voce listou", "as da lista", mande usar_ultima_lista=true e NAO redigite os codigos: eu os leio da lista que acabei de devolver, inteira. ' +
-    'Use "pecas" so quando ela NOMEAR os codigos na frase ("coloca a AN2568 e a GD5478"). ' +
+    'Use "pecas" so quando ela NOMEAR os codigos na frase ("coloca a AN2568 e a GD5478") — e ela chama o codigo da peca de REFERENCIA: "poe as referencias AN2568 e GD5478" e a mesma coisa. ' +
     'Nao use para mandar foto para um catalogo que ja existe — para isso ela so manda a foto dizendo de qual catalogo e.',
   input_schema: {
     type: 'object',
@@ -1857,7 +1857,7 @@ const GESTAO_CRIAR_CATALOGO_TOOL: Anthropic.Tool = {
         type: 'array',
         items: { type: 'string' },
         description:
-          'Codigos que ELA nomeou na frase, como vieram ("AN2568"). Nao use junto de usar_ultima_lista.',
+          'Codigos das pecas que ELA nomeou na frase, como vieram ("AN2568") — e ela chama isso de REFERENCIA. Nao use junto de usar_ultima_lista.',
       },
     },
     required: ['nome'],
@@ -1969,7 +1969,7 @@ const GESTAO_AJUSTAR_CATALOGO_TOOL: Anthropic.Tool = {
     'Muda um catalogo que JA EXISTE: o nome dele, e as pecas que ficam de fora. ' +
     'Use quando pedirem "muda o nome do catalogo para X", "troca o nome desse catalogo", "tira a AN2568 desse catalogo", "nao quero mais essa peca no catalogo". ' +
     'O NOME E O QUE VAI ESCRITO NA CAPA do PDF — mudar o nome muda a capa do proximo PDF. ' +
-    'Em "tirar" mande os CODIGOS das pecas. Elas saem da edicao e do PDF, e da para devolver pelo painel: nada e apagado. ' +
+    'Em "tirar" mande os CODIGOS das pecas — a REFERENCIA, no jargao dela: "tira a referencia AN2568 desse catalogo". Elas saem da edicao e do PDF, e da para devolver pelo painel: nada e apagado. ' +
     'NAO use para criar catalogo (criar_catalogo), para gerar o PDF (gerar_pdf_do_catalogo) nem para trocar a capa — a capa nova ela manda como imagem, dizendo que e a capa. ' +
     'E NAO use para ajustar o texto de um RECADO para as vendedoras: "ajusta o texto" depois de uma previa de recado e preparar_aviso de novo, e nao mexe em catalogo nenhum. So entre aqui quando houver um CATALOGO na conversa.',
   input_schema: {
@@ -1988,7 +1988,7 @@ const GESTAO_AJUSTAR_CATALOGO_TOOL: Anthropic.Tool = {
         type: 'array',
         items: { type: 'string' },
         description:
-          'Codigos das pecas que saem do catalogo, como ela disse ("AN2568"). So o que ela nomear.',
+          'Codigos das pecas que saem do catalogo, como ela disse ("AN2568") — e ela chama o codigo da peca de REFERENCIA. So o que ela nomear.',
       },
     },
     required: ['catalogo'],

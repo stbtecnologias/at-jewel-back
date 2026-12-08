@@ -115,3 +115,82 @@ describe('as palavras das ferramentas, depois que o escopo mudou', () => {
     expect(d).toContain('ha quanto tempo');
   });
 });
+
+/**
+ * REFERÊNCIA, O JARGÃO DA CASA — 07/12/2026.
+ *
+ * ============================================================================
+ * O pedido do Yerlon é que a Helena e a Anastasia entendam "referência" como o
+ * código da peça, e o do Lucas é que elas FALEM assim. O prompt é metade; a
+ * outra metade é AQUI, porque a `description` da ferramenta é o que faz o
+ * modelo ESCOLHER a ferramenta e o que ele repete quando explica a resposta.
+ *
+ * A palavra "codigo" NÃO SAI de nenhuma descrição, e isso é a regra, não
+ * descuido: metade das conversas desta base diz código, e a agente não pode
+ * deixar de entender quem fala assim. As duas convivem.
+ *
+ * E o `enviar_aviso` fica de fora — ele é o único fluxo irreversível da casa,
+ * e o código dele não é o da peça.
+ *
+ * Como lá em cima: o teste lê o ARQUIVO, e sem as linhas de comentário — o
+ * modelo lê a descrição, não o comentário que explica a mudança.
+ * ============================================================================
+ */
+describe('referência, o jargão da casa', () => {
+  const fonte: string = readFileSync(
+    require.resolve('./anthropic.client.ts'),
+    'utf8',
+  );
+
+  /**
+   * O BLOCO INTEIRO da ferramenta, e não só a `description`: a palavra entra
+   * também nos campos do `input_schema` (`busca`, `pecas`, `tirar`). E TODAS
+   * as cópias daquele nome — `consultar_produtos` existe DUAS vezes neste
+   * arquivo, uma para a vendedora e uma para a gestão.
+   */
+  function blocosDaFerramenta(nomeDaFerramenta: string): string[] {
+    const re = new RegExp(String.raw`name: '${nomeDaFerramenta}',[\s\S]*?\n\};`, 'g');
+    const achados = [...fonte.matchAll(re)].map((m) =>
+      m[0]
+        .split(/\r?\n/)
+        .filter((l) => !l.trim().startsWith('//') && !l.trim().startsWith('*'))
+        .join('\n'),
+    );
+    if (achados.length === 0) {
+      throw new Error(`ferramenta ${nomeDaFerramenta} nao achada`);
+    }
+    return achados;
+  }
+
+  it('as duas buscas de produto ensinam a palavra', () => {
+    const blocos = blocosDaFerramenta('consultar_produtos');
+    expect(blocos).toHaveLength(2);
+    for (const bloco of blocos) {
+      expect(bloco).toMatch(/referencia/i);
+      // as duas convivem — ver o cabeçalho
+      expect(bloco).toMatch(/codigo/i);
+    }
+  });
+
+  it('o catálogo também', () => {
+    for (const nome of ['criar_catalogo', 'ajustar_catalogo']) {
+      for (const bloco of blocosDaFerramenta(nome)) {
+        expect({ nome, tem: /referencia/i.test(bloco) }).toEqual({
+          nome,
+          tem: true,
+        });
+        expect({ nome, tem: /codigo/i.test(bloco) }).toEqual({
+          nome,
+          tem: true,
+        });
+      }
+    }
+  });
+
+  it('o enviar_aviso NÃO aprende a palavra', () => {
+    for (const bloco of blocosDaFerramenta('enviar_aviso')) {
+      expect(bloco).not.toMatch(/referencia/i);
+      expect(bloco).toMatch(/codigo/i);
+    }
+  });
+});
