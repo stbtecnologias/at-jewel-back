@@ -138,7 +138,7 @@ describe('RF31 — a foto entra sem tratamento', () => {
 
     expect(tratar.execute).not.toHaveBeenCalled();
     expect(criadaCom().status).toBe('RECEBIDA');
-    expect(r.resposta).toContain('assim que tiver o código');
+    expect(r.resposta).toContain('assim que tiver a referência');
   });
 
   it('a resposta CONVIDA a tratar — senão a opção existe e ninguém sabe', async () => {

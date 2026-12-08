@@ -81,6 +81,62 @@ describe('referência é a palavra da casa', () => {
     }
   });
 
+  /**
+   * ========================================================================
+   * REFERENCIA E O PADRAO DELAS — decisao do Lucas em 08/12/2026.
+   *
+   * *"Pela Helena e Anastasia, referencia e o padrao delas."* O desenho de
+   * 07/12 era silencioso sobre as respostas que o NOSSO codigo monta — as
+   * `resposta:` dos fluxos de foto e de catalogo, que nao passam pelo
+   * modelo e que a persona nao alcanca. Eram umas sessenta frases pedindo
+   * "o codigo da peca" na mesma conversa em que a tabela dizia Referencia.
+   *
+   * No mesmo dia ele decidiu o outro lado: *"no front deixa o codigo mesmo
+   * ainda"* — o painel, os rotulos de tabela e as mensagens de erro de
+   * cadastro ficam como estao. O que muda e o que SAI PELAS AGENTES.
+   * ========================================================================
+   */
+  const FLUXOS_DA_PECA = [
+    '../../modules/atendimentos/application/use-cases/processar-foto-catalogo.use-case.ts',
+    '../../modules/atendimentos/application/use-cases/fotos-de-peca-pelo-whatsapp.use-case.ts',
+    '../../modules/atendimentos/application/use-cases/recepcionar.use-case.ts',
+    '../../modules/atendimentos/application/use-cases/prompt-de-imagem.use-case.ts',
+    '../../modules/atendimentos/application/prompt-de-imagem.service.ts',
+    '../../modules/catalogos/application/ajustes-do-catalogo.ts',
+  ];
+
+  it('nos fluxos da peça a agente não escreve mais "código"', () => {
+    for (const caminho of FLUXOS_DA_PECA) {
+      const linhas = readFileSync(require.resolve(caminho), 'utf8')
+        .split('\n')
+        .map((linha, i) => ({ n: i + 1, linha }))
+        .filter(({ linha }) => {
+          const l = linha.trim();
+          return !l.startsWith('//') && !l.startsWith('*') && !l.startsWith('/*');
+        })
+        // A REGEX DE GATILHO fica: ela ENTENDE as duas palavras, e tem de
+        // continuar entendendo quem escreve "código" — metade da base.
+        .filter(({ linha }) => !linha.includes('|codigo|código|'))
+        .filter(({ linha }) => linha.toLowerCase().includes('código'))
+        .map(({ n }) => n);
+      expect({ caminho, linhas }).toEqual({ caminho, linhas: [] });
+    }
+  });
+
+  /**
+   * O CONTRAPESO: o arquivo do recado NAO pode aprender a palavra. Ele e o
+   * unico fluxo sem desfazer, e e para onde um replace cego iria primeiro.
+   */
+  it('o recado da gestão continua falando em código', () => {
+    const texto = readFileSync(
+      require.resolve(
+        '../../modules/agentes/application/recado-da-gestao.service.ts',
+      ),
+      'utf8',
+    );
+    expect(texto.includes('código')).toBe(true);
+    expect(texto.toLowerCase().includes('referência')).toBe(false);
+  });
   it('a palavra tem uma fonte só', () => {
     expect(REFERENCIA_ROTULO).toBe('Referência');
     expect(REFERENCIA_TERMO).toBe('referência');

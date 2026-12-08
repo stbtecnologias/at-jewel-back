@@ -123,7 +123,7 @@ describe('RecepcionarUseCase', () => {
         MANHA,
       );
 
-      expect(r.resposta).toContain('foto com o código');
+      expect(r.resposta).toContain('foto com a referência');
     });
 
     it('a gestao SEM catalogo nao ouve a linha de foto', () => {

@@ -150,7 +150,7 @@ const RE_SEM_CODIGO =
 
 /** O que a pergunta do codigo diz — uma frase, e com a saida dentro dela. */
 const PERGUNTA_DO_CODIGO =
-  'De qual peça é essa? Manda o código que eu uso a ficha do cadastro — ' +
+  'De qual peça é essa? Manda a referência que eu uso a ficha do cadastro — ' +
   'ou diz que não tem, que eu escrevo pela foto.';
 
 @Injectable()
@@ -341,7 +341,7 @@ export class PromptDeImagemUseCase {
     // ====================================================================
     // SEM O CODIGO, A FOTO ESPERA — pedido do Lucas em 09/11/2026.
     //
-    // *"Queria que fosse também solicitado o código da peça caso não mande.
+    // *"Queria que fosse também solicitado a referência da peça caso não mande.
     // Se mandar junto da foto, ok."*
     //
     // A ficha do cadastro traz a CONTAGEM das pedras e o METAL — as duas
@@ -406,7 +406,7 @@ export class PromptDeImagemUseCase {
       await this.armazenamento.remover(chave);
       return {
         resposta:
-          'Tem foto demais esperando resposta. Me diz o código das que já mandei antes de mandar mais.',
+          'Tem foto demais esperando resposta. Me diz a referência das que já mandei antes de mandar mais.',
         motivo: 'prompt_fila_cheia',
       };
     }

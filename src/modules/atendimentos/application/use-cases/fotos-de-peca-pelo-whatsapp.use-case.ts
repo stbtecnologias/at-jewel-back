@@ -377,7 +377,7 @@ export class FotosDePecaPeloWhatsappUseCase {
       // NÃO MIRA NADA, e diz o código que tentou: "não achei" sem o código
       // deixa a pessoa sem saber se foi erro de digitação ou de cadastro.
       return {
-        resposta: `Não achei a peça ${codigo} no sistema. Confere o código e me manda de novo.`,
+        resposta: `Não achei a peça ${codigo} no sistema. Confere a referência e me manda de novo.`,
         motivo: 'peca_nao_encontrada',
       };
     }
@@ -399,7 +399,7 @@ export class FotosDePecaPeloWhatsappUseCase {
     return {
       resposta:
         `${rotulo}\n${jaTem} Manda as fotos — podem vir várias de uma vez, e ` +
-        'todas entram nessa peça.\nQuando terminar, me diz "pronto" ou o código da próxima.',
+        'todas entram nessa peça.\nQuando terminar, me diz "pronto" ou a referência da próxima.',
       motivo: 'peca_mirada',
     };
   }
@@ -424,7 +424,7 @@ export class FotosDePecaPeloWhatsappUseCase {
    * código aqui seria exigir que a pessoa repita o que acabou de dizer.
    * ==========================================================================
    *
-   * Sem código, quem responde é a peça de que a conversa estava falando. E a
+   * Sem referência, quem responde é a peça de que a conversa estava falando. E a
    * existência dela NÃO se decide aqui: quem confere é o ERP, em `pedido`.
    */
   static pareceSobreFotoDePeca(texto: string | null | undefined): boolean {
@@ -589,7 +589,7 @@ export class FotosDePecaPeloWhatsappUseCase {
         `${entraram.length === 1 ? 'Anexada' : `${entraram.length} anexadas`} em ` +
         `${peca.codigoErp} — ela tem ${total} agora.${faltou}\n` +
         'As próximas vão para ela também. Quando terminar, me diz "pronto" — ' +
-        'ou o código de outra peça.',
+        'ou a referência de outra peça.',
       motivo: 'anexo_na_peca',
     };
   }

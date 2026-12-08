@@ -126,7 +126,7 @@ function resumoDe(perfil: PerfilDoCanal): string | null {
   }
 
   if (perfil.catalogo) {
-    return 'É só mandar a foto com o código que eu coloco no catálogo. Também consulto peça e preço.';
+    return 'É só mandar a foto com a referência que eu coloco no catálogo. Também consulto peça e preço.';
   }
 
   // Ninguem chega aqui: o roteador so recepciona quem foi reconhecido. `null`
@@ -436,7 +436,7 @@ export class RecepcionarUseCase {
           acao: { tipo: 'catalogo_foto' },
         },
         {
-          rotulo: 'Consultar uma peça (código ou descrição)',
+          rotulo: 'Consultar uma peça (referência ou descrição)',
           acao: { tipo: 'catalogo_consulta' },
         },
         {

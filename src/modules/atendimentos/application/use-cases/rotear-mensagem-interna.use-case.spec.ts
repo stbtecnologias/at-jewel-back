@@ -1207,7 +1207,7 @@ describe('RotearMensagemInternaUseCase', () => {
       });
 
       expect(r.motivo).toBe('fora_do_escopo_menu');
-      expect(r.resposta).toContain('foto com o código');
+      expect(r.resposta).toContain('foto com a referência');
       expect(canalCatalogo.conversa).not.toHaveBeenCalled();
       expect(canalGestao.execute).not.toHaveBeenCalled();
       expect(canalVendedora.execute).not.toHaveBeenCalled();
@@ -1374,7 +1374,7 @@ describe('RotearMensagemInternaUseCase', () => {
 
       expect(r.motivo).toBe('recepcao_saudacao');
       expect(r.resposta).toContain('Em que posso ajudar hoje?');
-      expect(r.resposta).not.toContain('foto com o código');
+      expect(r.resposta).not.toContain('foto com a referência');
       expect(canalCatalogo.conversa).not.toHaveBeenCalled();
     });
 
@@ -1387,7 +1387,7 @@ describe('RotearMensagemInternaUseCase', () => {
       });
 
       expect(r.motivo).toBe('recepcao_menu');
-      expect(r.resposta).toContain('foto com o código');
+      expect(r.resposta).toContain('foto com a referência');
     });
 
     it('"o que você faz?" da gestão traz a lista dela', async () => {
@@ -1460,7 +1460,7 @@ describe('RotearMensagemInternaUseCase', () => {
       // responde a MESMA frase — e é a resposta honesta: o canal não sabe o
       // que fazer com um número sozinho, e diz o que sabe fazer.
       expect(r.motivo).toBe('fora_do_escopo_menu');
-      expect(r.resposta).toContain('foto com o código');
+      expect(r.resposta).toContain('foto com a referência');
       expect(canalCatalogo.conversa).not.toHaveBeenCalled();
       expect(canalCatalogo.pedirConsulta).not.toHaveBeenCalled();
     });
@@ -2379,7 +2379,7 @@ describe('RotearMensagemInternaUseCase — a consulta do Lucas, de ponta a ponta
 
     const pedido = await falar('consultar peça');
     expect(pedido.motivo).toBe('catalogo_consulta_pedida');
-    expect(pedido.resposta).toContain('código da peça');
+    expect(pedido.resposta).toContain('referência da peça');
 
     const errado = await falar('Anel de diamente');
     expect(errado.motivo).toBe('consulta_sem_resultado');
@@ -2429,7 +2429,7 @@ describe('RotearMensagemInternaUseCase — a consulta do Lucas, de ponta a ponta
     const r = await falar('qual minha carteira?');
 
     expect(r.motivo).toBe('fora_do_escopo_menu');
-    expect(r.resposta).toContain('foto com o código');
+    expect(r.resposta).toContain('foto com a referência');
     expect(catalogos.listarAbertos).not.toHaveBeenCalled();
   });
 

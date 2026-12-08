@@ -707,7 +707,7 @@ describe('ProcessarFotoCatalogoUseCase — a peca pela descricao', () => {
     const r = await useCase.buscarPeca(DE, 'anel de kriptonita');
 
     expect(r?.motivo).toBe('busca_sem_resultado');
-    expect(r?.resposta).toContain('código');
+    expect(r?.resposta).toContain('referência');
   });
 
   it('o texto vai CRU para a busca, com acento', async () => {
@@ -807,7 +807,7 @@ describe('ProcessarFotoCatalogoUseCase — o texto solto de quem cuida do catalo
 
     expect(r.resposta).toContain('2 fotos esperando sua resposta');
     expect(r.resposta).toContain('BR26252');
-    expect(r.resposta).toContain('sem código');
+    expect(r.resposta).toContain('sem referência');
   });
 
   it('a catraca da aprovação SOBE aqui — e isso conserta um beco', async () => {
@@ -1108,7 +1108,7 @@ describe('ProcessarFotoCatalogoUseCase — em qualquer ordem (o print do Yerlon)
       string,
       string,
     ];
-    expect(legenda).toContain('ainda sem o código');
+    expect(legenda).toContain('ainda sem a referência');
     expect(legenda).not.toContain('?');
   });
 
@@ -1138,7 +1138,7 @@ describe('ProcessarFotoCatalogoUseCase — em qualquer ordem (o print do Yerlon)
 
     const antes = await useCase.aprovacao(DE, QUEM, 'aprovo');
     expect(antes?.motivo).toBe('aprovacao_sem_codigo');
-    expect(antes?.resposta).toContain('assim que tiver o código');
+    expect(antes?.resposta).toContain('assim que tiver a referência');
     expect(aprovou()).toBe(false);
 
     const depois = await useCase.codigo(DE, 'AN24435', QUEM);

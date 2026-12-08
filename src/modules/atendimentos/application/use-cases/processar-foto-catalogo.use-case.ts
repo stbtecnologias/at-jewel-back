@@ -789,8 +789,8 @@ export class ProcessarFotoCatalogoUseCase {
         r.foto.codigoErp
           ? `${r.foto.codigoErp} — ficou assim.\n` +
               '"aprovo" põe no catálogo · "ajusta" e o quê refaz · "descarta" joga fora.'
-          : 'Ficou assim — ainda sem o código da peça.\n' +
-              '"aprovo" e ela entra assim que o código chegar · "ajusta" e o quê refaz · "descarta" joga fora.',
+          : 'Ficou assim — ainda sem a referência da peça.\n' +
+              '"aprovo" e ela entra assim que a referência chegar · "ajusta" e o quê refaz · "descarta" joga fora.',
         // Numero da Elena: o catalogo inteiro vive nele.
         'ELENA',
       );
@@ -1016,7 +1016,7 @@ export class ProcessarFotoCatalogoUseCase {
         if (completadas > 0) {
           return {
             resposta:
-              `Anotei o código ${analise.codigo}. Falta só o catálogo — ` +
+              `Anotei a referência ${analise.codigo}. Falta só o catálogo — ` +
               this.perguntarCatalogo(abertos, de),
             motivo: 'codigo_antes_do_catalogo',
           };
@@ -1188,7 +1188,7 @@ export class ProcessarFotoCatalogoUseCase {
         return {
           resposta:
             `Essa lista tem ${opcoes.length} — me responde com um número de 1 a ` +
-            `${opcoes.length}, ou manda o código da peça.`,
+            `${opcoes.length}, ou manda a referência da peça.`,
           motivo: 'escolha_fora_da_lista',
         };
       }
@@ -1214,7 +1214,7 @@ export class ProcessarFotoCatalogoUseCase {
       return {
         resposta:
           `Não achei nenhuma peça com "${texto.trim()}". Tenta com outras ` +
-          'palavras — ou me manda o código dela.',
+          'palavras — ou me manda a referência dela.',
         motivo: 'busca_sem_resultado',
       };
     }
@@ -1401,7 +1401,7 @@ export class ProcessarFotoCatalogoUseCase {
     // ==========================================================================
     // SEM CÓDIGO NÃO ENTRA NO CATÁLOGO.
     //
-    // Em 01/09/2026 uma foto sem código foi aprovada e apareceu na tela com
+    // Em 01/09/2026 uma foto sem referência foi aprovada e apareceu na tela com
     // `—` no lugar do descritivo. Um catálogo é peça, código e preço: sem eles
     // a página sai com um espaço em branco onde deveria estar a venda, e o PDF
     // montado imprime isso.
@@ -1441,8 +1441,8 @@ export class ProcessarFotoCatalogoUseCase {
       return {
         resposta:
           semCodigo.length === 1 && alvos.length === 1
-            ? 'Anotado — ela entra no catálogo assim que tiver o código. Me manda o código da peça, ou descreve ela ("anel de esmeralda") que eu procuro.'
-            : `${semCodigo.length} dessas fotos estão sem código. Me manda o código de cada uma antes de aprovar.`,
+            ? 'Anotado — ela entra no catálogo assim que tiver a referência. Me manda a referência da peça, ou descreve ela ("anel de esmeralda") que eu procuro.'
+            : `${semCodigo.length} dessas fotos estão sem referência. Me manda a referência de cada uma antes de aprovar.`,
         motivo: 'aprovacao_sem_codigo',
       };
     }
@@ -1562,7 +1562,7 @@ export class ProcessarFotoCatalogoUseCase {
     const volta = esperando.filter((f) => f.arquivoId).slice(0, MAX_REENVIO);
     if (volta.length > 0) void this.reenviar(de, volta);
 
-    const nomes = esperando.map((f) => f.codigoErp ?? 'sem código').join(', ');
+    const nomes = esperando.map((f) => f.codigoErp ?? 'sem referência').join(', ');
     const sobraram = esperando.length - volta.length;
     const linhas = [
       esperando.length === 1
@@ -1608,7 +1608,7 @@ export class ProcessarFotoCatalogoUseCase {
           de,
           arquivo.conteudo,
           arquivo.mime,
-          `${foto.codigoErp ?? 'Sem código'} — esperando sua resposta.`,
+          `${foto.codigoErp ?? 'Sem referência'} — esperando sua resposta.`,
           // Numero da Elena, como todo o resto do catalogo.
           'ELENA',
         );
@@ -1792,7 +1792,7 @@ export class ProcessarFotoCatalogoUseCase {
     this.sessao.esperarConsulta(de);
     return {
       resposta:
-        'Me manda o código da peça — ou o nome dela, se não tiver o código.',
+        'Me manda a referência da peça — ou o nome dela, se não tiver a referência.',
       motivo: 'catalogo_consulta_pedida',
     };
   }
@@ -1840,7 +1840,7 @@ export class ProcessarFotoCatalogoUseCase {
         this.sessao.esperarConsulta(de);
         return {
           resposta:
-            `Não achei a peça ${codigo} no catálogo. Confere o código — ou ` +
+            `Não achei a peça ${codigo} no catálogo. Confere a referência — ou ` +
             'me manda o nome dela que eu procuro.',
           motivo: 'consulta_sem_resultado',
         };
@@ -1869,7 +1869,7 @@ export class ProcessarFotoCatalogoUseCase {
       return {
         resposta:
           `Não achei nenhuma peça com "${termo}". Tenta com outras palavras — ` +
-          'ou me manda o código dela.',
+          'ou me manda a referência dela.',
         motivo: 'consulta_sem_resultado',
       };
     }
@@ -2048,8 +2048,8 @@ export class ProcessarFotoCatalogoUseCase {
       });
     }
     const doCodigo = analise.codigo
-      ? ` O código ${analise.codigo} vale para a primeira.`
-      : ' Se souber o código da peça, põe na legenda.';
+      ? ` A referência ${analise.codigo} vale para a primeira.`
+      : ' Se souber a referência da peça, põe na legenda.';
 
     if (analise.catalogo) {
       this.sessao.lembrarCatalogo(de, analise.catalogo);
@@ -2144,7 +2144,7 @@ export class ProcessarFotoCatalogoUseCase {
         parcelas: analise.parcelas,
         juros: analise.juros,
       });
-      partes.push(`o código ${analise.codigo} vale para a próxima foto`);
+      partes.push(`a referência ${analise.codigo} vale para a próxima foto`);
     }
 
     return {
@@ -2198,7 +2198,7 @@ export class ProcessarFotoCatalogoUseCase {
       this.sessao.marcarEmAprovacao(de);
 
       const nomes = esperando
-        .map((f) => f.codigoErp ?? 'sem código')
+        .map((f) => f.codigoErp ?? 'sem referência')
         .join(', ');
       blocos.push(
         esperando.length === 1
@@ -2219,7 +2219,7 @@ export class ProcessarFotoCatalogoUseCase {
     // este canal faz, senao teria escrito outra coisa.
     blocos.push(
       'Me manda a foto da peça que eu trato e te devolvo. Na legenda dá para ' +
-        'dizer o catálogo, o código e o parcelamento — 0001 BR26252 10x.',
+        'dizer o catálogo, a referência e o parcelamento — 0001 BR26252 10x.',
     );
 
     return { resposta: blocos.join('\n\n'), motivo: 'catalogo_conversa' };
@@ -2361,10 +2361,10 @@ export class ProcessarFotoCatalogoUseCase {
       // `BR26252` digitado em seguida encontrar esta foto — sem isto ele cai
       // nos agentes, e a Anastasia responde que o código não diz nada.
       this.sessao.esperarCodigo(chat, criada.id, alvo);
-      return `Foto guardada em ${alvo} — ela entra no catálogo assim que tiver o código. Me manda o código da peça, ou descreve ela ("anel de esmeralda"), que eu procuro.${podeTratar}`;
+      return `Foto guardada em ${alvo} — ela entra no catálogo assim que tiver a referência. Me manda a referência da peça, ou descreve ela ("anel de esmeralda"), que eu procuro.${podeTratar}`;
     }
     if (!descricao) {
-      return `Foto no catálogo ${alvo} com o código ${foto.codigoErp} — essa peça ainda não está no sistema, então ficou sem descrição e sem preço.${podeTratar}`;
+      return `Foto no catálogo ${alvo} com a referência ${foto.codigoErp} — essa peça ainda não está no sistema, então ficou sem descrição e sem preço.${podeTratar}`;
     }
     return `Foto no catálogo ${alvo}.\n${foto.codigoErp} · ${descricao}\n${this.emReais(preco)} à vista${podeTratar}`;
   }
@@ -2682,7 +2682,7 @@ export class ProcessarFotoCatalogoUseCase {
       return [
         'Achei uma só:',
         linhas[0],
-        'É ela? Me responde 1 pra confirmar — ou manda o código, se for outra.',
+        'É ela? Me responde 1 pra confirmar — ou manda a referência, se for outra.',
       ].join('\n');
     }
 
@@ -2813,7 +2813,7 @@ export class ProcessarFotoCatalogoUseCase {
     // ensinar um comando aqui seria estreitar o que ela ja pode dizer.
     const ouAPeca = peca
       ? `\n\nOu é para a peça ${peca.codigoErp}, de que estávamos falando?`
-      : '\n\nOu é para uma peça? Me diz o código dela.';
+      : '\n\nOu é para uma peça? Me diz a referência dela.';
     // ======================================================================
     // A TERCEIRA PORTA: O PROMPT — 29/10/2026, pedido dele.
     //
@@ -2917,10 +2917,10 @@ export class ProcessarFotoCatalogoUseCase {
           await this.whatsapp.enviarTexto(
             chat,
             doPrompt.length === 1
-              ? 'A foto do prompt ficou meia hora esperando o código da peça, e eu descartei. ' +
-                  'Manda de novo — com o código, ou dizendo que não tem, que eu escrevo pela foto.'
-              : `As ${doPrompt.length} fotos do prompt ficaram meia hora esperando o código da peça, e eu descartei. ` +
-                  'Manda de novo — com o código, ou dizendo que não tem, que eu escrevo pela foto.',
+              ? 'A foto do prompt ficou meia hora esperando a referência da peça, e eu descartei. ' +
+                  'Manda de novo — com a referência, ou dizendo que não tem, que eu escrevo pela foto.'
+              : `As ${doPrompt.length} fotos do prompt ficaram meia hora esperando a referência da peça, e eu descartei. ` +
+                  'Manda de novo — com a referência, ou dizendo que não tem, que eu escrevo pela foto.',
           );
         }
       } catch (err) {

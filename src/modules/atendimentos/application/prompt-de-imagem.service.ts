@@ -114,7 +114,7 @@ export class PromptDeImagemService {
         return {
           falha:
             'Essa referência não bate com a foto — o cadastro descreve outra peça. ' +
-            'Confere o código, ou manda sem ele que eu escrevo pela foto.',
+            'Confere a referência, ou manda sem ela que eu escrevo pela foto.',
         };
       }
 

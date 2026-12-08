@@ -37,10 +37,23 @@ import { REFERENCIA_TERMO } from '../../../shared/catalogo/vocabulario';
  * ============================================================================
  */
 describe('o vocabulário da casa nas personas', () => {
-  it('as duas personas INTERNAS carregam o bloco', () => {
+  /**
+   * AS QUATRO PERSONAS QUE FALAM COM A CASA — e as duas do painel entraram
+   * em 08/12, por decisão dele: *"pela Helena e Anastasia, referência é o
+   * padrão delas"*. O desenho de 07/12 as tinha deixado fora chamando-as
+   * de "canais do cliente", o que elas não são: a Helena do painel é
+   * catálogo e estoque, e a Anastasia do painel fala com as proprietárias.
+   *
+   * ATENÇÃO: estas duas estão em `AGENTES_PROMPT` e aceitam override
+   * gravado em `agente_prompts`. Onde houver override, a constante não
+   * chega — o texto do banco é que vale.
+   */
+  it('as personas que falam com a casa carregam o bloco', () => {
     for (const [nome, persona] of [
       ['ELENA_INTERNA_SYSTEM', ELENA_INTERNA_SYSTEM],
       ['ANASTASIA_GESTAO_SYSTEM', ANASTASIA_GESTAO_SYSTEM],
+      ['ELENA_SYSTEM (painel)', ELENA_SYSTEM],
+      ['ANASTASIA_SYSTEM (painel)', ANASTASIA_SYSTEM],
     ] as const) {
       expect({ nome, tem: persona.includes(VOCABULARIO_DA_CASA) }).toEqual({
         nome,
@@ -95,24 +108,15 @@ describe('o vocabulário da casa nas personas', () => {
   });
 
   /**
-   * AS TRÊS QUE FICARAM DE FORA — e vale dizer o que elas são, porque o
-   * desenho as chamou de "canais do CLIENTE" e só UMA é:
+   * A ÚNICA QUE FICA DE FORA é a que atende a CLIENTE NOVA pelo WhatsApp.
    *
-   *  - ANASTASIA_TRIAGEM_SYSTEM atende a cliente NOVA pelo WhatsApp — essa
-   *    sim está do lado de fora, e ensinar o jargão da casa a ela seria
-   *    vazar vocabulário interno para a conversa de venda;
-   *  - ELENA_SYSTEM e ANASTASIA_SYSTEM são do PAINEL (estão em
-   *    AGENTES_PROMPT, com override gravável no banco) e falam com a casa,
-   *    não com a cliente.
-   *
-   * As duas do painel ficaram fora porque o desenho as listou, e porque lá
-   * o prompt é EDITÁVEL por quem usa. Se a Helena do painel tiver de falar
-   * referência também, é decisão do Lucas — não um fato deste teste.
+   * Quem diz "referência" é a equipe. Ensinar o jargão da casa a quem está
+   * do lado de fora é vazar vocabulário interno para a conversa de venda —
+   * e, se a cliente disser a palavra, a descrição da ferramenta já basta
+   * para a busca achar a peça.
    */
-  it('as três personas de fora do canal interno ficam sem o bloco', () => {
+  it('a persona da CLIENTE fica sem o bloco', () => {
     for (const [nome, persona] of [
-      ['ELENA_SYSTEM', ELENA_SYSTEM],
-      ['ANASTASIA_SYSTEM', ANASTASIA_SYSTEM],
       ['ANASTASIA_TRIAGEM_SYSTEM', ANASTASIA_TRIAGEM_SYSTEM],
     ] as const) {
       expect({ nome, tem: persona.includes(VOCABULARIO_DA_CASA) }).toEqual({

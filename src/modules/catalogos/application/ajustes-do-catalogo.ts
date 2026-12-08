@@ -79,7 +79,7 @@ export function resumoDoPdf(
 ): string {
   const peca = (id: string) => {
     const p = ctx.pecas.get(id);
-    return `${p?.codigo ?? 'sem código'} (${p?.descricao ?? 'sem descrição'})`;
+    return `${p?.codigo ?? 'sem referência'} (${p?.descricao ?? 'sem descrição'})`;
   };
 
   const linhas = [
@@ -207,7 +207,7 @@ function daIa(
         return `A página ${pagina || '?'} não é uma página de modelo.`;
       const novaFotoId = porCodigo();
       if (!novaFotoId) {
-        return `Não achei a peça ${texto(item?.codigo) || '(sem código)'} neste catálogo.`;
+        return `Não achei a peça ${texto(item?.codigo) || '(sem referência)'} neste catálogo.`;
       }
       return { tipo, fotoId, novaFotoId, instrucao: instrucao || null };
     }
@@ -220,7 +220,7 @@ function daIa(
     case 'mover_peca': {
       const fotoId = porCodigo();
       if (!fotoId) {
-        return `Não achei a peça ${texto(item?.codigo) || '(sem código)'} neste catálogo.`;
+        return `Não achei a peça ${texto(item?.codigo) || '(sem referência)'} neste catálogo.`;
       }
       return tipo === 'tirar_peca'
         ? { tipo, fotoId }
@@ -353,7 +353,7 @@ function checar(acao: AcaoDeAjuste, ctx: ContextoDoAjuste): string | null {
 
 /** O que a tela mostra para a pessoa confirmar. Montado da AÇÃO, não da IA. */
 function descrever(acao: AcaoDeAjuste, ctx: ContextoDoAjuste): string {
-  const codigo = (id: string) => ctx.pecas.get(id)?.codigo ?? 'peça sem código';
+  const codigo = (id: string) => ctx.pecas.get(id)?.codigo ?? 'peça sem referência';
   const paginaDe = (id: string) =>
     ctx.paginas.find(
       (p) =>
