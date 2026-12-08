@@ -1,5 +1,9 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { ClientesModule } from '../clientes/clientes.module';
+import { FornecedoresModule } from '../fornecedores/fornecedores.module';
+import { LeadsModule } from '../leads/leads.module';
+import { MarcarCompromissoUseCase } from './application/marcar-compromisso.use-case';
 import { COMPROMISSOS_REPOSITORY } from './domain/ports/injection-tokens';
 import { CompromissoOrmEntity } from './infrastructure/database/typeorm/entities/compromisso.orm-entity';
 import { CompromissosRepository } from './infrastructure/database/typeorm/repositories/compromissos.repository';
@@ -22,10 +26,18 @@ import { CompromissosRepository } from './infrastructure/database/typeorm/reposi
  * Role/RolePermission/AgentePrompt.
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([CompromissoOrmEntity])],
+  imports: [
+    TypeOrmModule.forFeature([CompromissoOrmEntity]),
+    // Os tres do COM QUEM. Conferido em 08/12 que nenhum deles alcanca
+    // Atendimentos, Agentes ou este modulo: nao ha ciclo por aqui.
+    ClientesModule,
+    LeadsModule,
+    FornecedoresModule,
+  ],
   providers: [
     { provide: COMPROMISSOS_REPOSITORY, useClass: CompromissosRepository },
+    MarcarCompromissoUseCase,
   ],
-  exports: [COMPROMISSOS_REPOSITORY],
+  exports: [COMPROMISSOS_REPOSITORY, MarcarCompromissoUseCase],
 })
 export class CompromissosModule {}
