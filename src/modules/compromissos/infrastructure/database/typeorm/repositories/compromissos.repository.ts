@@ -49,6 +49,16 @@ import { CompromissoOrmEntity } from '../entities/compromisso.orm-entity';
  *
  * Molde: o `ABERTOS` dos lembretes (`PENDENTE` + `PERDIDO`).
  *
+ * O INDICE DA EQUIPE NAO COBRE MAIS A CONSULTA INTEIRA:
+ * `idx_compromissos_da_equipe` e parcial em `estado = 'MARCADO'` (migracao
+ * 83, ja aplicada — e migracao aplicada nao se edita). Com os dois estados,
+ * o planejador cai para varredura na leitura da GESTAO. Fica assim de
+ * proposito: a tabela nasceu vazia e guarda poucas linhas por pessoa, e as
+ * duas leituras da PESSOA — que sao as de todo dia — seguem cobertas por
+ * `idx_compromissos_da_vendedora` e `idx_compromissos_do_usuario`, que NAO
+ * sao parciais. Se um dia pesar, o conserto e uma migracao nova que recria
+ * o indice da equipe sem o predicado.
+ *
  * NAO VALE PARA O RELOGIO NEM PARA O TETO: `aTocar`, `aCobrar` e
  * `contarMarcados` querem so `MARCADO`. Tocar um perdido seria insistir no
  * aviso que ja falhou, e contar perdidos no teto recusaria a vendedora por
