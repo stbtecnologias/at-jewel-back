@@ -271,30 +271,43 @@ export class MarcarCompromissoUseCase {
       // lembretes iguais sao dois lembretes.
       // ==================================================================
       const jaMarcado =
-        await this.compromissos.buscarMarcadoDoAtendimento(atendimentoId);
+        await this.compromissos.buscarAbertoDoAtendimento(atendimentoId);
       if (jaMarcado) {
-        await this.compromissos.remarcar(
+        // A LINHA INTEIRA, e nao so a hora: "na verdade e so um telefonema,
+        // deixa 16h" muda tipo, assunto e lugar na mesma frase. Sem isto a
+        // resposta abaixo confirmaria o que nao foi gravado.
+        const dados = {
+          tipo: pedido.tipo,
+          assunto: pedido.assunto?.trim() || null,
+          lugar: this.lugarFinal(pedido.lugar, comQuem),
+        };
+        const movido = await this.compromissos.remarcar(
           jaMarcado.id,
           pedido.dono,
           quando,
           tocarEm,
           null,
+          dados,
         );
-        this.logger.log(
-          `Compromisso ${jaMarcado.id} remarcado no mesmo atendimento.`,
-        );
-        return {
-          status: 'MARCADO',
-          compromisso: {
-            id: jaMarcado.id,
-            tipo: pedido.tipo,
-            quando,
-            comQuem,
-            assunto: pedido.assunto?.trim() || null,
-            lugar: this.lugarFinal(pedido.lugar, comQuem),
-            estado: 'MARCADO',
-          },
-        };
+        // `false` = a linha deixou de estar aberta entre a busca e a escrita
+        // (alguem cancelou no meio). Confirmar "remarcado" ali seria falar de
+        // uma linha que nao existe: cai para o `marcar` abaixo, que e o que
+        // ela pediu.
+        if (movido) {
+          this.logger.log(
+            `Compromisso ${jaMarcado.id} remarcado no mesmo atendimento.`,
+          );
+          return {
+            status: 'MARCADO',
+            compromisso: {
+              id: jaMarcado.id,
+              quando,
+              comQuem,
+              estado: 'MARCADO',
+              ...dados,
+            },
+          };
+        }
       }
     }
 

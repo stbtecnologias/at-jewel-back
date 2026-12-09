@@ -2999,6 +2999,8 @@ export class FerramentasGestaoService {
           assunto,
           lugar,
           solicitanteNome: solicitante ?? null,
+          // O NOME e para a vendedora ler; o UUID e para a coluna.
+          solicitanteUserId: usuarioId ?? null,
         });
 
         return { mensagem: mensagemDoAgendamento(r) };

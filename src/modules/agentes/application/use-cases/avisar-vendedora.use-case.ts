@@ -5,6 +5,8 @@ import { WHATSAPP_GATEWAY } from '../../../atendimento/domain/ports/injection-to
 import type { IWhatsappGateway } from '../../../atendimento/domain/ports/whatsapp-gateway.port';
 import { RegistrarEventoUseCase } from '../../../agente-eventos/application/use-cases/registrar-evento.use-case';
 import { ATENDIMENTO_REPOSITORY } from '../../../atendimentos/domain/ports/injection-tokens';
+import { COMPROMISSOS_REPOSITORY } from '../../../compromissos/domain/ports/injection-tokens';
+import type { ICompromissosRepository } from '../../../compromissos/domain/ports/repositories/compromissos-repository.port';
 import type { OcasiaoAtendimento } from '../../../atendimentos/domain/entities/enums';
 import { OCASIOES_ATENDIMENTO } from '../../../atendimentos/domain/entities/enums';
 import type { IAtendimentoRepository } from '../../../atendimentos/domain/ports/repositories/atendimento-repository.port';
@@ -89,6 +91,8 @@ export class AvisarVendedoraUseCase {
     @Inject(ATENDIMENTO_REPOSITORY)
     private readonly atendimentos: IAtendimentoRepository,
     private readonly registrarEvento: RegistrarEventoUseCase,
+    @Inject(COMPROMISSOS_REPOSITORY)
+    private readonly compromissos: ICompromissosRepository,
   ) {}
 
   async execute(input: AvisarVendedoraInput): Promise<ResultadoAviso> {
@@ -138,6 +142,7 @@ export class AvisarVendedoraUseCase {
     if (complemento) {
       const cobrancaEm = await this.registrarNoAtendimento({
         clienteId,
+        clienteNome: cliente.nome,
         vendedoraId,
         ocasiao: normalizarOcasiao(input.ocasiao),
         combinado: interpretarHorario(input.quandoIso),
@@ -195,6 +200,7 @@ export class AvisarVendedoraUseCase {
     try {
       cobrancaEm = await this.registrarNoAtendimento({
         clienteId,
+        clienteNome: cliente.nome,
         vendedoraId,
         ocasiao: normalizarOcasiao(input.ocasiao),
         combinado: interpretarHorario(input.quandoIso),
@@ -241,6 +247,7 @@ export class AvisarVendedoraUseCase {
     // persistida). Vindo do repositorio sempre tem — a guarda abaixo e para o
     // compilador e para o caso impossivel.
     clienteId: string | undefined;
+    clienteNome: string;
     vendedoraId: string | undefined;
     ocasiao: OcasiaoAtendimento | null;
     combinado: Date | null;
@@ -320,6 +327,52 @@ export class AvisarVendedoraUseCase {
       cobranca,
       dados.combinado,
     );
+
+    // ====================================================================
+    // E A LINHA DA AGENDA, que e onde ela e a gerente vao LER.
+    //
+    // Sem isto o combinado existia so como pendencia do atendimento: a
+    // vendedora recebia o toque e o "como foi?", e "o que tenho hoje?"
+    // respondia "nada agendado". Era o Anti-objetivo 2 do desenho — um
+    // compromisso que o sistema conhece e a gerente nao ve.
+    //
+    // TOQUE E COBRANCA PROPRIOS NULOS: os dois sao as interacoes LEMBRETE e
+    // COBRANCA reagendadas acima. Gravar as colunas aqui mandaria cada
+    // mensagem duas vezes no mesmo minuto.
+    //
+    // E `criadoPor` fica NULO: a coluna e `uuid REFERENCES admin_users`, e
+    // quem pediu o aviso pode ser qualquer pessoa da gestao falando pela
+    // Anastasia — o nome dela ja esta na linha do tempo.
+    // ====================================================================
+    const dono = { tipo: 'VENDEDORA' as const, id: vendedoraId };
+    const jaMarcado = await this.compromissos.buscarAbertoDoAtendimento(
+      atendimento.id,
+    );
+    if (jaMarcado) {
+      await this.compromissos.remarcar(
+        jaMarcado.id,
+        dono,
+        dados.combinado,
+        null,
+        null,
+      );
+    } else {
+      await this.compromissos.marcar({
+        dono,
+        canal: 'HELENA',
+        // Quem avisa diz a hora, nao o que vai ser: telefonema e o caso de
+        // sempre, e ela remarca como visita se for.
+        tipo: 'TELEFONEMA',
+        quando: dados.combinado,
+        comQuem: { tipo: 'CLIENTE', id: clienteId, nome: dados.clienteNome },
+        assunto: null,
+        lugar: null,
+        notificarEm: null,
+        cobrarEm: null,
+        atendimentoId: atendimento.id,
+        criadoPor: null,
+      });
+    }
 
     return cobranca;
   }

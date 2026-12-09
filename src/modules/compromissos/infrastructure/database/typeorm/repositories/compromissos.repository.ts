@@ -10,6 +10,7 @@ import type {
   DonoDoCompromisso,
   ICompromissosRepository,
   MarcarCompromissoInput,
+  TipoCompromisso,
 } from '../../../../domain/ports/repositories/compromissos-repository.port';
 import { CompromissoOrmEntity } from '../entities/compromisso.orm-entity';
 
@@ -35,6 +36,28 @@ import { CompromissoOrmEntity } from '../entities/compromisso.orm-entity';
  * cadastro, e e ela que a subconsulta le.
  * ===========================================================================
  */
+/**
+ * O QUE AINDA ESTA ABERTO NA AGENDA: `MARCADO` e `PERDIDO`.
+ *
+ * `PERDIDO` e o compromisso cujo TOQUE nao pode ser entregue — conta
+ * desligada, vendedora desvinculada (ver o `fechar` do relogio). A visita
+ * das 15h continua existindo: o que falhou foi o aviso. Entao ela CONTINUA
+ * na listagem, como a migracao 83 promete em letras ("ele NAO sai da
+ * listagem... compromisso que desaparece calado e a falha que isto existe
+ * para evitar"), e continua podendo ser remarcada — o `remarcar` aceita os
+ * dois estados desde que nasceu, e sem isto aquele ramo era inalcancavel.
+ *
+ * Molde: o `ABERTOS` dos lembretes (`PENDENTE` + `PERDIDO`).
+ *
+ * NAO VALE PARA O RELOGIO NEM PARA O TETO: `aTocar`, `aCobrar` e
+ * `contarMarcados` querem so `MARCADO`. Tocar um perdido seria insistir no
+ * aviso que ja falhou, e contar perdidos no teto recusaria a vendedora por
+ * algo que ela nao fez.
+ */
+export function estadoAbertoNoWhere(alias: string): string {
+  return `${alias}.estado IN ('MARCADO', 'PERDIDO')`;
+}
+
 export function donoNoWhere(prefixo: string): string {
   const c = (coluna: string) => (prefixo ? `${prefixo}.${coluna}` : coluna);
   return (
@@ -160,7 +183,7 @@ export class CompromissosRepository implements ICompromissosRepository {
       .addSelect('a.ocasiao', 'a_ocasiao')
       .where(donoNoWhere('c'), { donoId: dono.id })
       .andWhere('c.quando >= :de AND c.quando <= :ate', { de, ate })
-      .andWhere("c.estado = 'MARCADO'")
+      .andWhere(estadoAbertoNoWhere('c'))
       .orderBy('c.quando', 'ASC')
       .getRawAndEntities();
     return entities.map((e, i) => paraAgenda(e, raw[i]?.a_ocasiao));
@@ -195,7 +218,7 @@ export class CompromissosRepository implements ICompromissosRepository {
       .addSelect('v.nome', 'v_nome')
       .addSelect('a.ocasiao', 'a_ocasiao')
       .where('c.quando >= :de AND c.quando <= :ate', { de, ate })
-      .andWhere("c.estado = 'MARCADO'")
+      .andWhere(estadoAbertoNoWhere('c'))
       .orderBy('c.quando', 'ASC');
 
     if (ids !== null) {
@@ -253,6 +276,11 @@ export class CompromissosRepository implements ICompromissosRepository {
     quando: Date,
     notificarEm: Date | null,
     cobrarEm: Date | null,
+    dados?: {
+      tipo: TipoCompromisso;
+      assunto: string | null;
+      lugar: string | null;
+    },
   ): Promise<boolean> {
     const r = await this.repo
       .createQueryBuilder()
@@ -264,6 +292,9 @@ export class CompromissosRepository implements ICompromissosRepository {
         notificadoEm: null,
         cobradoEm: null,
         estado: 'MARCADO',
+        // O resto da linha so e tocado quando quem chama tem o que dizer:
+        // espalhar `undefined` aqui apagaria o que estava gravado.
+        ...(dados ?? {}),
       })
       .where('id = :id', { id })
       .andWhere(donoNoWhere(''), { donoId: dono.id })
@@ -320,14 +351,14 @@ export class CompromissosRepository implements ICompromissosRepository {
    * ja existe, para remarcar em vez de criar outra. Sem `assunto` nem `relato`
    * no caminho, nenhuma coluna cifrada e lida sem necessidade.
    */
-  async buscarMarcadoDoAtendimento(
+  async buscarAbertoDoAtendimento(
     atendimentoId: string,
   ): Promise<{ id: string } | null> {
     const linha = await this.repo
       .createQueryBuilder('c')
       .select('c.id', 'id')
       .where('c.atendimento_id = :atendimentoId', { atendimentoId })
-      .andWhere("c.estado = 'MARCADO'")
+      .andWhere(estadoAbertoNoWhere('c'))
       .orderBy('c.quando', 'ASC')
       .limit(1)
       .getRawOne<{ id: string }>();

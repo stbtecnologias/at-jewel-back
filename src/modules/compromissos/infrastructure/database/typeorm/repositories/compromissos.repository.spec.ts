@@ -1,6 +1,7 @@
 import {
   comQuemDaLinha,
   donoNoWhere,
+  estadoAbertoNoWhere,
   nomeDoComQuem,
 } from './compromissos.repository';
 import type { CompromissoOrmEntity } from '../entities/compromisso.orm-entity';
@@ -122,5 +123,34 @@ describe('nomeDoComQuem — o que vai para com_quem_texto', () => {
 
   it('nome só de espaços não vira nome', () => {
     expect(nomeDoComQuem({ tipo: 'TEXTO', nome: '   ' })).toBeNull();
+  });
+});
+
+describe('o PERDIDO não sai da agenda', () => {
+  /**
+   * ========================================================================
+   * O QUE A MIGRACAO PROMETE, EM LETRAS: "ele NAO sai da listagem...
+   * compromisso que desaparece calado e a falha que isto existe para
+   * evitar" (83_compromissos.sql).
+   *
+   * `PERDIDO` e o compromisso cujo TOQUE nao pode ser entregue — conta
+   * desligada, vendedora desvinculada. A visita das 15h continua existindo:
+   * o que falhou foi o aviso. Esconde-la faria a vendedora reativada
+   * perguntar "o que tenho hoje?" e ouvir que nao tem nada.
+   *
+   * E o mesmo molde dos lembretes, onde `ABERTOS` e `PENDENTE` + `PERDIDO`.
+   * ========================================================================
+   */
+  it('a listagem e a busca por atendimento alcançam MARCADO e PERDIDO', () => {
+    const sql = estadoAbertoNoWhere('c');
+
+    expect(sql).toContain('MARCADO');
+    expect(sql).toContain('PERDIDO');
+    expect(sql).toContain('c.estado');
+  });
+
+  /* E o alias viaja, porque as consultas da equipe usam outro. */
+  it('respeita o alias de quem chama', () => {
+    expect(estadoAbertoNoWhere('x')).toContain('x.estado');
   });
 });

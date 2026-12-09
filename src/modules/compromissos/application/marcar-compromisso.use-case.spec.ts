@@ -69,7 +69,7 @@ function montar(
       };
     }),
     contarMarcados: jest.fn().mockResolvedValue(opcoes.marcados ?? 0),
-    buscarMarcadoDoAtendimento: jest
+    buscarAbertoDoAtendimento: jest
       .fn()
       .mockResolvedValue(opcoes.jaMarcadoNoAtendimento ?? null),
     remarcar: jest.fn().mockResolvedValue(true),
@@ -406,6 +406,70 @@ describe('MarcarCompromissoUseCase — com cliente', () => {
     );
   });
 
+  /**
+   * ========================================================================
+   * REMARCAR CORRIGE A LINHA INTEIRA, E NAO SO A HORA — 09/12/2026.
+   *
+   * Achado pela revisao do ramo. "Marca uma visita na Rosangela amanha 15h,
+   * na casa dela" e, em seguida, "na verdade e so um telefonema, deixa 16h":
+   * a hora andava e o resto ficava — a linha seguia VISITA, na casa dela.
+   *
+   * E A AGENTE CONFIRMAVA O QUE NAO FOI GRAVADO, porque o retorno era
+   * montado a partir do PEDIDO: ela dizia "marcado: telefonema", e minutos
+   * depois "o que tenho amanha?" respondia "visita, na casa dela". Duas
+   * respostas opostas da mesma agente sobre o mesmo compromisso.
+   * ========================================================================
+   */
+  it('remarcar grava o tipo, o assunto e o lugar NOVOS', async () => {
+    const { uc, repo } = montar({
+      ...umCliente,
+      emCurso: { id: 'at9', vendedoraId: 'v1' },
+      jaMarcadoNoAtendimento: { id: 'k9' },
+    });
+
+    const r = await uc.execute(
+      comCliente({
+        tipo: 'TELEFONEMA',
+        assunto: 'levar o colar de safira',
+        lugar: 'na loja',
+      }),
+    );
+
+    expect(repo.remarcar).toHaveBeenCalledWith(
+      'k9',
+      expect.anything(),
+      expect.any(Date),
+      null,
+      null,
+      {
+        tipo: 'TELEFONEMA',
+        assunto: 'levar o colar de safira',
+        lugar: 'na loja',
+      },
+    );
+    expect(r.status).toBe('MARCADO');
+  });
+
+  /**
+   * O `remarcar` devolve `false` quando a linha nao esta mais aberta (alguem
+   * cancelou no meio). Confirmar "remarcado" ali seria mentir sobre uma linha
+   * que nao existe: marca uma nova, que e o que ela pediu.
+   */
+  it('linha que deixou de estar aberta vira uma nova, e não uma confirmação falsa', async () => {
+    const { uc, repo, gravados } = montar({
+      ...umCliente,
+      emCurso: { id: 'at9', vendedoraId: 'v1' },
+      jaMarcadoNoAtendimento: { id: 'k9' },
+    });
+    repo.remarcar.mockResolvedValue(false);
+
+    const r = await uc.execute(comCliente());
+
+    expect(r.status).toBe('MARCADO');
+    expect(repo.marcar).toHaveBeenCalled();
+    expect(gravados[0].atendimentoId).toBe('at9');
+  });
+
   /* A lacuna que a autorrevisão do plano achou. */
   it('marcar o MESMO cliente duas vezes corrige o horário em vez de criar dois', async () => {
     const { uc, repo } = montar({
@@ -425,6 +489,8 @@ describe('MarcarCompromissoUseCase — com cliente', () => {
       // Toque e cobranca nulos: os dois sao do atendimento.
       null,
       null,
+      // E o resto da linha vai junto: remarcar corrige tudo o que ela disse.
+      { tipo: 'VISITA', assunto: null, lugar: null },
     );
     expect(r.status).toBe('MARCADO');
   });

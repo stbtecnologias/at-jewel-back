@@ -43,8 +43,20 @@ describe('AvisarVendedoraUseCase', () => {
       completarOcasiaoSeVazia: jest.fn().mockResolvedValue(undefined),
     };
     const eventos = { execute: jest.fn().mockResolvedValue(undefined) };
+    const compromissos = {
+      marcar: jest.fn().mockResolvedValue({ id: 'k-1' }),
+      remarcar: jest.fn().mockResolvedValue(true),
+      buscarAbertoDoAtendimento: jest.fn().mockResolvedValue(null),
+    };
 
-    const alvos = { clientes, vendedoras, whatsapp, atendimentos, eventos };
+    const alvos = {
+      clientes,
+      vendedoras,
+      whatsapp,
+      atendimentos,
+      eventos,
+      compromissos,
+    };
     Object.assign(alvos, over);
 
     const useCase = new AvisarVendedoraUseCase(
@@ -53,6 +65,7 @@ describe('AvisarVendedoraUseCase', () => {
       alvos.whatsapp as never,
       alvos.atendimentos as never,
       alvos.eventos as never,
+      alvos.compromissos as never,
     );
     return { useCase, ...alvos };
   }
@@ -262,5 +275,70 @@ describe('AvisarVendedoraUseCase', () => {
 
     expect(r.status).toBe('COMPLEMENTADO');
     expect(whatsapp.enviarTexto).not.toHaveBeenCalled();
+  });
+  /**
+   * ========================================================================
+   * O HORARIO COMBINADO AQUI TAMBEM E UM COMPROMISSO — 09/12/2026.
+   *
+   * "avisa a Bianca que a dona Luana quer falar, combinei hoje as 16h" ja
+   * agendava o LEMBRETE e a COBRANCA do atendimento: a vendedora recebia o
+   * toque de quinze minutos antes e o "como foi?". Mas a linha da agenda nao
+   * existia, e desde que a leitura passou a sair da tabela `compromissos`
+   * NENHUMA consulta alcancava esse contato: ela perguntava "o que tenho
+   * hoje?" e ouvia "nada agendado" sobre algo que o sistema conhecia.
+   *
+   * E o Anti-objetivo 2 do desenho — compromisso que o sistema conhece e a
+   * gerente nao ve.
+   * ========================================================================
+   */
+  describe('o combinado entra na agenda dela', () => {
+    const COMBINADO = '2026-12-10T16:00:00-03:00';
+
+    it('com horário, a linha é escrita — da vendedora, com o atendimento atrás', async () => {
+      const { useCase, compromissos } = montar();
+
+      await useCase.execute({ ...pedido, quandoIso: COMBINADO });
+
+      expect(compromissos.marcar).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dono: { tipo: 'VENDEDORA', id: 'vd-1' },
+          canal: 'HELENA',
+          tipo: 'TELEFONEMA',
+          comQuem: { tipo: 'CLIENTE', id: 'cl-1', nome: 'Carla Oliveira' },
+          atendimentoId: 'at-1',
+          quando: new Date(COMBINADO),
+          // Os dois avisos são os do atendimento, reagendados acima.
+          notificarEm: null,
+          cobrarEm: null,
+          criadoPor: null,
+        }),
+      );
+    });
+
+    /* Aviso sem hora combinada não é compromisso: não há o que marcar. */
+    it('sem horário, nenhuma linha é escrita', async () => {
+      const { useCase, compromissos } = montar();
+
+      await useCase.execute(pedido);
+
+      expect(compromissos.marcar).not.toHaveBeenCalled();
+    });
+
+    /* Complemento que corrige a hora MOVE a linha, como no resto da casa. */
+    it('o mesmo atendimento move a linha em vez de criar uma segunda', async () => {
+      const { useCase, compromissos } = montar();
+      compromissos.buscarAbertoDoAtendimento.mockResolvedValue({ id: 'k-9' });
+
+      await useCase.execute({ ...pedido, quandoIso: COMBINADO });
+
+      expect(compromissos.marcar).not.toHaveBeenCalled();
+      expect(compromissos.remarcar).toHaveBeenCalledWith(
+        'k-9',
+        { tipo: 'VENDEDORA', id: 'vd-1' },
+        new Date(COMBINADO),
+        null,
+        null,
+      );
+    });
   });
 });

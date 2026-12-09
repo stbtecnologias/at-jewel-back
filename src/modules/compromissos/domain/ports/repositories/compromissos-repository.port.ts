@@ -182,7 +182,7 @@ export interface ICompromissosRepository {
    * reagendar ja aplica do lado das interacoes. So o caminho do cliente a usa,
    * que e de onde ela vem.
    */
-  buscarMarcadoDoAtendimento(
+  buscarAbertoDoAtendimento(
     atendimentoId: string,
   ): Promise<{ id: string } | null>;
 
@@ -207,6 +207,22 @@ export interface ICompromissosRepository {
     quando: Date,
     notificarEm: Date | null,
     cobrarEm: Date | null,
+    /**
+     * O QUE MUDOU ALEM DA HORA, quando mudou.
+     *
+     * Existe porque remarcar nao e so mover: "na verdade e so um telefonema,
+     * deixa 16h" muda tipo, assunto e lugar na mesma frase. Sem isto a linha
+     * ficava VISITA com o lugar antigo enquanto a agente confirmava
+     * "telefonema" — duas respostas opostas sobre o mesmo compromisso.
+     *
+     * AUSENTE quando so a hora muda, que e o caso do `remarcar_compromisso`
+     * da conversa: ali ela diz "adia a Rosangela para sexta" e nada mais.
+     */
+    dados?: {
+      tipo: TipoCompromisso;
+      assunto: string | null;
+      lugar: string | null;
+    },
   ): Promise<boolean>;
 
   /** Cancela. Mesmo contrato do `remarcar` quanto ao `false`. */

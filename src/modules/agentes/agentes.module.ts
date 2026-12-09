@@ -6,6 +6,7 @@ import { AgenteEventosModule } from '../agente-eventos/agente-eventos.module';
 import { LlmModule } from './llm.module';
 import { WhatsappGatewayModule } from '../atendimento/whatsapp-gateway.module';
 import { AtendimentosModule } from '../atendimentos/atendimentos.module';
+import { CompromissosModule } from '../compromissos/compromissos.module';
 import { ClientesModule } from '../clientes/clientes.module';
 import { DemandasModule } from '../demandas/demandas.module';
 import { TranscricaoModule } from '../transcricao/transcricao.module';
@@ -58,6 +59,11 @@ import { AgentesController } from './infrastructure/http/controllers/agentes.con
     WhatsappGatewayModule,
     AgenteEventosModule,
     AtendimentosModule,
+    // A AGENDA: o `avisar_vendedora` com horario combinado escreve a linha
+    // de compromisso, senao o contato fica invisivel na agenda dela e no
+    // recorte da gerente. O modulo so importa folhas, entao nao fecha ciclo
+    // com este — conferido em 08/12.
+    CompromissosModule,
     LlmModule,
   ],
   controllers: [AgentesController],

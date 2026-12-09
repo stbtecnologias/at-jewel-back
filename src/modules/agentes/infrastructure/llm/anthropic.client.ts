@@ -2629,7 +2629,7 @@ const AGENDAR_TOOL: Anthropic.Tool = {
       lugar: {
         type: 'string',
         description:
-          'Onde, se ela disser ("na casa dela", "na loja"). OMITA se ela nao disser: para fornecedor, o endereco do cadastro entra sozinho.',
+          'Onde, como ela disser ("na casa dela", "na loja", "no ateliê deles"). SE FOR VISITA E ELA NAO DISSER ONDE, PERGUNTE antes de marcar — nem o cliente nem o fornecedor tem endereco no cadastro, e visita sem lugar nao serve para ela se organizar. Para telefonema, reuniao por telefone ou feira, omita sem perguntar.',
       },
     },
     required: ['tipo', 'quandoIso'],

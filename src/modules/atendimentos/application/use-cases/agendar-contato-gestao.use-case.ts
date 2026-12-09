@@ -168,6 +168,14 @@ export class AgendarContatoGestaoUseCase {
      * (chamada sem usuaria identificada) ou vir como e-mail — ver `nomeDeGente`.
      */
     solicitanteNome?: string | null;
+    /**
+     * O UUID de quem marcou, para a coluna `criado_por` — que e
+     * `uuid REFERENCES admin_users(id)`, e NAO aceita nome de gente. O
+     * `solicitanteNome` acima e outra coisa: e o que a vendedora LE no
+     * aviso, e vem do push name do WhatsApp. Mandar um no lugar do outro
+     * faz o banco recusar DEPOIS de o aviso ter saido no celular dela.
+     */
+    solicitanteUserId?: string | null;
   }): Promise<ResultadoAgendamentoGestao> {
     const quando = interpretarHorario(entrada.quandoIso);
     if (!quando) return { status: 'HORARIO_INVALIDO' };
@@ -351,7 +359,7 @@ export class AgendarContatoGestaoUseCase {
     // caminho da vendedora: remarcar pela gestao corrige o horario.
     // ======================================================================
     const dono = { tipo: 'VENDEDORA' as const, id: entrada.vendedoraId };
-    const jaMarcado = await this.compromissos.buscarMarcadoDoAtendimento(
+    const jaMarcado = await this.compromissos.buscarAbertoDoAtendimento(
       atendimento.id,
     );
     if (jaMarcado) {
@@ -370,7 +378,7 @@ export class AgendarContatoGestaoUseCase {
         notificarEm: null,
         cobrarEm: null,
         atendimentoId: atendimento.id,
-        criadoPor: entrada.solicitanteNome ?? null,
+        criadoPor: entrada.solicitanteUserId ?? null,
       });
     }
 

@@ -1,7 +1,11 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import type { ChatParams } from '../domain/ports/llm-client.port';
 import { AnthropicClient } from '../infrastructure/llm/anthropic.client';
-import { ANASTASIA_GESTAO_SYSTEM, ELENA_LEMBRETE_EXTRA } from './personas';
+import {
+  ANASTASIA_GESTAO_SYSTEM,
+  ELENA_INTERNA_SYSTEM,
+  ELENA_LEMBRETE_EXTRA,
+} from './personas';
 import { CompromissosService } from '../../compromissos/application/compromissos.service';
 
 /**
@@ -108,6 +112,34 @@ describe('a fronteira entre agenda e lembrete', () => {
       expect(ELENA_LEMBRETE_EXTRA.toLowerCase()).toContain('fornecedor');
     });
 
+    /**
+     * ====================================================================
+     * A PROIBICAO TEM DE SAIR DE ONDE ELA FOI ESCRITA.
+     *
+     * O `ELENA_INTERNA_SYSTEM` e o prompt de sistema do canal da vendedora,
+     * e entra ANTES dos blocos extras. Enquanto ele mandava recusar lead
+     * ("Nunca ofereca marcar contato com um lead"), o `ELENA_LEMBRETE_EXTRA`,
+     * mais abaixo no mesmo prompt, dizia o contrario — e a instrucao mais
+     * enfatica e a que vem primeiro ganhava. A vendedora ouviria exatamente
+     * a recusa que esta obra existe para apagar.
+     *
+     * Este teste cobre o prompt INTEIRO, e nao so o pedaco novo: foi assim
+     * que a contradicao passou verde na primeira volta.
+     * ====================================================================
+     */
+    it('o prompt do canal dela NÃO manda mais recusar lead', () => {
+      expect(ELENA_INTERNA_SYSTEM).not.toContain(
+        'Nunca ofereça marcar contato com um lead',
+      );
+      expect(ELENA_INTERNA_SYSTEM).not.toContain(
+        'nunca chame a ferramenta de agendar com um nome que veio da lista de leads',
+      );
+      // E diz o que DA: o lead e o fornecedor entram na agenda dela.
+      const texto = ELENA_INTERNA_SYSTEM.toLowerCase();
+      expect(texto).toContain('lead');
+      expect(texto).toContain('fornecedor');
+    });
+
     it('a descrição de agendar_contato não exige mais cliente', async () => {
       const tool = await achar('agendar_contato');
       const schema = tool.input_schema as {
@@ -164,6 +196,37 @@ describe('a fronteira entre agenda e lembrete', () => {
       );
       // E diz a razao verdadeira: e esta ferramenta que decide carteira.
       expect(tool.description).toContain('carteira');
+    });
+
+    /**
+     * ====================================================================
+     * O ENDERECO DO FORNECEDOR NAO EXISTE NA BASE — medido em 09/12/2026.
+     *
+     * O desenho dizia que "os 125 fornecedores TEM endereco completo", e a
+     * descricao mandava o modelo OMITIR o lugar porque "o endereco do
+     * cadastro entra sozinho". Medido na base: 125 fornecedores, 125 ativos,
+     * e ZERO com logradouro, bairro, cidade, estado ou cep. Nada preenche
+     * esses campos — nem a integracao do ERP.
+     *
+     * Resultado: "agenda uma visita na Safira quinta" virava uma visita SEM
+     * LUGAR, e a agente estava instruida a nao perguntar onde.
+     *
+     * O codigo que monta o endereco fica: no dia em que o cadastro for
+     * preenchido, ele volta a servir. O que muda e a instrucao.
+     * ====================================================================
+     */
+    it('a descrição não promete o endereço do cadastro, e manda perguntar onde', async () => {
+      const tool = await achar('agendar_contato');
+      const lugar = (
+        tool.input_schema as {
+          properties: { lugar: { description: string } };
+        }
+      ).properties.lugar.description;
+
+      expect(lugar).not.toContain('entra sozinho');
+      // E diz o que fazer quando ela nao disse: perguntar, nao adivinhar.
+      expect(lugar.toLowerCase()).toContain('pergunte');
+      expect(lugar.toUpperCase()).toContain('VISITA');
     });
 
     it('remarcar e cancelar compromisso são declaradas quando há handler', async () => {

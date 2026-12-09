@@ -42,7 +42,7 @@ describe('AgendarContatoGestaoUseCase', () => {
   let compromissos: {
     marcar: jest.Mock;
     remarcar: jest.Mock;
-    buscarMarcadoDoAtendimento: jest.Mock;
+    buscarAbertoDoAtendimento: jest.Mock;
   };
   let whatsapp: { resolverChatId: jest.Mock; enviarTexto: jest.Mock };
   let useCase: AgendarContatoGestaoUseCase;
@@ -77,7 +77,7 @@ describe('AgendarContatoGestaoUseCase', () => {
     compromissos = {
       marcar: jest.fn().mockResolvedValue({ id: 'k-1' }),
       remarcar: jest.fn().mockResolvedValue(true),
-      buscarMarcadoDoAtendimento: jest.fn().mockResolvedValue(null),
+      buscarAbertoDoAtendimento: jest.fn().mockResolvedValue(null),
     };
 
     useCase = new AgendarContatoGestaoUseCase(
@@ -511,9 +511,42 @@ describe('AgendarContatoGestaoUseCase', () => {
       );
     });
 
+    /**
+     * ======================================================================
+     * QUEM MARCOU E UM UUID, E NOME DE GENTE NAO CABE NA COLUNA.
+     *
+     * `criado_por` e `uuid REFERENCES admin_users(id)` (migracao 83). O
+     * `solicitanteNome` e o nome que a vendedora LE no aviso — vem do push
+     * name do WhatsApp. Mandar um para o outro faz o Postgres recusar com
+     * `22P02 invalid input syntax for type uuid`, e nessa altura o aviso JA
+     * SAIU no celular dela: ela sabe do contato e a agenda nao tem a linha.
+     *
+     * O `tsc` nao ve: os dois lados sao `string | null`.
+     * ======================================================================
+     */
+    it('quem marcou vai pelo UUID, e o nome do aviso NUNCA entra nessa coluna', async () => {
+      await useCase.execute(
+        pedido({ solicitanteNome: 'Fernanda', solicitanteUserId: 'u-7' }),
+      );
+
+      expect(compromissos.marcar).toHaveBeenCalledWith(
+        expect.objectContaining({ criadoPor: 'u-7' }),
+      );
+    });
+
+    it('sem UUID, criado_por fica nulo em vez de levar o nome', async () => {
+      await useCase.execute(pedido({ solicitanteNome: 'Fernanda' }));
+
+      expect(compromissos.marcar).toHaveBeenCalledWith(
+        expect.objectContaining({ criadoPor: null }),
+      );
+      // E o nome continua valendo para o que ele serve: o aviso e a NOTA.
+      expect(avisoEnviado()).toContain('Fernanda');
+    });
+
     /* Remarcar pela gestao corrige a linha em vez de empilhar outra. */
     it('o mesmo atendimento MOVE o compromisso em vez de criar um segundo', async () => {
-      compromissos.buscarMarcadoDoAtendimento.mockResolvedValue({ id: 'k-9' });
+      compromissos.buscarAbertoDoAtendimento.mockResolvedValue({ id: 'k-9' });
 
       await useCase.execute(pedido());
 
