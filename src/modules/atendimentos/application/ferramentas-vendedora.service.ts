@@ -1337,7 +1337,12 @@ export class FerramentasVendedoraService {
               status: 'TETO_ATINGIDO' as const,
               mensagem:
                 `Ela já tem ${r.teto} compromissos marcados, que é o limite. ` +
-                'Diga isso e peça que ela conclua ou cancele algum antes de marcar outro. ' +
+                // NAO MANDE CONCLUIR: nao existe ferramenta que conclua um
+                // compromisso, e a vendedora nao presta conta de
+                // compromisso — ela relata a VENDA. O que ela pode fazer
+                // e cancelar ou remarcar, e remarcar e o que ela quer
+                // quando o que encheu foi o dia.
+                'Diga isso e peça que ela cancele ou remarque algum antes de marcar outro. ' +
                 'NÃO diga que marcou.',
             };
           case 'HORARIO_INVALIDO':

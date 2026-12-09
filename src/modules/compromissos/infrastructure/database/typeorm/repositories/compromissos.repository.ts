@@ -18,12 +18,18 @@ import { CompromissoOrmEntity } from '../entities/compromisso.orm-entity';
  * ===========================================================================
  * A PESSOA E UMA, E OS CHAPEUS SAO DOIS — e por isso o dono nao e um `=`.
  *
- * A vendedora que tem login de painel grava sob `admin_user_id` (a regra da
- * migracao 79: quem tem login vinculado grava como USUARIO mesmo falando pela
- * Helena). A que nao tem, grava sob `vendedora_id`.
+ * HOJE TODA ESCRITA E `VENDEDORA`: os quatro caminhos que gravam compromisso
+ * (a Helena, a Anastasia marcando para a vendedora, o aviso da gestao e o
+ * relogio) passam `{ tipo: VENDEDORA }`. `USUARIO` existe na porta porque a
+ * LEITURA o aceita, e porque o dia em que a gestora marcar para si mesma ja
+ * esta previsto — nao porque algum caminho use hoje. Nos LEMBRETES e
+ * diferente: la quem tem login grava como USUARIO desde a migracao 79, e e de
+ * la que vem o `adotar`.
  *
- * Se a leitura fosse um `=` na coluna do chapeu com que ela perguntou, dois
- * defeitos apareceriam, e os dois calados:
+ * Mesmo assim a leitura NAO pode ser um `=` em `vendedora_id`, e e por isto:
+ * a gerente recorta a equipe por `vendedora_id`, a vendedora pergunta pelo
+ * telefone e a gestora que acumula os dois papeis chega como USUARIO. Se cada
+ * uma lesse so a sua coluna, dois defeitos apareceriam, e os dois calados:
  *
  *   1. a vendedora que GANHA login depois perderia de vista o que marcou
  *      antes — a agenda se partiria em duas no dia do cadastro;
@@ -31,7 +37,8 @@ import { CompromissoOrmEntity } from '../entities/compromisso.orm-entity';
  *      que tem login — e hoje as vendedoras tem.
  *
  * Nos lembretes o (1) foi resolvido depois, por uma rotina de ADOCAO que move
- * as linhas. Aqui a tabela nasce com a consulta certa, e nao ha o que mover:
+ * as linhas. Aqui a tabela nasce com a consulta certa, e nao ha o que mover
+ * — nem se um dia a escrita passar a usar USUARIO:
  * `vendedoras.admin_user_id` e a AFIRMACAO de que e a mesma pessoa, feita no
  * cadastro, e e ela que a subconsulta le.
  * ===========================================================================
@@ -146,9 +153,21 @@ function paraVencido(l: CompromissoOrmEntity): CompromissoVencido {
   };
 }
 
-/** O nome a guardar em `com_quem_texto` — sempre, inclusive com id ao lado. */
+/**
+ * O nome a guardar em `com_quem_texto` — sempre, inclusive com id ao lado.
+ *
+ * APARA NO TAMANHO DA COLUNA. `com_quem_texto` e `varchar(120)` (migracao
+ * 83); `clientes.nome` e `fornecedores.nome` sao `varchar(255)`. O maior nome
+ * do banco hoje tem 60 caracteres, entao nada estoura — mas quando um
+ * estourar, o Postgres recusa a LINHA INTEIRA e ela ouve "nao marquei" sem
+ * motivo que se possa explicar. Aparar perde o fim de um nome; recusar perde
+ * o compromisso.
+ */
+const LIMITE_COM_QUEM_TEXTO = 120;
+
 export function nomeDoComQuem(comQuem: ComQuem): string | null {
-  return comQuem.tipo === 'NINGUEM' ? null : comQuem.nome.trim() || null;
+  if (comQuem.tipo === 'NINGUEM') return null;
+  return comQuem.nome.trim().slice(0, LIMITE_COM_QUEM_TEXTO) || null;
 }
 
 @Injectable()

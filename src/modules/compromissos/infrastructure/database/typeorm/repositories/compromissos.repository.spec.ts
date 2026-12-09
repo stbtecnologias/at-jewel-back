@@ -124,6 +124,23 @@ describe('nomeDoComQuem — o que vai para com_quem_texto', () => {
   it('nome só de espaços não vira nome', () => {
     expect(nomeDoComQuem({ tipo: 'TEXTO', nome: '   ' })).toBeNull();
   });
+
+  /**
+   * A COLUNA E MAIS ESTREITA QUE A ORIGEM, e o excesso tem de morrer AQUI.
+   *
+   * `com_quem_texto` e `varchar(120)`; `clientes.nome` e `fornecedores.nome`
+   * sao `varchar(255)`. O maior nome do banco hoje tem 60 caracteres, entao
+   * nada estoura — mas o dia em que um estourar, o Postgres recusa a linha
+   * inteira e ela ouve "nao marquei" sem motivo que se possa explicar.
+   * Aparar perde o fim de um nome; recusar perde o compromisso.
+   */
+  it('nome mais longo que a coluna é aparado, não recusado', () => {
+    const gigante = 'A'.repeat(200);
+    const guardado = nomeDoComQuem({ tipo: 'TEXTO', nome: gigante });
+
+    expect(guardado).toHaveLength(120);
+    expect(guardado).toBe('A'.repeat(120));
+  });
 });
 
 describe('o PERDIDO não sai da agenda', () => {

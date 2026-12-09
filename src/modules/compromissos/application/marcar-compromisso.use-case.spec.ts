@@ -1,5 +1,6 @@
 import {
   MarcarCompromissoUseCase,
+  MAXIMO_HOMONIMOS,
   MINUTOS_COBRANCA,
   MINUTOS_TOQUE,
   TETO_DE_MARCADOS,
@@ -220,6 +221,34 @@ describe('MarcarCompromissoUseCase — sem cliente', () => {
     const r = await uc.execute(pedido({ comQuem: 'Ana' }));
 
     expect(r).toEqual({ status: 'AMBIGUO', nomes: ['Ana Paula', 'Ana Lúcia'] });
+    expect(repo.marcar).not.toHaveBeenCalled();
+  });
+
+  /**
+   * O FORNECEDOR ERA A UNICA BUSCA SEM TETO.
+   *
+   * Cliente da carteira pede `MAXIMO_HOMONIMOS`; lead dela pede
+   * `MAXIMO_LEADS`. O fornecedor e da casa inteira e a busca e `ILIKE`
+   * `%nome%`, entao "ouro" varre o cadastro todo — e a lista de nomes cai
+   * inteira dentro de uma mensagem de WhatsApp, que e onde ela le.
+   */
+  it('a lista de fornecedores homônimos não passa do teto', async () => {
+    const muitos = Array.from({ length: 9 }, (_, i) => ({
+      id: `f${i}`,
+      nome: `Ourives ${i}`,
+      logradouro: null,
+      numero: null,
+      bairro: null,
+      cidade: null,
+      estado: null,
+    }));
+    const { uc, repo } = montar({ fornecedores: muitos });
+
+    const r = await uc.execute(pedido({ comQuem: 'ourives' }));
+
+    expect(r.status).toBe('AMBIGUO');
+    if (r.status !== 'AMBIGUO') throw new Error('era ambíguo');
+    expect(r.nomes).toHaveLength(MAXIMO_HOMONIMOS);
     expect(repo.marcar).not.toHaveBeenCalled();
   });
 

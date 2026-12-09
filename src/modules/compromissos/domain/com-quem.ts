@@ -55,6 +55,28 @@ export interface BuscasParaResolver {
   ): Promise<{ id: string; nome: string; lugar: string | null }[]>;
 }
 
+/**
+ * HA A QUEM PERGUNTAR COMO FOI? — e quem decide a COBRANCA.
+ *
+ * Cliente, lead e fornecedor tem nome e cadastro: cabe um "como foi a
+ * visita na Safira?" quarenta minutos depois. Texto livre ("o contador") e
+ * NINGUEM ("feira em Sao Paulo") nao: a pergunta sairia sobre algo que a
+ * casa nao sabe nomear, e a resposta nao teria onde ser gravada.
+ *
+ * MORA AQUI, e nao em quem chama, porque dois lugares perguntavam isto de
+ * formas diferentes: o `marcar` listava os tres tipos e o `remarcar`
+ * aceitava "qualquer coisa que nao seja NINGUEM". Entao "visita no contador"
+ * nascia sem cobranca e GANHAVA uma ao ser adiada — um "como foi?" que a
+ * casa havia decidido nao mandar.
+ */
+export function temComQuemParaCobrar(comQuem: ComQuem): boolean {
+  return (
+    comQuem.tipo === 'CLIENTE' ||
+    comQuem.tipo === 'LEAD' ||
+    comQuem.tipo === 'FORNECEDOR'
+  );
+}
+
 export async function resolverComQuem(
   termo: string | null | undefined,
   buscas: BuscasParaResolver,

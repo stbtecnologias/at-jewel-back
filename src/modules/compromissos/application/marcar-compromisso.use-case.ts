@@ -11,7 +11,11 @@ import {
   motivoDoInstante,
   type MotivoDoInstante,
 } from '../../../shared/tempo/instante';
-import { resolverComQuem, type BuscasParaResolver } from '../domain/com-quem';
+import {
+  resolverComQuem,
+  temComQuemParaCobrar,
+  type BuscasParaResolver,
+} from '../domain/com-quem';
 import { COMPROMISSOS_REPOSITORY } from '../domain/ports/injection-tokens';
 import type {
   CanalDoCompromisso,
@@ -46,7 +50,7 @@ export const MINUTOS_COBRANCA = 60;
 export const TETO_DE_MARCADOS = 50;
 
 /** Quantos homonimos a busca de carteira carrega antes de desistir. */
-const MAXIMO_HOMONIMOS = 5;
+export const MAXIMO_HOMONIMOS = 5;
 
 /** Quantos leads dela entram na comparacao por nome. */
 const MAXIMO_LEADS = 50;
@@ -182,11 +186,9 @@ export class MarcarCompromissoUseCase {
     const toque = new Date(quando.getTime() - MINUTOS_TOQUE * 60_000);
     const notificarEm = toque.getTime() > agora.getTime() ? toque : null;
 
-    // Cobranca so onde ha a quem perguntar como foi.
-    const temComQuem =
-      comQuem.tipo === 'CLIENTE' ||
-      comQuem.tipo === 'LEAD' ||
-      comQuem.tipo === 'FORNECEDOR';
+    // Cobranca so onde ha a quem perguntar como foi — a MESMA pergunta que o
+    // `remarcar` faz, agora pela mesma funcao.
+    const temComQuem = temComQuemParaCobrar(comQuem);
     const cobranca = new Date(quando.getTime() + MINUTOS_COBRANCA * 60_000);
     let cobrarEm = temComQuem ? cobranca : null;
     // O toque DO COMPROMISSO. Vira nulo no caminho do cliente, porque la quem
@@ -392,7 +394,12 @@ export class MarcarCompromissoUseCase {
           busca: nome,
           ativo: true,
         });
-        return achados.map((f) => ({
+        // O MESMO TETO DO CLIENTE, e aqui ele e mais necessario: o
+        // fornecedor e da casa inteira e a busca e `ILIKE %nome%`, entao
+        // "ouro" varre o cadastro. Sem corte, a lista de homonimos caia
+        // inteira dentro de uma mensagem de WhatsApp. O corte NAO muda a
+        // decisao, so a frase: dois ja param na ambiguidade.
+        return achados.slice(0, MAXIMO_HOMONIMOS).map((f) => ({
           id: f.id as string,
           nome: f.nome,
           lugar: enderecoDoFornecedor(f),

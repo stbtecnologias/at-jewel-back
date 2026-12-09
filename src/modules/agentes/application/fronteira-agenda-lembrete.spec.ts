@@ -101,6 +101,20 @@ describe('a fronteira entre agenda e lembrete', () => {
      * Os dois exemplos escritos, porque regra abstrata sem caso concreto e o
      * que o modelo interpreta do jeito dele.
      */
+    /**
+     * A FRASE DE COLAR VARIOS ESTAVA DIZENDO "AGENDA" DENTRO DO BLOCO DE
+     * LEMBRETE, logo acima do paragrafo que define agenda como a OUTRA
+     * gaveta. Lido ao pe da letra, mandava guardar lembrete para cada item
+     * de uma agenda de trabalho colada — invisivel para a gerente e sem
+     * cobranca, que e o oposto do que a pessoa queria.
+     */
+    it('a instrução de colar vários fala de LEMBRETES, não de agenda', () => {
+      expect(ELENA_LEMBRETE_EXTRA).not.toContain(
+        'Se ela colar uma agenda com vários compromissos',
+      );
+      expect(ELENA_LEMBRETE_EXTRA).toContain('UM PARA CADA');
+    });
+
     it('o dentista vai para lembrete, e a visita vai para compromisso', () => {
       for (const texto of [ELENA_LEMBRETE_EXTRA, ANASTASIA_GESTAO_SYSTEM]) {
         // O caso concreto escrito, nos dois canais: regra abstrata sem exemplo
@@ -227,6 +241,22 @@ describe('a fronteira entre agenda e lembrete', () => {
       // E diz o que fazer quando ela nao disse: perguntar, nao adivinhar.
       expect(lugar.toLowerCase()).toContain('pergunte');
       expect(lugar.toUpperCase()).toContain('VISITA');
+    });
+
+    /**
+     * A DESCRICAO DO `consultar_agenda` FICOU NA VERSAO ANTIGA: "devolve com
+     * quem ela combinou de falar e a que horas". Hoje a agenda devolve tipo,
+     * lugar e assunto, e enquadra-la como sendo so sobre FALAR com gente faz
+     * o modelo nao repassar a visita nem a feira que estao na lista.
+     */
+    it('a descrição de consultar_agenda conta o que a agenda devolve hoje', async () => {
+      const tool = await achar('consultar_agenda');
+      const d = (tool.description ?? "").toLowerCase();
+
+      expect(d).not.toContain('com quem ela combinou de falar e a que horas');
+      expect(d).toContain('visita');
+      expect(d).toContain('lugar');
+      expect(d).toContain('assunto');
     });
 
     it('remarcar e cancelar compromisso são declaradas quando há handler', async () => {
@@ -356,6 +386,44 @@ describe('a fronteira entre agenda e lembrete', () => {
      * mostra certo.
      * =====================================================================
      */
+    /**
+     * ====================================================================
+     * A COBRANCA TEM UM DONO SO DE REGRA, E ELA ESTAVA EM DOIS LUGARES.
+     *
+     * O `marcar` so cobra onde ha a quem perguntar como foi: CLIENTE, LEAD
+     * ou FORNECEDOR. O `remarcar` usava outro critario ("qualquer coisa que
+     * nao seja NINGUEM"), entao "visita no contador quinta 10h" nascia sem
+     * cobranca e GANHAVA uma ao ser adiada: ela recebia um "como foi?" que a
+     * casa decidiu nao mandar.
+     * ====================================================================
+     */
+    it('remarcar não inventa cobrança para nome sem cadastro', async () => {
+      repo.listarDoDono.mockResolvedValue([
+        linha({ comQuem: { tipo: 'TEXTO', nome: 'o contador' } }),
+      ]);
+
+      await servico
+        .handlers(dono, AGORA)
+        .remarcarCompromisso({ qual: '1', quandoIso: '2026-12-10T16:00:00-03:00' });
+
+      expect(repo.remarcar.mock.calls[0][4]).toBeNull();
+    });
+
+    /* E com FORNECEDOR continua havendo a quem perguntar. */
+    it('remarcar mantém a cobrança de quem tem com quem', async () => {
+      repo.listarDoDono.mockResolvedValue([
+        linha({
+          comQuem: { tipo: 'FORNECEDOR', id: 'f-1', nome: 'Safira', lugar: null },
+        }),
+      ]);
+
+      await servico
+        .handlers(dono, AGORA)
+        .remarcarCompromisso({ qual: '1', quandoIso: '2026-12-10T16:00:00-03:00' });
+
+      expect(repo.remarcar.mock.calls[0][4]).not.toBeNull();
+    });
+
     it('remarcar um compromisso de cliente move também o aviso do atendimento', async () => {
       repo.listarDoDono.mockResolvedValue([linha({ atendimentoId: 'at-1' })]);
 

@@ -111,7 +111,7 @@ const DEMANDA_TOOL: Anthropic.Tool = {
 const AGENDA_TOOL: Anthropic.Tool = {
   name: 'consultar_agenda',
   description:
-    'Consulta os compromissos JA AGENDADOS de quem esta falando com voce. Use quando ela perguntar sobre a agenda dela — "como esta minha agenda hoje", "tenho algum contato amanha", "o que tenho essa semana". Devolve com quem ela combinou de falar e a que horas. Voce NAO escolhe de quem e a agenda: e sempre a de quem esta na conversa, resolvida pelo telefone. Se ela perguntar pela agenda de outra pessoa, diga que voce so enxerga a dela.',
+    'Consulta os compromissos JA AGENDADOS de quem esta falando com voce. Use quando ela perguntar sobre a agenda dela — "como esta minha agenda hoje", "tenho algum contato amanha", "o que tenho essa semana". Devolve a lista com o tipo de cada um (visita, telefonema, reuniao, entrega, feira), o horario, com quem e — cliente, lead, fornecedor, um nome sem cadastro ou ninguem —, o lugar e o assunto quando houver. Nao e so sobre FALAR com gente: visita e feira estao nela. Voce NAO escolhe de quem e a agenda: e sempre a de quem esta na conversa, resolvida pelo telefone. Se ela perguntar pela agenda de outra pessoa, diga que voce so enxerga a dela.',
   input_schema: {
     type: 'object',
     properties: {

@@ -43,9 +43,14 @@ export type CanalDoCompromisso = 'HELENA' | 'ANASTASIA';
 /**
  * O dono, EXCLUSIVO (XOR no banco: `ck_compromissos_um_dono`).
  *
- * Quem tem login vinculado grava como `USUARIO` mesmo falando pela Helena:
- * uma pessoa, uma agenda. Quem resolve isso e a aplicacao; o CHECK so garante
- * que o resultado nunca seja ambiguo.
+ * HOJE A APLICACAO SO GRAVA `VENDEDORA`, inclusive quando a pessoa tem login
+ * de painel: a agenda e da vendedora, e o `donoNoWhere` liga os dois chapeus
+ * na LEITURA, por `vendedoras.admin_user_id`. (Nos lembretes e o contrario —
+ * la quem tem login grava como USUARIO desde a migracao 79.)
+ *
+ * `USUARIO` fica aqui porque a leitura o aceita e porque a gestora marcando
+ * para si mesma e o proximo passo previsto. O CHECK so garante que o
+ * resultado nunca seja ambiguo.
  */
 export type DonoDoCompromisso =
   | { tipo: 'USUARIO'; id: string }

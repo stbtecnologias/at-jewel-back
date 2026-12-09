@@ -7,6 +7,7 @@ import {
   quandoEmPalavras,
   type MotivoDoInstante,
 } from '../../../shared/tempo/instante';
+import { temComQuemParaCobrar } from '../domain/com-quem';
 import { COMPROMISSOS_REPOSITORY } from '../domain/ports/injection-tokens';
 import type {
   CompromissoNaAgenda,
@@ -169,7 +170,7 @@ export class CompromissosService {
         // relogio da agenda mandar cada mensagem uma segunda vez, no mesmo
         // minuto — e o CHECK do banco ja recusa a linha com as duas
         // cobrancas.
-        const temComQuem = alvo.comQuem.tipo !== 'NINGUEM';
+        const temComQuem = temComQuemParaCobrar(alvo.comQuem);
         const tocarEm = alvo.atendimentoId ? null : notificarEm;
         const cobrarEm =
           alvo.atendimentoId || !temComQuem ? null : cobranca;
