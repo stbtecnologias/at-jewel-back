@@ -2959,7 +2959,12 @@ export class AnthropicClient implements ILlmClient {
     if (params.registrarDemanda) tools.push(DEMANDA_TOOL);
     if (params.avisarVendedora) tools.push(AVISAR_TOOL);
     if (params.consultarAgenda) tools.push(AGENDA_TOOL);
-    if (params.gestaoAgenda) tools.push(GESTAO_AGENDA_TOOL);
+    // SEM RECORTE CONHECIDO, A AGENDA NEM E OFERECIDA — ver
+    // `gestaoAgendaDisponivel`. Oferecer e recusar depois seria pior: a
+    // agente anuncia o que nao pode entregar.
+    if (params.gestaoAgenda && params.gestaoAgendaDisponivel) {
+      tools.push(GESTAO_AGENDA_TOOL);
+    }
     if (params.gestaoVendas) tools.push(GESTAO_VENDAS_TOOL);
     if (params.gestaoMetas) tools.push(GESTAO_METAS_TOOL);
     if (params.gestaoPorFamilia) tools.push(GESTAO_POR_FAMILIA_TOOL);

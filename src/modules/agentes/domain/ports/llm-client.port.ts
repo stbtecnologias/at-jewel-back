@@ -1800,6 +1800,16 @@ export interface ChatParams {
   gestaoPorPedraDisponivel?: boolean;
   gestaoQuemVendePedraDisponivel?: boolean;
   /**
+   * A AGENDA PEDE UM RECORTE CONHECIDO — 09/12/2026.
+   *
+   * `equipe = null` e "sem recorte", e sem recorte a leitura e a LOJA
+   * INTEIRA. Para quem nao ve a loja isso nao e permissao, e cadastro
+   * incompleto: um GERENTE_VENDAS sem `equipe_id` enxergaria a agenda de
+   * todas. Mesma trava do faturamento (`podeQuebrar`), e o handler recusa
+   * de novo por dentro.
+   */
+  gestaoAgendaDisponivel?: boolean;
+  /**
    * A EMPRESA COMO RECORTE DAS VENDAS UMA A UMA — 26/10/2026.
    *
    * Mesma logica do `gestaoItensExigeVendedora`: decide QUAL versao do

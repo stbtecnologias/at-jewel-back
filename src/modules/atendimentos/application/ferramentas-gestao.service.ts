@@ -459,6 +459,8 @@ export interface FerramentasGestao {
   gestaoPorTipoDisponivel?: boolean;
   gestaoPorPedraDisponivel?: boolean;
   gestaoQuemVendePedraDisponivel?: boolean;
+  /** Sem recorte conhecido nao ha agenda — ver `alcanceDaAgenda`. */
+  gestaoAgendaDisponivel?: boolean;
   /** A empresa como recorte das vendas uma a uma — 26/10/2026. */
   gestaoVendasPorEmpresaDisponivel?: boolean;
 }
@@ -719,6 +721,31 @@ export class FerramentasGestaoService {
      */
     const podeQuebrar = verLoja || equipe !== null;
 
+    /**
+     * O ALCANCE DA AGENDA — 09/12/2026.
+     *
+     * ==================================================================
+     * A MESMA PERGUNTA DO FATURAMENTO, e a mesma resposta: o recorte
+     * EXISTE?
+     *
+     * `equipe = null` quer dizer "sem recorte", e sem recorte a leitura e a
+     * loja inteira. Para a administracao esta certo. Para quem NAO ve a
+     * loja, `null` nao e permissao — e cadastro incompleto: um
+     * GERENTE_VENDAS sem `equipe_id` leria a agenda de todas as vendedoras
+     * sem nenhum sinal, com a resposta parecendo correta.
+     *
+     * A agenda nasceu em 30/09 sem esta trava porque ate aqui ela nao
+     * tinha como vazar nada: era o proximo contato com cliente. Em 08/12
+     * ela virou a agenda da PESSOA — visita, feira, com quem e onde.
+     *
+     * `[]` NAO ALCANCA NINGUEM (a convencao do `daEquipe`), e e esta a
+     * segunda tranca: a ferramenta ja nao e declarada ao modelo pelo
+     * `gestaoAgendaDisponivel`, mas quem chamar o handler de outro lugar
+     * recebe lista vazia em vez da loja.
+     * ==================================================================
+     */
+    const alcanceDaAgenda: string[] | null = podeQuebrar ? equipe : [];
+
     /** `null` e a loja; a lista e a equipe. Ver `vendedoras` no port. */
     const recorteDeVendedoras = verLoja ? null : equipe;
 
@@ -734,6 +761,7 @@ export class FerramentasGestaoService {
       gestaoPorTipoDisponivel: podeQuebrar,
       gestaoPorPedraDisponivel: podeQuebrar,
       gestaoQuemVendePedraDisponivel: podeQuebrar,
+      gestaoAgendaDisponivel: podeQuebrar,
       gestaoVendasPorEmpresaDisponivel: verLoja,
 
       /**
@@ -778,7 +806,7 @@ export class FerramentasGestaoService {
         if (vendedora && vendedora.trim()) {
           // UMA vendedora: o recorte vira lista de uma, e o nome e resolvido
           // pelo `comVendedora` de sempre — com a trava de alcance dele.
-          return this.comVendedora(equipe, vendedora, async (id) =>
+          return this.comVendedora(alcanceDaAgenda, vendedora, async (id) =>
             (await this.agenda.daEquipe([id], periodo)).map(linhaDe),
           );
         }
@@ -791,7 +819,7 @@ export class FerramentasGestaoService {
         // quem tem `verLoja` E equipe — ali o `recorteDeVendedoras` abriria a
         // loja. Recorte mais estreito e o lado certo para errar.
         // ================================================================
-        const todos = await this.agenda.daEquipe(equipe, periodo);
+        const todos = await this.agenda.daEquipe(alcanceDaAgenda, periodo);
         const porVendedora = new Map<string, string[]>();
         for (const c of todos) {
           const dela = porVendedora.get(c.vendedoraId) ?? [];
@@ -800,7 +828,9 @@ export class FerramentasGestaoService {
         }
 
         const ativas = (await this.vendedoras.listar({ ativo: true })).filter(
-          (v) => !!v.id && (equipe === null || alcanca(v.id)),
+          (v) =>
+            !!v.id &&
+            (alcanceDaAgenda === null || alcanceDaAgenda.includes(v.id)),
         );
 
         const linhas: string[] = [];

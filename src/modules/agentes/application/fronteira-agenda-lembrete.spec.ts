@@ -96,12 +96,6 @@ describe('a fronteira entre agenda e lembrete', () => {
     });
 
     /**
-     * O DENTISTA VAI PARA LEMBRETE, E A VISITA VAI PARA COMPROMISSO.
-     *
-     * Os dois exemplos escritos, porque regra abstrata sem caso concreto e o
-     * que o modelo interpreta do jeito dele.
-     */
-    /**
      * A FRASE DE COLAR VARIOS ESTAVA DIZENDO "AGENDA" DENTRO DO BLOCO DE
      * LEMBRETE, logo acima do paragrafo que define agenda como a OUTRA
      * gaveta. Lido ao pe da letra, mandava guardar lembrete para cada item
@@ -115,6 +109,12 @@ describe('a fronteira entre agenda e lembrete', () => {
       expect(ELENA_LEMBRETE_EXTRA).toContain('UM PARA CADA');
     });
 
+    /**
+     * O DENTISTA VAI PARA LEMBRETE, E A VISITA VAI PARA COMPROMISSO.
+     *
+     * Os dois exemplos escritos, porque regra abstrata sem caso concreto e o
+     * que o modelo interpreta do jeito dele.
+     */
     it('o dentista vai para lembrete, e a visita vai para compromisso', () => {
       for (const texto of [ELENA_LEMBRETE_EXTRA, ANASTASIA_GESTAO_SYSTEM]) {
         // O caso concreto escrito, nos dois canais: regra abstrata sem exemplo

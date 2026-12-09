@@ -17,6 +17,15 @@ const SEM_FOTOS = {
  * "dez dos trezentos", quem le vai embora achando que sao dez. Nao e um erro
  * que aparece no log — aparece numa decisao errada semanas depois.
  */
+/**
+ * QUEM VE A AGENDA DE TODAS E A ADMINISTRACAO, e desde 09/12 isso precisa
+ * estar DITO: `montar()` sem contexto resolve para `equipe = null` e
+ * `verLoja = false`, que e a forma do cadastro incompleto — e cadastro
+ * incompleto passou a TIRAR a agenda em vez de abrir a loja. Ver
+ * `trava-de-alcance-da-agenda.spec.ts`.
+ */
+const ADMINISTRACAO = { verLoja: true };
+
 describe('FerramentasGestaoService', () => {
   let resolverVendedora: { execute: jest.Mock };
   let agenda: { daPessoa: jest.Mock; daEquipe: jest.Mock };
@@ -463,7 +472,7 @@ describe('FerramentasGestaoService', () => {
         compromisso({ vendedoraId: 'vd-2', vendedoraNome: 'Beatriz' }),
       ]);
 
-      const r = await servico.montar().gestaoAgenda({ periodo: 'HOJE' });
+      const r = await servico.montar(ADMINISTRACAO).gestaoAgenda({ periodo: 'HOJE' });
 
       expect(r.status).toBe('OK');
       expect(r.linhas).toHaveLength(2);
@@ -488,7 +497,7 @@ describe('FerramentasGestaoService', () => {
         }),
       ]);
 
-      const r = await servico.montar().gestaoAgenda({ periodo: 'HOJE' });
+      const r = await servico.montar(ADMINISTRACAO).gestaoAgenda({ periodo: 'HOJE' });
 
       expect(r.linhas[0]).toContain('visita com Karina');
       expect(r.linhas[0]).toContain('casa dela');
@@ -508,7 +517,7 @@ describe('FerramentasGestaoService', () => {
         }),
       ]);
 
-      const r = await servico.montar().gestaoAgenda({ periodo: 'HOJE' });
+      const r = await servico.montar(ADMINISTRACAO).gestaoAgenda({ periodo: 'HOJE' });
 
       expect(r.linhas[0]).toContain('feira');
       expect(r.linhas[0]).toContain('São Paulo');
@@ -522,7 +531,7 @@ describe('FerramentasGestaoService', () => {
     it('quem não tem nada aparece dizendo que não tem', async () => {
       agenda.daEquipe.mockResolvedValue([]);
 
-      const r = await servico.montar().gestaoAgenda({ periodo: 'HOJE' });
+      const r = await servico.montar(ADMINISTRACAO).gestaoAgenda({ periodo: 'HOJE' });
 
       expect(r.linhas).toEqual([
         'Marina: nada agendado.',
@@ -542,7 +551,7 @@ describe('FerramentasGestaoService', () => {
 
     it('com nome, continua sendo só aquela pessoa', async () => {
       const r = await servico
-        .montar()
+        .montar(ADMINISTRACAO)
         .gestaoAgenda({ vendedora: 'Marina', periodo: 'HOJE' });
 
       expect(r.vendedora).toBe('Marina Albuquerque');
