@@ -38,6 +38,9 @@ describe('ConsultarCompromissosUseCase', () => {
       lugar: 'casa dela',
       estado: 'MARCADO',
       ocasiao: 'NOIVADO',
+      // O atendimento atras, quando ha: e por ele que a linha do tempo e o
+      // relato continuam valendo no caminho do cliente.
+      atendimentoId: null,
       ...parcial,
     };
   }

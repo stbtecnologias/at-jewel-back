@@ -41,6 +41,10 @@ function montar(metodo: string, resposta: unknown) {
   );
   // O `ConsultarVendasUseCase` e o DECIMO parametro do construtor.
   deps[9] = { [metodo]: consulta } as never;
+  // E o DECIMO TERCEIRO e o `CompromissosService`, que o `montar` chama
+  // para colar remarcar e cancelar compromisso — ele e tocado em TODA
+  // montagem, entao nao pode ser um colaborador proibido.
+  deps[12] = { handlers: () => ({}) } as never;
 
   const servico = new FerramentasVendedoraService(
     ...(deps as unknown as ConstructorParameters<

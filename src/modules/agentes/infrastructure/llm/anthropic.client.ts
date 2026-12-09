@@ -372,7 +372,7 @@ const GESTAO_PRODUTOS_TOOL: Anthropic.Tool = {
 const MEUS_LEADS_TOOL: Anthropic.Tool = {
   name: 'meus_leads',
   description:
-    'Lista os LEADS que a gestao encaminhou PARA ELA: nome, o que a pessoa procura, a ocasiao, ha quanto tempo chegou e o TELEFONE para ela entrar em contato. Use quando ela perguntar "tem lead para mim", "o que me mandaram", "quais clientes novos eu recebi", "me passa o contato daquele lead". Nao precisa passar nada. So enxerga os leads encaminhados para ela. Lead NAO e cliente da carteira: para atendimento em curso, use consultar_minha_carteira. LEAD NAO PODE SER AGENDADO — ele nao tem cadastro de cliente, e agendar_contato so aceita cliente da carteira. Nao ofereca marcar contato com um lead.',
+    'Lista os LEADS que a gestao encaminhou PARA ELA: nome, o que a pessoa procura, a ocasiao, ha quanto tempo chegou e o TELEFONE para ela entrar em contato. Use quando ela perguntar "tem lead para mim", "o que me mandaram", "quais clientes novos eu recebi", "me passa o contato daquele lead". Nao precisa passar nada. So enxerga os leads encaminhados para ela. Lead NAO e cliente da carteira: para atendimento em curso, use consultar_minha_carteira. LEAD PODE SER AGENDADO desde 08/12/2026: para marcar uma visita ou um telefonema com um deles, chame agendar_contato com o nome como esta na lista.',
   input_schema: { type: 'object', properties: {} },
 };
 
@@ -2534,7 +2534,7 @@ const GESTAO_FEEDBACKS_TOOL: Anthropic.Tool = {
 const GESTAO_AGENDAR_TOOL: Anthropic.Tool = {
   name: 'agendar_para_vendedora',
   description:
-    'Marca um contato na agenda de uma vendedora, com um CLIENTE CADASTRADO — nunca com um nome que veio de panorama_de_leads, porque lead nao tem cadastro de cliente e a chamada vai falhar. Use quando pedirem para agendar alguem — "agenda a Luana com a Cintia amanha as 15h". Se o cliente for da carteira de OUTRA vendedora, a ferramenta NAO agenda: devolve a pergunta a ser feita, voce repassa e espera a escolha. Depois que a pessoa responder, chame de novo com os MESMOS cliente, vendedora e horario, agora com o `modo`. NUNCA escolha o modo por conta propria — transferir muda a carteira do cliente para sempre.',
+    'Marca um contato na agenda de uma vendedora, com um CLIENTE CADASTRADO. SO cliente: e esta ferramenta que decide a CARTEIRA (marcar sem mexer nela ou transferir o cliente para sempre), e lead e fornecedor nao tem carteira — quem marca esses e a propria vendedora, pela Helena. Use quando pedirem para agendar alguem — "agenda a Luana com a Cintia amanha as 15h". Se o cliente for da carteira de OUTRA vendedora, a ferramenta NAO agenda: devolve a pergunta a ser feita, voce repassa e espera a escolha. Depois que a pessoa responder, chame de novo com os MESMOS cliente, vendedora e horario, agora com o `modo`. NUNCA escolha o modo por conta propria — transferir muda a carteira do cliente para sempre.',
   input_schema: {
     type: 'object',
     properties: {
@@ -2552,6 +2552,22 @@ const GESTAO_AGENDAR_TOOL: Anthropic.Tool = {
         description:
           'Data e hora combinadas, em ISO 8601 com fuso (ex.: 2026-08-22T15:00:00-03:00). Se nao disserem o horario, PERGUNTE antes de chamar — nunca escolha um.',
       },
+      tipo: {
+        type: 'string',
+        enum: ['VISITA', 'TELEFONEMA', 'REUNIAO', 'ENTREGA', 'FEIRA'],
+        description:
+          'O que a vendedora vai fazer. VISITA = ela vai ate o cliente; TELEFONEMA = ela liga; REUNIAO = os dois se encontram; ENTREGA = levar ou buscar peca. OMITA se nao disserem: fica TELEFONEMA, que e o caso de sempre.',
+      },
+      assunto: {
+        type: 'string',
+        description:
+          'O que ela precisa levar na cabeca, nas palavras de quem pediu ("levar o anel para a cliente ver"). Omita se nao disserem — nao resuma nem invente.',
+      },
+      lugar: {
+        type: 'string',
+        description:
+          'Onde, se disserem ("na loja", "na casa da cliente"). Omita se nao disserem.',
+      },
       modo: {
         type: 'string',
         enum: ['OCASIONAL', 'TRANSFERIR'],
@@ -2563,25 +2579,108 @@ const GESTAO_AGENDAR_TOOL: Anthropic.Tool = {
   },
 };
 
+/**
+ * ==========================================================================
+ * A AGENDA DELA — e desde 08/12/2026 ela nao e mais so de cliente.
+ *
+ * A descricao mudou porque a ferramenta mudou: antes ela exigia um cliente da
+ * carteira e MANDAVA RECUSAR nome vindo de `meus_leads` ("lead nao
+ * tem cadastro de cliente e a chamada vai falhar"). Era verdade — o
+ * compromisso morava nas interacoes do atendimento, e `cliente_id` e NOT
+ * NULL.
+ *
+ * Agora o compromisso e DELA, e o com quem e opcional. Entao a descricao
+ * ensina o que a ferramenta FAZ (resolve sozinha entre cliente, lead e
+ * fornecedor, e pergunta quando ha dois) em vez de listar o que recusar.
+ * ==========================================================================
+ */
 const AGENDAR_TOOL: Anthropic.Tool = {
   name: 'agendar_contato',
   description:
-    'Coloca um contato com um cliente na agenda DELA, e agenda o lembrete. Use quando ela pedir para marcar, lembrar ou agendar — "me lembra de ligar pra Renata amanha as 10", "marca a Carla pra sexta as 15h". So funciona com cliente da carteira dela — NUNCA chame com um nome que veio de meus_leads: lead nao tem cadastro de cliente e a chamada vai falhar. Preencha quandoIso SEMPRE em ISO 8601 com fuso, calculado a partir da data de hoje informada acima. Se ela nao disser um horario, PERGUNTE antes de chamar — nao invente.',
+    'Coloca um compromisso na agenda DELA, e manda o aviso quinze minutos antes. Use quando ela pedir para marcar, agendar ou ser lembrada de algo COM ALGUEM DO TRABALHO ou de um evento de trabalho — "marca a Carla pra sexta as 15h", "agenda uma visita na Safira quinta de manha", "me lembra de ligar pro Aslan amanha as 10", "tem feira em Sao Paulo dia 20". ' +
+    'VOCE NAO PRECISA SABER QUEM E: a ferramenta procura o nome na carteira dela, nos leads dela e nos fornecedores, nessa ordem. Se nao achar em nenhum, ela guarda o nome como foi dito ("o contador") e marca igual. Se mais de um casar, ela NAO escolhe: devolve a lista para voce perguntar qual. ' +
+    'LEAD PODE, FORNECEDOR PODE, e pessoa sem cadastro tambem — nao recuse nenhum, e nao peca codigo. ' +
+    'NAO USE para o que nao tem ninguem do trabalho no meio: "me lembra do dentista as 14h", "me lembra de pagar o boleto" sao LEMBRETE, use "guardar_lembrete". ' +
+    'Preencha quandoIso SEMPRE em ISO 8601 com fuso, calculado a partir da data de hoje informada acima. Se ela nao disser um horario, PERGUNTE antes de chamar — nao invente.',
   input_schema: {
     type: 'object',
     properties: {
-      cliente: {
+      tipo: {
         type: 'string',
+        enum: ['VISITA', 'TELEFONEMA', 'REUNIAO', 'ENTREGA', 'FEIRA'],
         description:
-          'Nome do cliente como ela escreveu. Nao complete nem corrija o sobrenome.',
+          'O que e. VISITA = ela vai ate a pessoa; TELEFONEMA = ela liga ("ligar", "me lembra de chamar"); REUNIAO = os dois se encontram para tratar de algo; ENTREGA = levar ou buscar peca; FEIRA = evento. NA DUVIDA ENTRE VISITA E TELEFONEMA, escolha pelo verbo dela, e se ela nao deu verbo nenhum use TELEFONEMA.',
       },
       quandoIso: {
         type: 'string',
         description:
           'O horario combinado em ISO 8601 com fuso, ex.: "2026-08-21T10:00:00-03:00".',
       },
+      comQuem: {
+        type: 'string',
+        description:
+          'Com quem, como ela escreveu — cliente, lead, fornecedor ou alguem sem cadastro. Nao complete nem corrija o sobrenome. OMITA quando nao houver com quem: feira, entrega na transportadora, evento.',
+      },
+      assunto: {
+        type: 'string',
+        description:
+          'O que e, nas palavras dela ("levar o anel para ela ver"). Omita se ela nao disser — nao resuma nem invente.',
+      },
+      lugar: {
+        type: 'string',
+        description:
+          'Onde, se ela disser ("na casa dela", "na loja"). OMITA se ela nao disser: para fornecedor, o endereco do cadastro entra sozinho.',
+      },
     },
-    required: ['cliente', 'quandoIso'],
+    required: ['tipo', 'quandoIso'],
+  },
+};
+
+/**
+ * ==========================================================================
+ * REMARCAR E CANCELAR — no molde dos dois de lembrete, de 30/09.
+ *
+ * Mesma forma de apontar ("o da Rosangela" ou "2"), mesma regra no empate: a
+ * ferramenta devolve a lista em vez de escolher. Cancelar o compromisso errado
+ * e pior do que perguntar.
+ * ==========================================================================
+ */
+const REMARCAR_COMPROMISSO_TOOL: Anthropic.Tool = {
+  name: 'remarcar_compromisso',
+  description:
+    'Muda a hora de um compromisso que ja esta na agenda dela. Use para "adia a visita da Safira para sexta", "muda a Rosangela para as 16h", "o cliente pediu para remarcar". O compromisso NAO e duplicado: ele muda de hora, e o aviso muda com ele. Se mais de um casar com o que ela disse, a ferramenta devolve a lista — pergunte qual.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      qual: {
+        type: 'string',
+        description:
+          'Qual compromisso: um trecho do que ela disse ("o da Rosangela", "a visita na Safira") ou a POSICAO na lista de consultar_agenda ("2"). Prefira o trecho quando ela disse de quem se trata.',
+      },
+      quandoIso: {
+        type: 'string',
+        description:
+          'A nova hora, em ISO 8601 com fuso. Se ela nao disser a hora, PERGUNTE — nunca escolha uma.',
+      },
+    },
+    required: ['qual', 'quandoIso'],
+  },
+};
+
+const CANCELAR_COMPROMISSO_TOOL: Anthropic.Tool = {
+  name: 'cancelar_compromisso',
+  description:
+    'Cancela um compromisso da agenda dela, e o aviso nao sai mais. Use para "desmarca a visita de quinta", "cancela o telefonema da Carla", "nao vou mais na Safira". Se mais de um casar, devolve a lista em vez de escolher — pergunte qual.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      qual: {
+        type: 'string',
+        description:
+          'Qual compromisso: um trecho do que ela disse ou a POSICAO na lista de consultar_agenda.',
+      },
+    },
+    required: ['qual'],
   },
 };
 
@@ -2687,10 +2786,27 @@ const MAX_VOLTAS = 5;
  * cinco demandas, cinco avisos e cinco agendamentos, e a trava viraria enfeite.
  * Por isso viajam por fora do despacho, e nao dentro dele.
  */
+/**
+ * Quantos compromissos uma mensagem pode marcar.
+ *
+ * Dez. O do lembrete e vinte, e a diferenca nao e arbitraria: lembrete e uma
+ * linha; compromisso com cliente abre ou reaproveita um atendimento e escreve
+ * interacoes. Dez cobre a colagem de uma agenda de semana sem transformar uma
+ * mensagem em trinta escritas.
+ */
+const TETO_CONTATOS_POR_TURNO = 10;
+
 interface TetosPorTurno {
   demandaRegistrada: boolean;
   avisoEnviado: boolean;
-  contatoAgendado: boolean;
+  /**
+   * Quantos compromissos este turno ja marcou. CONTADOR, e nao booleano —
+   * virou contador em 08/12/2026 pela MESMA razao que o do lembrete virou em
+   * 08/10: "um por mensagem" quebra no uso real. Ela diz "marca a visita na
+   * Safira quinta e o telefonema da Carla sexta" numa frase, e o segundo era
+   * ignorado em silencio.
+   */
+  contatosAgendados: number;
   relatoGravado: boolean;
   /**
    * Quantos lembretes este turno ja guardou. CONTADOR, e nao booleano.
@@ -2979,6 +3095,8 @@ export class AnthropicClient implements ILlmClient {
       tools.push(MINHAS_VENDAS_POR_METAL_TOOL);
     }
     if (params.agendarContato) tools.push(AGENDAR_TOOL);
+    if (params.remarcarCompromisso) tools.push(REMARCAR_COMPROMISSO_TOOL);
+    if (params.cancelarCompromisso) tools.push(CANCELAR_COMPROMISSO_TOOL);
 
     const first = await this.client.messages.create({
       model: params.model,
@@ -3010,7 +3128,7 @@ export class AnthropicClient implements ILlmClient {
     const tetos: TetosPorTurno = {
       demandaRegistrada: false,
       avisoEnviado: false,
-      contatoAgendado: false,
+      contatosAgendados: 0,
       relatoGravado: false,
       lembretesGuardados: 0,
       carteirasAtribuidas: 0,
@@ -3751,12 +3869,20 @@ export class AnthropicClient implements ILlmClient {
                 vendedora?: string;
                 quandoIso?: string;
                 modo?: 'OCASIONAL' | 'TRANSFERIR';
+                tipo?: string;
+                assunto?: string;
+                lugar?: string;
               };
               const r = await params.gestaoAgendar!({
                 cliente: String(e.cliente ?? '').slice(0, 120),
                 vendedora: String(e.vendedora ?? '').slice(0, 80),
                 quandoIso: String(e.quandoIso ?? ''),
                 modo: e.modo,
+                tipo: e.tipo ? String(e.tipo).slice(0, 20) : undefined,
+                assunto: e.assunto
+                  ? String(e.assunto).slice(0, 400)
+                  : undefined,
+                lugar: e.lugar ? String(e.lugar).slice(0, 200) : undefined,
               });
               return `${r.mensagem}\n\nResponda com isso, sem alterar nomes nem horarios.`;
             },
@@ -4696,31 +4822,77 @@ export class AnthropicClient implements ILlmClient {
           ),
         );
       } else if (toolUse.name === 'agendar_contato' && params.agendarContato) {
-        if (tetos.contatoAgendado) {
+        if (tetos.contatosAgendados >= TETO_CONTATOS_POR_TURNO) {
           toolResults.push({
             type: 'tool_result',
             tool_use_id: toolUse.id,
-            content:
-              'Ignorado: um agendamento por mensagem. Peca para ela tratar um cliente de cada vez.',
+            content: `Ignorado: ja marquei ${TETO_CONTATOS_POR_TURNO} compromissos nesta mensagem, que e o limite. Diga isso a ela e peca o resto numa proxima.`,
             is_error: true,
           });
           continue;
         }
-        tetos.contatoAgendado = true;
+        tetos.contatosAgendados += 1;
         toolResults.push(
           await this.executarLeitura(
             toolUse,
             params.aoResponderConsulta,
             async () => {
               const entrada = toolUse.input as {
-                cliente?: string;
+                tipo?: string;
                 quandoIso?: string;
+                comQuem?: string;
+                assunto?: string;
+                lugar?: string;
               };
               const r = await params.agendarContato!({
-                cliente: String(entrada.cliente ?? '').slice(0, 120),
+                tipo: String(entrada.tipo ?? '').slice(0, 20),
                 quandoIso: String(entrada.quandoIso ?? ''),
+                comQuem: entrada.comQuem
+                  ? String(entrada.comQuem).slice(0, 120)
+                  : undefined,
+                assunto: entrada.assunto
+                  ? String(entrada.assunto).slice(0, 400)
+                  : undefined,
+                lugar: entrada.lugar
+                  ? String(entrada.lugar).slice(0, 200)
+                  : undefined,
               });
               return `${r.mensagem}\n\nResponda a ela com isso, sem alterar nomes nem horarios.`;
+            },
+          ),
+        );
+      } else if (
+        toolUse.name === 'remarcar_compromisso' &&
+        params.remarcarCompromisso
+      ) {
+        toolResults.push(
+          await this.executarLeitura(
+            toolUse,
+            params.aoResponderConsulta,
+            async () => {
+              const e = toolUse.input as { qual?: string; quandoIso?: string };
+              const r = await params.remarcarCompromisso!({
+                qual: String(e.qual ?? '').slice(0, 400),
+                quandoIso: String(e.quandoIso ?? ''),
+              });
+              return `${r.mensagem}\n\nResponda com isso, sem mudar o horario.`;
+            },
+          ),
+        );
+      } else if (
+        toolUse.name === 'cancelar_compromisso' &&
+        params.cancelarCompromisso
+      ) {
+        toolResults.push(
+          await this.executarLeitura(
+            toolUse,
+            params.aoResponderConsulta,
+            async () => {
+              const e = toolUse.input as { qual?: string };
+              const r = await params.cancelarCompromisso!({
+                qual: String(e.qual ?? '').slice(0, 400),
+              });
+              return `${r.mensagem}\n\nResponda com isso, sem mudar o texto.`;
             },
           ),
         );

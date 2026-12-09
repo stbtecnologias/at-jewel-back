@@ -10,6 +10,11 @@ import {
   destinoDaVendedora,
   type DestinoDaVendedora,
 } from '../../../vendedoras/domain/para-onde-falar';
+import { COMPROMISSOS_REPOSITORY } from '../../../compromissos/domain/ports/injection-tokens';
+import type {
+  ICompromissosRepository,
+  TipoCompromisso,
+} from '../../../compromissos/domain/ports/repositories/compromissos-repository.port';
 import { ATENDIMENTO_REPOSITORY } from '../../domain/ports/injection-tokens';
 import type { IAtendimentoRepository } from '../../domain/ports/repositories/atendimento-repository.port';
 import {
@@ -140,6 +145,8 @@ export class AgendarContatoGestaoUseCase {
     private readonly vendedoras: IVendedoraRepository,
     @Inject(WHATSAPP_GATEWAY)
     private readonly whatsapp: IWhatsappGateway,
+    @Inject(COMPROMISSOS_REPOSITORY)
+    private readonly compromissos: ICompromissosRepository,
   ) {}
 
   async execute(entrada: {
@@ -148,6 +155,12 @@ export class AgendarContatoGestaoUseCase {
     vendedoraCodigoErp: string | null;
     nomeCliente: string;
     quandoIso: string;
+    /** O que vai ser: ausente e TELEFONEMA, que e o caso de sempre. */
+    tipo?: TipoCompromisso;
+    /** O que ela precisa levar na cabeca. Entra na agenda, nao na conversa. */
+    assunto?: string | null;
+    /** Onde. O cliente nao tem endereco no cadastro: quem diz e o ADM. */
+    lugar?: string | null;
     /** Ausente = ainda nao foi decidido; a bifurcacao para o fluxo. */
     modo?: ModoAgendamento;
     /**
@@ -319,6 +332,47 @@ export class AgendarContatoGestaoUseCase {
             ? `. Atendimento ocasional — o cliente permanece na carteira de origem.`
             : '.'),
     });
+
+    // ======================================================================
+    // E A LINHA DA AGENDA, que e onde ela, a gerente e a gestao vao LER.
+    //
+    // Sem isto o contato existia so como interacao do atendimento: a
+    // vendedora recebia o aviso no WhatsApp e, ao perguntar "o que tenho
+    // amanha?", nao via nada — nem ela, nem a gerente, nem quem acabou de
+    // marcar. Era o buraco anotado quando a leitura da agenda passou a sair
+    // da tabela `compromissos`.
+    //
+    // OS DOIS AVISOS FICAM NULOS: o toque e a interacao LEMBRETE e a
+    // cobranca e a interacao COBRANCA, as duas reagendadas acima. Gravar as
+    // colunas proprias poria o relogio da agenda a mandar cada mensagem uma
+    // segunda vez, no mesmo minuto.
+    //
+    // E o MESMO atendimento MOVE a linha em vez de empilhar outra, como no
+    // caminho da vendedora: remarcar pela gestao corrige o horario.
+    // ======================================================================
+    const dono = { tipo: 'VENDEDORA' as const, id: entrada.vendedoraId };
+    const jaMarcado = await this.compromissos.buscarMarcadoDoAtendimento(
+      atendimento.id,
+    );
+    if (jaMarcado) {
+      await this.compromissos.remarcar(jaMarcado.id, dono, quando, null, null);
+    } else {
+      await this.compromissos.marcar({
+        dono,
+        // O canal da Helena: a agenda e da VENDEDORA, e e por ela que a
+        // vendedora conversa. Quem marcou fica em `criadoPor`.
+        canal: 'HELENA',
+        tipo: entrada.tipo ?? 'TELEFONEMA',
+        quando,
+        comQuem: { tipo: 'CLIENTE', id: cliente.id, nome: cliente.nome },
+        assunto: entrada.assunto?.trim() || null,
+        lugar: entrada.lugar?.trim() || null,
+        notificarEm: null,
+        cobrarEm: null,
+        atendimentoId: atendimento.id,
+        criadoPor: entrada.solicitanteNome ?? null,
+      });
+    }
 
     this.logger.log(`Contato agendado pela gestao no atendimento ${atendimento.id}.`);
     return {

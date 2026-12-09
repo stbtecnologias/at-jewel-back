@@ -315,6 +315,31 @@ describe('MarcarCompromissoUseCase — com cliente', () => {
     );
   });
 
+  /*
+   * E O TOQUE PROPRIO TAMBEM FICA NULO, PELA MESMA RAZAO DA COBRANCA.
+   *
+   * O aviso de quinze minutos antes de um compromisso de cliente e a
+   * interacao LEMBRETE do atendimento, que o `DispararPendenciasUseCase` ja
+   * manda desde agosto. Gravar `notificar_em` aqui tambem poria o relogio da
+   * agenda a mandar o SEGUNDO aviso no mesmo minuto, sobre a mesma pessoa:
+   * duas mensagens dizendo a mesma coisa no celular dela.
+   */
+  it('o toque próprio fica nulo — o toque é o LEMBRETE do atendimento', async () => {
+    const { uc, atendimentos, gravados } = montar(umCliente);
+
+    const p = comCliente();
+    await uc.execute(p);
+
+    const quando = new Date(p.quandoIso);
+    expect(gravados[0].notificarEm).toBeNull();
+    // E o aviso continua existindo — do lado do atendimento.
+    expect(atendimentos.reagendar).toHaveBeenCalledWith(
+      'at1',
+      'LEMBRETE',
+      new Date(quando.getTime() - MINUTOS_TOQUE * 60_000),
+      quando,
+    );
+  });
   it('a cobrança própria fica nula — a cobrança é a do atendimento', async () => {
     const { uc, gravados } = montar(umCliente);
 
@@ -397,7 +422,8 @@ describe('MarcarCompromissoUseCase — com cliente', () => {
       'k9',
       p.dono,
       new Date(p.quandoIso),
-      new Date(new Date(p.quandoIso).getTime() - MINUTOS_TOQUE * 60_000),
+      // Toque e cobranca nulos: os dois sao do atendimento.
+      null,
       null,
     );
     expect(r.status).toBe('MARCADO');

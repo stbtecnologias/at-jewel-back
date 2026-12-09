@@ -94,6 +94,8 @@ describe('os leads da vendedora (Elena)', () => {
       { guardar: jest.fn(), pegar: jest.fn() } as never,
       // RF38: o dossie da estrategia. Mudo aqui.
       { montar: jest.fn().mockResolvedValue('dossie') } as never,
+      // A agenda: remarcar e cancelar compromisso.
+      { handlers: () => ({}) } as never,
     );
   });
 
@@ -158,96 +160,110 @@ describe('os leads da vendedora (Elena)', () => {
 
   /**
    * ==========================================================================
-   * AGENDAR UM LEAD NAO DA, E A RESPOSTA TEM DE DIZER POR QUE — 22/09/2026.
+   * AGENDAR UM LEAD AGORA DA — 08/12/2026, e por isto este bloco mudou.
    *
-   * A conversa que originou isto:
+   * A conversa que originou o bloco antigo, em 22/09:
    *
    *   Elena:  "Tem um lead sim, Lucas: Aslan ... Quer que eu já agende
    *            um contato com ele?"
    *   Lucas:  "agende para hoje as 10:30"
    *   Elena:  "Você quer que eu marque com qual cliente às 10:30?"
    *
-   * A oferta nao existia em ferramenta nenhuma — o modelo a inventou, porque
-   * ha uma ferramenta de agendar e um lead parece gente. Agendar exige
-   * cliente (`atendimentos.cliente_id` e NOT NULL) e lead nao e cliente.
+   * A oferta nao existia em ferramenta nenhuma: o modelo a inventou, porque
+   * ha uma ferramenta de agendar e um lead parece gente. E ele estava CERTO
+   * em achar que dava — quem nao dava era a casa: `atendimentos.cliente_id` e
+   * NOT NULL, entao o compromisso precisava de um cliente cadastrado. A
+   * resposta de codigo (`E_LEAD`) existia para a agente nao PROMETER o que o
+   * banco ia recusar.
    *
-   * A oferta foi barrada no prompt, mas prompt e barreira mole. Estes testes
-   * travam o ramo de CODIGO, que e o que responde certo mesmo quando o modelo
-   * tenta assim mesmo.
+   * Desde que o compromisso passou a ser DELA, com quem e opcional: lead,
+   * fornecedor e nome sem cadastro entram. Entao `E_LEAD` foi REMOVIDO e o
+   * que estes testes travam e o novo contrato — o nome vai inteiro para quem
+   * resolve, e o servico NAO procura lead por conta propria.
+   *
+   * Quem prova a resolucao (carteira, depois leads, depois fornecedores) e a
+   * `com-quem.spec.ts`; aqui se prova a PASSAGEM e a frase de volta.
    * ==========================================================================
    */
   describe('quando pedem para agendar um LEAD', () => {
-    beforeEach(() => {
-      // O cliente nao existe na carteira — e o que o use case devolveria.
-      agendar.execute.mockResolvedValue({ status: 'CLIENTE_NAO_ENCONTRADO' });
+    const marcado = (nome: string) => ({
+      status: 'MARCADO' as const,
+      compromisso: {
+        id: 'k-1',
+        tipo: 'TELEFONEMA' as const,
+        quando: new Date('2026-09-22T10:30:00-03:00'),
+        comQuem: { tipo: 'LEAD' as const, id: 'l-1', nome },
+        assunto: null,
+        lugar: null,
+        estado: 'MARCADO' as const,
+      },
     });
 
-    it('diz que e LEAD, e nao "nao encontrei esse cliente"', async () => {
-      leads.listarPorVendedora.mockResolvedValue([lead('Aslan')]);
+    const pedido = {
+      tipo: 'TELEFONEMA',
+      quandoIso: '2026-09-22T10:30:00-03:00',
+      comQuem: 'Aslan',
+    };
 
-      const r = await montar().agendarContato({
-        cliente: 'Aslan',
-        quandoIso: '2026-09-22T10:30:00-03:00',
-      });
+    it('marca o lead, e a frase diz o nome dele', async () => {
+      agendar.execute.mockResolvedValue(marcado('Aslan Ferreira'));
 
-      expect(r.status).toBe('E_LEAD');
-      expect(r.mensagem).toContain('Aslan');
-      expect(r.mensagem).toContain('LEAD');
-      // O ponto inteiro: a agente NAO pode dizer que marcou.
-      expect(r.mensagem).toContain('NÃO prometa marcar');
-    });
-
-    it('acha o lead pelo primeiro nome, como ela escreve', async () => {
-      leads.listarPorVendedora.mockResolvedValue([lead('Aslan Ferreira')]);
-
-      const r = await montar().agendarContato({
-        cliente: 'aslan',
-        quandoIso: '2026-09-22T10:30:00-03:00',
-      });
-
-      expect(r.status).toBe('E_LEAD');
-      expect(r.mensagem).toContain('Aslan Ferreira');
-    });
-
-    /** Nome que nao e lead nenhum continua com a negativa generica de sempre. */
-    it('cliente que nao existe em lugar nenhum segue como antes', async () => {
-      leads.listarPorVendedora.mockResolvedValue([lead('Aslan')]);
-
-      const r = await montar().agendarContato({
-        cliente: 'Fulana de Tal',
-        quandoIso: '2026-09-22T10:30:00-03:00',
-      });
-
-      expect(r.status).toBe('CLIENTE_NAO_ENCONTRADO');
-      expect(r.mensagem).toContain('carteira dela');
-    });
-
-    /** Sem codigo nao ha lead para consultar — e nao se inventa uma busca. */
-    it('sem codigo de vendedora nao consulta lead nenhum', async () => {
-      const r = await montar(null).agendarContato({
-        cliente: 'Aslan',
-        quandoIso: '2026-09-22T10:30:00-03:00',
-      });
-
-      expect(r.status).toBe('CLIENTE_NAO_ENCONTRADO');
-      expect(leads.listarPorVendedora).not.toHaveBeenCalled();
-    });
-
-    /** Agendamento que DEU CERTO nao passa nem perto da busca de lead. */
-    it('cliente de verdade agenda normal, sem consultar leads', async () => {
-      agendar.execute.mockResolvedValue({
-        status: 'AGENDADO',
-        cliente: 'Helena Prado',
-        quando: new Date(2026, 8, 22, 10, 30),
-      });
-
-      const r = await montar().agendarContato({
-        cliente: 'Helena',
-        quandoIso: '2026-09-22T10:30:00-03:00',
-      });
+      const r = await montar().agendarContato(pedido);
 
       expect(r.status).toBe('AGENDADO');
+      expect(r.mensagem).toContain('Aslan Ferreira');
+      expect(r.mensagem).toContain('telefonema');
+    });
+
+    /**
+     * O SERVICO NAO PROCURA O LEAD. Ele nem sabe que era um: manda o nome
+     * como ela escreveu e quem resolve e o caso de uso, que olha a carteira,
+     * os leads dela e os fornecedores na mesma passada. Duas buscas de lead,
+     * uma aqui e uma la, divergiriam no dia em que uma mudasse.
+     */
+    it('passa o nome como ela escreveu, sem procurar lead por conta própria', async () => {
+      agendar.execute.mockResolvedValue(marcado('Aslan Ferreira'));
+
+      await montar().agendarContato(pedido);
+
       expect(leads.listarPorVendedora).not.toHaveBeenCalled();
+      expect(agendar.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          comQuem: 'Aslan',
+          vendedoraCodigoErp: 'SEED-VD01',
+          dono: { tipo: 'VENDEDORA', id: 'vd-1' },
+        }),
+      );
+    });
+
+    /** Sem codigo nao ha carteira nem leads — e quem decide isso e o caso de uso. */
+    it('sem código de vendedora, o nulo viaja em vez de virar recusa aqui', async () => {
+      agendar.execute.mockResolvedValue(marcado('Aslan'));
+
+      await montar(null).agendarContato(pedido);
+
+      expect(agendar.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ vendedoraCodigoErp: null }),
+      );
+    });
+
+    /**
+     * DOIS COM O MESMO NOME NAO VIRAM ESCOLHA NOSSA — a cliente Aslan da
+     * carteira e o lead Aslan sao duas pessoas, e adivinhar marcaria com a
+     * errada em silencio.
+     */
+    it('mais de um com o nome devolve a lista, e manda perguntar', async () => {
+      agendar.execute.mockResolvedValue({
+        status: 'AMBIGUO',
+        nomes: ['Aslan Ferreira', 'Aslan Souza'],
+      });
+
+      const r = await montar().agendarContato(pedido);
+
+      expect(r.status).toBe('CLIENTE_AMBIGUO');
+      expect(r.mensagem).toContain('Aslan Ferreira');
+      expect(r.mensagem).toContain('Aslan Souza');
+      expect(r.mensagem).toContain('Pergunte');
     });
   });
 

@@ -91,9 +91,16 @@ describe('ProcessarMensagemInternaUseCase', () => {
     };
     agendar = {
       execute: jest.fn().mockResolvedValue({
-        status: 'AGENDADO',
-        cliente: 'Helena Gomes',
-        quando: new Date('2026-08-21T10:00:00-03:00'),
+        status: 'MARCADO',
+        compromisso: {
+          id: 'k-1',
+          tipo: 'TELEFONEMA',
+          quando: new Date('2026-08-21T10:00:00-03:00'),
+          comQuem: { tipo: 'CLIENTE', id: 'cli-1', nome: 'Helena Gomes' },
+          assunto: null,
+          lugar: null,
+          estado: 'MARCADO',
+        },
       }),
     };
     atendimentos = { buscarCobrancaAguardando: jest.fn().mockResolvedValue(null) };
@@ -132,6 +139,8 @@ describe('ProcessarMensagemInternaUseCase', () => {
       { guardar: jest.fn(), pegar: jest.fn() } as never,
       // RF38: o dossie da estrategia. Mudo aqui.
       { montar: jest.fn().mockResolvedValue('dossie') } as never,
+      // A agenda: remarcar e cancelar compromisso.
+      { handlers: () => ({}) } as never,
     );
 
     useCase = new ProcessarMensagemInternaUseCase(
@@ -314,32 +323,63 @@ describe('ProcessarMensagemInternaUseCase', () => {
       await useCase.execute({ de: '558586467241@c.us', texto: 'marca a Helena amanhã 10h' });
 
       const r = await params().agendarContato!({
-        cliente: 'Helena',
+        tipo: 'TELEFONEMA',
         quandoIso: '2026-08-21T10:00:00-03:00',
+        comQuem: 'Helena',
       });
 
       expect(agendar.execute).toHaveBeenCalledWith(
-        'vd-1',
-        'SEED-VD01',
-        'Helena',
-        '2026-08-21T10:00:00-03:00',
+        expect.objectContaining({
+          dono: { tipo: 'VENDEDORA', id: 'vd-1' },
+          vendedoraId: 'vd-1',
+          vendedoraCodigoErp: 'SEED-VD01',
+          comQuem: 'Helena',
+          quandoIso: '2026-08-21T10:00:00-03:00',
+        }),
       );
       expect(r.status).toBe('AGENDADO');
       expect(r.mensagem).toContain('Helena Gomes');
     });
 
-    // A recusa nao pode contar que o cliente existe em outro lugar.
-    it('cliente fora da carteira devolve a mesma coisa que nome errado', async () => {
-      agendar.execute.mockResolvedValue({ status: 'CLIENTE_NAO_ENCONTRADO' });
+    /**
+     * ====================================================================
+     * CLIENTE DE OUTRA CARTEIRA — 08/12/2026, o teste mudou de desfecho.
+     *
+     * Antes a ferramenta recusava ("não encontrei") porque o compromisso
+     * precisava de um cliente da carteira dela. Agora ela MARCA: o nome que
+     * nao casa com carteira, lead nem fornecedor e guardado como foi dito.
+     *
+     * O QUE NAO MUDOU, e e o ponto deste teste: a resposta continua sem
+     * dizer que aquele cliente existe e tem dona. Contar isso vazaria a
+     * carteira de outra pessoa — e e por isso que a busca da ferramenta e
+     * so na carteira DELA.
+     * ====================================================================
+     */
+    it('cliente de outra carteira é marcado como texto, sem contar de quem é', async () => {
+      agendar.execute.mockResolvedValue({
+        status: 'MARCADO',
+        compromisso: {
+          id: 'k-2',
+          tipo: 'TELEFONEMA',
+          quando: new Date('2026-08-21T10:00:00-03:00'),
+          comQuem: { tipo: 'TEXTO', nome: 'Gabriela' },
+          assunto: null,
+          lugar: null,
+          estado: 'MARCADO',
+        },
+      });
 
       await useCase.execute({ de: '558586467241@c.us', texto: 'marca a Gabriela amanhã 10h' });
       const r = await params().agendarContato!({
-        cliente: 'Gabriela',
+        tipo: 'TELEFONEMA',
         quandoIso: '2026-08-21T10:00:00-03:00',
+        comQuem: 'Gabriela',
       });
 
-      expect(r.mensagem.toLowerCase()).toContain('não encontrei');
+      expect(r.status).toBe('AGENDADO');
+      expect(r.mensagem).toContain('Gabriela');
       expect(r.mensagem.toLowerCase()).not.toContain('outra vendedora');
+      expect(r.mensagem.toLowerCase()).not.toContain('carteira');
     });
 
     it('o relato guarda a FRASE DELA, nao o que o modelo entendeu', async () => {

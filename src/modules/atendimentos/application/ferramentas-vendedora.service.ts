@@ -46,7 +46,9 @@ import type {
   GestaoPorPedraHandler,
   GestaoPorTipoHandler,
 } from '../../agentes/domain/ports/llm-client.port';
-import { AgendarContatoVendedoraUseCase } from './use-cases/agendar-contato-vendedora.use-case';
+import { CompromissosService } from '../../compromissos/application/compromissos.service';
+import { MarcarCompromissoUseCase } from '../../compromissos/application/marcar-compromisso.use-case';
+import { tipoDoCompromisso } from '../../compromissos/domain/tipo-do-compromisso';
 import {
   ConsultarCompromissosUseCase,
   nomeNaAgenda,
@@ -329,6 +331,7 @@ function normalizar(s: string): string {
     .trim();
 }
 
+
 @Injectable()
 export class FerramentasVendedoraService {
   constructor(
@@ -336,7 +339,7 @@ export class FerramentasVendedoraService {
     private readonly desempenho: ConsultarDesempenhoVendedoraUseCase,
     private readonly produtos: ConsultarProdutosVendedoraUseCase,
     private readonly carteira: ConsultarCarteiraVendedoraUseCase,
-    private readonly agendarContato: AgendarContatoVendedoraUseCase,
+    private readonly marcar: MarcarCompromissoUseCase,
     private readonly relato: ProcessarRelatoVendedoraUseCase,
     private readonly auditoria: ConsultarAuditoriaUseCase,
     @Inject(LEAD_REPOSITORY)
@@ -350,6 +353,10 @@ export class FerramentasVendedoraService {
     // RF38 — o dossie que vira plano de vendas. O MESMO servico da gestao:
     // uma receita, dois canais.
     private readonly estrategia: EstrategiaDeVendasService,
+    // A AGENDA: remarcar e cancelar. NO FIM DA LISTA, pela razao de
+    // sempre — parametro novo no meio quebra todo teste que constroi este
+    // servico a mao.
+    private readonly compromissos: CompromissosService,
   ) {}
 
   /**
@@ -1271,81 +1278,87 @@ export class FerramentasVendedoraService {
         };
       },
 
-      agendarContato: async ({ cliente, quandoIso }) => {
-        const r = await this.agendarContato.execute(
+      // ==================================================================
+      // A AGENDA DELA, e nao mais so a dos clientes — 08/12/2026.
+      //
+      // Chama o `MarcarCompromissoUseCase` direto. O
+      // `AgendarContatoVendedoraUseCase` saiu: ele existia para fazer a
+      // maquina do atendimento com as proprias maos e para procurar o nome
+      // SO na carteira — e procurar so na carteira era a limitacao, nao a
+      // regra. Quem resolve entre cliente, lead, fornecedor e texto livre e
+      // o `resolverComQuem`, e o caminho do cliente continua delegando ao
+      // atendimento por dentro do caso de uso.
+      // ==================================================================
+      agendarContato: async ({ tipo, quandoIso, comQuem, assunto, lugar }) => {
+        const r = await this.marcar.execute({
+          dono: { tipo: 'VENDEDORA', id: vendedoraId },
+          canal: 'HELENA',
+          vendedoraCodigoErp: codigoErp,
           vendedoraId,
-          codigoErp,
-          cliente,
+          tipo: tipoDoCompromisso(tipo),
           quandoIso,
-        );
+          comQuem,
+          assunto,
+          lugar,
+          quemMarcou: 'VENDEDORA',
+        });
 
-        // A frase de volta e montada AQUI, no servidor, e nao pelo modelo: ela
-        // carrega nome e horario, que sao exatamente o que ele inventaria.
+        // A frase de volta e montada AQUI, no servidor: ela carrega nome e
+        // horario, que sao exatamente o que o modelo inventaria.
         switch (r.status) {
-          case 'AGENDADO':
+          case 'MARCADO': {
+            const quem = nomeNaAgenda(r.compromisso.comQuem);
             return {
-              status: r.status,
-              mensagem: `Marcado: contato com ${r.cliente} em ${formatarQuando(r.quando)}. Te lembro perto da hora.`,
-            };
-          case 'CLIENTE_AMBIGUO':
-            return {
-              status: r.status,
-              mensagem: `Tem mais de um cliente com esse nome na carteira dela: ${r.nomes.join(', ')}. Pergunte qual e antes de marcar.`,
-            };
-          case 'HORARIO_INVALIDO':
-            return {
-              status: r.status,
+              status: 'AGENDADO' as const,
               mensagem:
-                'O horário não serve — precisa ser no futuro e dentro dos próximos seis meses. Peça o horário de novo.',
+                `Marcado: ${rotuloDoTipo(r.compromisso.tipo)}` +
+                `${quem ? ` com ${quem}` : ''} ` +
+                `em ${formatarQuando(r.compromisso.quando)}` +
+                `${r.compromisso.lugar ? `, ${r.compromisso.lugar}` : ''}. ` +
+                `Te lembro perto da hora.`,
+            };
+          }
+          case 'AMBIGUO':
+            return {
+              status: 'CLIENTE_AMBIGUO' as const,
+              mensagem:
+                `Tem mais de um com esse nome: ${r.nomes.join(', ')}. ` +
+                `Pergunte qual é antes de marcar.`,
             };
           case 'ATENDIMENTO_DE_OUTRA_PESSOA':
             return {
-              status: r.status,
-              mensagem: `${r.cliente} já tem um atendimento em andamento que não é dela. Diga que a administração precisa resolver isso antes.`,
+              status: 'ATENDIMENTO_DE_OUTRA_PESSOA' as const,
+              mensagem:
+                `${r.cliente} já tem um atendimento em andamento que não é dela. ` +
+                'Diga que a administração precisa resolver isso antes.',
             };
           case 'TETO_ATINGIDO':
             return {
-              status: r.status,
+              status: 'TETO_ATINGIDO' as const,
               mensagem:
-                `Ela já tem ${r.teto} compromissos marcados na agenda, que é o limite. ` +
+                `Ela já tem ${r.teto} compromissos marcados, que é o limite. ` +
                 'Diga isso e peça que ela conclua ou cancele algum antes de marcar outro. ' +
                 'NÃO diga que marcou.',
             };
-          default: {
-            // ================================================================
-            // ANTES DE DIZER "NAO ACHEI", VER SE E UM LEAD DELA.
-            //
-            // Em 22/09/2026 a Elena ofereceu agendar um lead, o Lucas aceitou,
-            // e ela respondeu "com qual cliente?" — porque agendar exige
-            // cliente, e lead nao e cliente (atendimentos.cliente_id e NOT
-            // NULL). A oferta foi barrada no prompt no mesmo dia, mas prompt e
-            // barreira mole: ESTE ramo e o que garante a resposta certa mesmo
-            // quando o modelo tenta assim mesmo.
-            //
-            // So os leads DELA, pelo mesmo caminho da ferramenta de listar —
-            // sem codigo de vendedora nao ha o que consultar.
-            // ================================================================
-            const lead = codigoErp
-              ? await this.leadChamado(codigoErp, cliente)
-              : null;
-            if (lead) {
-              return {
-                status: 'E_LEAD',
-                mensagem:
-                  `${lead.nome ?? 'Esse contato'} é um LEAD, e ainda não tem cadastro de cliente — por isso não entra na agenda. ` +
-                  'Diga isso com clareza, e ofereça o que existe: ela pode falar com a pessoa pelo telefone ' +
-                  'que está na lista de leads, e pode anotar como ficou usando "atualizar_lead". ' +
-                  'NÃO prometa marcar, nem diga que marcou.',
-              };
-            }
+          case 'HORARIO_INVALIDO':
+            // UMA FRASE POR MOTIVO — a lição de 08/10: "pergunte para
+            // quando é" sobre um horário que ela acabou de dizer parece
+            // que ninguém leu.
             return {
-              status: r.status,
+              status: 'HORARIO_INVALIDO' as const,
               mensagem:
-                'Não encontrei esse cliente na carteira dela. Diga isso, sem sugerir que ele exista em outro lugar.',
+                r.motivo === 'PASSADO'
+                  ? 'NÃO MARQUEI — esse horário já passou. Diga isso a ela, e NÃO pergunte para quando é: ela já disse.'
+                  : r.motivo === 'DISTANTE'
+                    ? 'NÃO MARQUEI — passa de seis meses daqui. Diga isso e confirme o ANO, porque pode ter saído errado.'
+                    : 'NÃO MARQUEI — não entendi a data e a hora. Pergunte para quando é, sem escolher você.',
             };
-          }
         }
       },
+
+      // Remarcar e cancelar o que ELA marcou. O dono entra por closure no
+      // serviço, como nos lembretes: não há campo "de quem".
+      ...this.compromissos.handlers({ tipo: 'VENDEDORA', id: vendedoraId }),
     };
 
     // Relato SO com a frase original em maos. No painel ela nao existe, e a

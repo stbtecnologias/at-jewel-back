@@ -7,6 +7,7 @@ import { AtendimentoPersistenciaModule } from '../atendimentos/atendimento-persi
 import { ClientesModule } from '../clientes/clientes.module';
 import { FornecedoresModule } from '../fornecedores/fornecedores.module';
 import { LeadsModule } from '../leads/leads.module';
+import { CompromissosService } from './application/compromissos.service';
 import { ConsultarCompromissosUseCase } from './application/consultar-compromissos.use-case';
 import { MarcarCompromissoUseCase } from './application/marcar-compromisso.use-case';
 import { DispararCompromissosUseCase } from './application/use-cases/disparar-compromissos.use-case';
@@ -58,6 +59,7 @@ import { CompromissosRepository } from './infrastructure/database/typeorm/reposi
     { provide: COMPROMISSOS_REPOSITORY, useClass: CompromissosRepository },
     MarcarCompromissoUseCase,
     ConsultarCompromissosUseCase,
+    CompromissosService,
     DispararCompromissosUseCase,
     CompromissosScheduler,
   ],
@@ -65,6 +67,7 @@ import { CompromissosRepository } from './infrastructure/database/typeorm/reposi
     COMPROMISSOS_REPOSITORY,
     MarcarCompromissoUseCase,
     ConsultarCompromissosUseCase,
+    CompromissosService,
   ],
 })
 export class CompromissosModule {}

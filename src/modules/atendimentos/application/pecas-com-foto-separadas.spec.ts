@@ -186,6 +186,8 @@ function helenaCom(produtos: unknown) {
     { pecasPorFaixa: jest.fn() } as never,
     relatorio as never,
     { montar: jest.fn() } as never,
+    // A agenda: remarcar e cancelar compromisso.
+    { handlers: () => ({}) } as never,
   );
   const ferramentas = servico.montar({
     vendedoraId: 'vd-1',

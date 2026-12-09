@@ -65,6 +65,8 @@ describe('clientes sem comprar', () => {
         { pecasPorFaixa: jest.fn() } as never,
         { guardar: jest.fn(), pegar: jest.fn() } as never,
         { montar: jest.fn().mockResolvedValue('dossie') } as never,
+        // A agenda: remarcar e cancelar compromisso.
+        { handlers: () => ({}) } as never,
       );
     });
 

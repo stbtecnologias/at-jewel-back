@@ -117,6 +117,8 @@ function montar(produtos: unknown = { execute: jest.fn() }) {
     { pecasPorFaixa: jest.fn() } as never,
     relatorio as never,
     { montar: jest.fn().mockResolvedValue('dossie') } as never,
+    // A agenda: remarcar e cancelar compromisso.
+    { handlers: () => ({}) } as never,
   );
 
   const ferramentas = servico.montar({
@@ -240,6 +242,8 @@ describe('as listas da Helena: o arquivo leva tudo', () => {
       { pecasPorFaixa: jest.fn() } as never,
       relatorio as never,
       { montar: jest.fn() } as never,
+      // A agenda: remarcar e cancelar compromisso.
+      { handlers: () => ({}) } as never,
     );
 
     await servico

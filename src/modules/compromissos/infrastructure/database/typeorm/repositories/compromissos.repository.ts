@@ -94,6 +94,7 @@ function paraAgenda(
   return {
     ...paraDominio(l),
     ocasiao: typeof ocasiao === 'string' && ocasiao ? ocasiao : null,
+    atendimentoId: l.atendimentoId,
   };
 }
 

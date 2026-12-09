@@ -20,7 +20,6 @@ import { AuthModule } from '../auth/auth.module';
 import { LlmModule } from '../agentes/llm.module';
 import { TranscricaoModule } from '../transcricao/transcricao.module';
 import { ConsultarDesempenhoVendedoraUseCase } from './application/use-cases/consultar-desempenho-vendedora.use-case';
-import { AgendarContatoVendedoraUseCase } from './application/use-cases/agendar-contato-vendedora.use-case';
 import { ConsultarCarteiraVendedoraUseCase } from './application/use-cases/consultar-carteira-vendedora.use-case';
 import { FotosDeProdutoService } from './application/fotos-de-produto.service';
 import { EstrategiaDeVendasService } from './application/estrategia-de-vendas.service';
@@ -178,7 +177,6 @@ import { AnalisarTomUseCase } from '../atendimento/application/analisar-tom.use-
     AnalisarArquivoService,
     ConsultarProdutosVendedoraUseCase,
     ConsultarCarteiraVendedoraUseCase,
-    AgendarContatoVendedoraUseCase,
     AgendarContatoGestaoUseCase,
     // Memoria de conversa dos DOIS canais. Singleton do Nest — uma instancia
     // para o processo inteiro, que e onde o Map vive.

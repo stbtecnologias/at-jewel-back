@@ -39,6 +39,11 @@ describe('AgendarContatoGestaoUseCase', () => {
     transferirCarteira: jest.Mock;
   };
   let vendedoras: { buscarPorCodigoErp: jest.Mock; buscarPorId: jest.Mock };
+  let compromissos: {
+    marcar: jest.Mock;
+    remarcar: jest.Mock;
+    buscarMarcadoDoAtendimento: jest.Mock;
+  };
   let whatsapp: { resolverChatId: jest.Mock; enviarTexto: jest.Mock };
   let useCase: AgendarContatoGestaoUseCase;
 
@@ -69,12 +74,18 @@ describe('AgendarContatoGestaoUseCase', () => {
       resolverChatId: jest.fn().mockResolvedValue('558588887777@c.us'),
       enviarTexto: jest.fn(),
     };
+    compromissos = {
+      marcar: jest.fn().mockResolvedValue({ id: 'k-1' }),
+      remarcar: jest.fn().mockResolvedValue(true),
+      buscarMarcadoDoAtendimento: jest.fn().mockResolvedValue(null),
+    };
 
     useCase = new AgendarContatoGestaoUseCase(
       atendimentos as never,
       clientes as never,
       vendedoras as never,
       whatsapp as never,
+      compromissos as never,
     );
   });
 
@@ -89,6 +100,7 @@ describe('AgendarContatoGestaoUseCase', () => {
     expect(clientes.transferirCarteira).not.toHaveBeenCalled();
     expect(atendimentos.abrir).not.toHaveBeenCalled();
     expect(atendimentos.reagendar).not.toHaveBeenCalled();
+    expect(compromissos.marcar).not.toHaveBeenCalled();
   });
 
   it('OCASIONAL agenda e NAO encosta na carteira', async () => {
@@ -441,6 +453,78 @@ describe('AgendarContatoGestaoUseCase', () => {
       expect(r.status).not.toBe('VENDEDORA_SEM_WHATSAPP');
       expect(whatsapp.resolverChatId).toHaveBeenCalledWith('5585988887777');
       expect(whatsapp.enviarTexto).toHaveBeenCalled();
+    });
+  });
+  /**
+   * ========================================================================
+   * O CONTATO QUE A GESTAO MARCA ENTRA NA MESMA AGENDA — 08/12/2026.
+   *
+   * O buraco que a Tarefa 5 deixou anotado: desde que a leitura da agenda
+   * passou a sair da tabela `compromissos`, um contato marcado por aqui
+   * criava a interacao no atendimento e NAO APARECIA na agenda — nem na dela,
+   * nem no recorte da gerente, nem no da propria gestao que acabou de marcar.
+   *
+   * A linha e escrita com os dois avisos NULOS: o toque e a interacao
+   * LEMBRETE e a cobranca e a interacao COBRANCA, as duas reagendadas aqui.
+   * Gravar as colunas proprias mandaria cada mensagem duas vezes.
+   * ========================================================================
+   */
+  describe('o contato da gestão entra na agenda', () => {
+    const pedido = (extra: Record<string, unknown> = {}) => ({
+      ...DESTINO,
+      nomeCliente: 'Carla Oliveira',
+      quandoIso: DAQUI_A_UMA_HORA,
+      modo: 'OCASIONAL' as const,
+      ...extra,
+    });
+
+    it('a linha é da VENDEDORA, com o atendimento atrás e sem aviso próprio', async () => {
+      await useCase.execute(pedido());
+
+      expect(compromissos.marcar).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dono: { tipo: 'VENDEDORA', id: 'vd-2' },
+          canal: 'HELENA',
+          comQuem: { tipo: 'CLIENTE', id: 'cli-1', nome: 'Carla Oliveira' },
+          atendimentoId: 'at-1',
+          quando: new Date(DAQUI_A_UMA_HORA),
+          notificarEm: null,
+          cobrarEm: null,
+        }),
+      );
+    });
+
+    it('sem tipo dito, é TELEFONEMA — e o que o ADM diz viaja', async () => {
+      await useCase.execute(pedido());
+      expect(compromissos.marcar.mock.calls[0][0].tipo).toBe('TELEFONEMA');
+
+      compromissos.marcar.mockClear();
+      await useCase.execute(
+        pedido({ tipo: 'VISITA', assunto: 'fechar a aliança', lugar: 'na loja' }),
+      );
+      expect(compromissos.marcar).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tipo: 'VISITA',
+          assunto: 'fechar a aliança',
+          lugar: 'na loja',
+        }),
+      );
+    });
+
+    /* Remarcar pela gestao corrige a linha em vez de empilhar outra. */
+    it('o mesmo atendimento MOVE o compromisso em vez de criar um segundo', async () => {
+      compromissos.buscarMarcadoDoAtendimento.mockResolvedValue({ id: 'k-9' });
+
+      await useCase.execute(pedido());
+
+      expect(compromissos.marcar).not.toHaveBeenCalled();
+      expect(compromissos.remarcar).toHaveBeenCalledWith(
+        'k-9',
+        { tipo: 'VENDEDORA', id: 'vd-2' },
+        new Date(DAQUI_A_UMA_HORA),
+        null,
+        null,
+      );
     });
   });
 });

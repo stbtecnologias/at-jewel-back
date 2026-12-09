@@ -73,6 +73,8 @@ describe('os clientes por fidelidade', () => {
       { guardar: jest.fn(), pegar: jest.fn() } as never,
       // RF38: o dossie da estrategia. Mudo aqui.
       { montar: jest.fn().mockResolvedValue('dossie') } as never,
+        // A agenda: remarcar e cancelar compromisso.
+        { handlers: () => ({}) } as never,
       );
     });
 

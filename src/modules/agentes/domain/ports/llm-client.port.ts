@@ -513,28 +513,49 @@ export type StatusAgendamentoLlm =
    * status proprio a resposta cairia no ramo de "nao encontrei esse
    * cliente" e mandaria ela procurar o nome errado.
    */
-  | 'TETO_ATINGIDO'
-  /**
-   * O NOME E UM LEAD DELA, E NAO UM CLIENTE — 22/09/2026.
-   *
-   * ======================================================================
-   * SEPARADO DE `CLIENTE_NAO_ENCONTRADO` DE PROPOSITO.
-   *
-   * As duas respostas seriam "nao achei", e para a vendedora elas nao sao a
-   * mesma coisa: o lead ela ACABOU DE VER na lista, com nome e telefone. Uma
-   * negativa seca ali parece defeito do sistema, e ela insiste.
-   *
-   * Nao ha vazamento: o lead ja e dela, e a frase so repete o que a propria
-   * lista dela mostrou. E o oposto do caso do cliente de outra carteira, onde
-   * a negativa e generica justamente para nao revelar que ele existe.
-   * ======================================================================
-   */
-  | 'E_LEAD';
+  | 'TETO_ATINGIDO';
 
+/*
+ * ========================================================================
+ * O 'E_LEAD' SAIU EM 08/12/2026, e vale dizer por que ele existiu.
+ *
+ * Ele nasceu em 22/09: a Elena ofereceu agendar um lead, o Lucas aceitou, e
+ * ela respondeu "com qual cliente?" — porque agendar exigia cliente
+ * (`atendimentos.cliente_id` e NOT NULL) e lead nao e cliente. O status
+ * existia para a negativa dizer a VERDADE em vez de "nao achei".
+ *
+ * Agora LEAD PODE SER AGENDADO: o compromisso e dela, e o com quem e
+ * opcional. A negativa deixou de existir, e o status com ela.
+ * ========================================================================
+ */
+
+/**
+ * ==========================================================================
+ * O QUE O `agendar_contato` ACEITA — e mudou em 08/12/2026.
+ *
+ * Era `{ cliente, quandoIso }`, porque agendar passava obrigatoriamente pelo
+ * atendimento e `atendimentos.cliente_id` e NOT NULL. Agora o compromisso e
+ * DELA e o com quem e opcional:
+ *
+ *   - `comQuem` substitui `cliente` e NAO e obrigatorio — "feira em Sao
+ *     Paulo" nao tem com quem, e isso e caso legitimo, nao dado faltando;
+ *   - quando vem, o nome pode ser de cliente, de lead, de fornecedor ou de
+ *     ninguem no cadastro (o contador, o banco): quem resolve e o servidor;
+ *   - `tipo` e OBRIGATORIO, porque "visita" e "telefonema" mudam o que ela
+ *     vai fazer no dia, e adivinhar erraria metade.
+ * ==========================================================================
+ */
 export interface AgendarContatoLlmInput {
-  cliente: string;
+  /** VISITA, TELEFONEMA, REUNIAO, ENTREGA ou FEIRA. */
+  tipo: string;
   /** Horario em ISO 8601 com fuso, calculado a partir da data de hoje. */
   quandoIso: string;
+  /** Com quem, como ela falou. Omitido quando nao ha com quem. */
+  comQuem?: string;
+  /** O que e, nas palavras dela. */
+  assunto?: string;
+  /** Onde. Omitido quando ela nao disser e o cadastro nao souber. */
+  lugar?: string;
 }
 
 export interface AgendarContatoLlmResultado {
@@ -893,6 +914,23 @@ export type RemarcarLembreteHandler = (input: {
 }) => Promise<{ mensagem: string }>;
 
 export type CancelarLembreteHandler = (input: {
+  qual: string;
+}) => Promise<{ mensagem: string }>;
+
+// ==========================================================================
+// REMARCAR E CANCELAR COMPROMISSO — 08/12/2026.
+//
+// Mesma forma dos dois de lembrete, e de proposito: quem aprendeu a apontar
+// "o da Rosangela" ou "o 2" num, aponta igual no outro. O que muda e a
+// gaveta, e a gaveta e o que a gerente ve.
+// ==========================================================================
+export type RemarcarCompromissoHandler = (input: {
+  /** O compromisso, por texto ("o da Rosangela") ou pela posicao ("2"). */
+  qual: string;
+  quandoIso: string;
+}) => Promise<{ mensagem: string }>;
+
+export type CancelarCompromissoHandler = (input: {
   qual: string;
 }) => Promise<{ mensagem: string }>;
 
@@ -1606,6 +1644,17 @@ export type GestaoAgendarHandler = (input: {
   vendedora: string;
   quandoIso: string;
   modo?: 'OCASIONAL' | 'TRANSFERIR';
+  /**
+   * O QUE VAI SER, O ASSUNTO E O LUGAR — 08/12/2026.
+   *
+   * Entraram quando o contato marcado por aqui passou a virar linha na
+   * agenda: "telefonema" e "visita" aparecem diferente para quem le, e a
+   * gestao e quem sabe qual dos dois pediu. Texto livre, nao tipo fechado:
+   * quem valida e o caso de uso, e o que nao casar vira TELEFONEMA.
+   */
+  tipo?: string;
+  assunto?: string;
+  lugar?: string;
 }) => Promise<{ mensagem: string }>;
 
 /**
@@ -1791,6 +1840,10 @@ export interface ChatParams {
   meusLembretes?: MeusLembretesHandler;
   remarcarLembrete?: RemarcarLembreteHandler;
   cancelarLembrete?: CancelarLembreteHandler;
+  // A agenda: remarcar e cancelar o que ELA marcou. O dono entra por closure
+  // no servico, como nos lembretes — nao ha campo "de quem".
+  remarcarCompromisso?: RemarcarCompromissoHandler;
+  cancelarCompromisso?: CancelarCompromissoHandler;
   gestaoPanorama?: GestaoPanoramaHandler;
   gestaoItens?: GestaoItensHandler;
   /**

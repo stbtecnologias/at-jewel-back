@@ -128,6 +128,7 @@ import {
   nomeNaAgenda,
   rotuloDoTipo,
 } from '../../compromissos/application/consultar-compromissos.use-case';
+import { tipoDoCompromisso } from '../../compromissos/domain/tipo-do-compromisso';
 import { ConsultarCarteiraVendedoraUseCase } from './use-cases/consultar-carteira-vendedora.use-case';
 import { ConsultarDesempenhoVendedoraUseCase } from './use-cases/consultar-desempenho-vendedora.use-case';
 import { ResolverVendedoraPorNomeUseCase } from './use-cases/resolver-vendedora-por-nome.use-case';
@@ -2960,7 +2961,15 @@ export class FerramentasGestaoService {
         return { linhas };
       },
 
-      gestaoAgendar: async ({ cliente, vendedora, quandoIso, modo }) => {
+      gestaoAgendar: async ({
+        cliente,
+        vendedora,
+        quandoIso,
+        modo,
+        tipo,
+        assunto,
+        lugar,
+      }) => {
         const alvo = await this.resolverVendedora.execute(vendedora);
         if (alvo.status === 'AMBIGUA') {
           return {
@@ -2986,6 +2995,9 @@ export class FerramentasGestaoService {
           nomeCliente: cliente,
           quandoIso,
           modo,
+          tipo: tipo ? tipoDoCompromisso(tipo) : undefined,
+          assunto,
+          lugar,
           solicitanteNome: solicitante ?? null,
         });
 

@@ -189,6 +189,9 @@ export class MarcarCompromissoUseCase {
       comQuem.tipo === 'FORNECEDOR';
     const cobranca = new Date(quando.getTime() + MINUTOS_COBRANCA * 60_000);
     let cobrarEm = temComQuem ? cobranca : null;
+    // O toque DO COMPROMISSO. Vira nulo no caminho do cliente, porque la quem
+    // avisa e a interacao LEMBRETE do atendimento — ver o bloco abaixo.
+    let tocarEm = notificarEm;
     let atendimentoId: string | null = null;
 
     // ====================================================================
@@ -242,6 +245,20 @@ export class MarcarCompromissoUseCase {
       cobrarEm = null;
 
       // ==================================================================
+      // E O TOQUE TAMBEM E O DELE, pela mesma razao.
+      //
+      // O aviso de quinze minutos antes de um contato com cliente e a
+      // interacao LEMBRETE que acabou de ser reagendada acima, e que o
+      // `DispararPendenciasUseCase` manda desde agosto. Gravar `notificar_em`
+      // aqui poria o relogio da agenda a mandar um SEGUNDO aviso no mesmo
+      // minuto, sobre a mesma pessoa: duas mensagens dizendo a mesma coisa.
+      //
+      // Ao contrario da cobranca, esta nao tem CHECK no banco para segurar:
+      // a regra vive aqui, e e por isso que ela esta escrita.
+      // ==================================================================
+      tocarEm = null;
+
+      // ==================================================================
       // E O COMPROMISSO TAMBEM NAO DUPLICA.
       //
       // O `reagendar` ja garante isso do lado das interacoes. Sem esta busca,
@@ -260,7 +277,7 @@ export class MarcarCompromissoUseCase {
           jaMarcado.id,
           pedido.dono,
           quando,
-          notificarEm,
+          tocarEm,
           null,
         );
         this.logger.log(
@@ -289,7 +306,7 @@ export class MarcarCompromissoUseCase {
       comQuem,
       assunto: pedido.assunto?.trim() || null,
       lugar: this.lugarFinal(pedido.lugar, comQuem),
-      notificarEm,
+      notificarEm: tocarEm,
       cobrarEm,
       atendimentoId,
       criadoPor: pedido.criadoPor ?? null,

@@ -53,6 +53,9 @@ function montar() {
   );
   // O `desempenho` e o SEGUNDO parametro do construtor.
   deps[1] = desempenho as never;
+  // O DECIMO TERCEIRO e o `CompromissosService`: o `montar` cola os
+  // handlers de remarcar e cancelar compromisso em toda montagem.
+  deps[12] = { handlers: () => ({}) } as never;
 
   const servico = new FerramentasVendedoraService(
     ...(deps as unknown as ConstructorParameters<

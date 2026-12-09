@@ -1,0 +1,361 @@
+import type Anthropic from '@anthropic-ai/sdk';
+import type { ChatParams } from '../domain/ports/llm-client.port';
+import { AnthropicClient } from '../infrastructure/llm/anthropic.client';
+import { ANASTASIA_GESTAO_SYSTEM, ELENA_LEMBRETE_EXTRA } from './personas';
+import { CompromissosService } from '../../compromissos/application/compromissos.service';
+
+/**
+ * ===========================================================================
+ * A FRONTEIRA ENTRE AGENDA E LEMBRETE — 08/12/2026.
+ *
+ * A casa agora tem as duas coisas, e elas se parecem na frase de quem pede:
+ * "me lembra de ligar para a Rosangela amanha" e "marca um telefonema com a
+ * Rosangela amanha" sao a MESMA frase com dois verbos.
+ *
+ * A regra decide pelo CONTEUDO, e nao pelo verbo:
+ *
+ *   tem com quem do trabalho (cliente, lead, fornecedor), ou e evento de
+ *   trabalho (feira, entrega)? -> COMPROMISSO, entra na agenda, a gerente ve.
+ *   nao tem?                    -> LEMBRETE, toca uma vez, e so dela.
+ *
+ * O VERBO NAO DECIDE porque ela nao fala em modelo de dados: ela diz "me
+ * lembra da visita na Safira" e isso e compromisso, e diz "marca o dentista
+ * das 14h" e isso e lembrete.
+ *
+ * ESTE ARQUIVO PROVA O QUE O CODIGO PODE PROVAR: que a regra esta escrita nos
+ * dois lugares que o modelo le (a persona, antes de comecar; a descricao da
+ * ferramenta, na hora de escolher), e que as ferramentas novas se comportam.
+ * Se o modelo acerta a escolha e outra coisa — isso se mede conversando.
+ * ===========================================================================
+ */
+describe('a fronteira entre agenda e lembrete', () => {
+  describe('o que esta escrito para o modelo', () => {
+    let cliente: AnthropicClient;
+    let create: jest.Mock;
+
+    const responde = () => ({
+      content: [{ type: 'text', text: 'ok' }],
+      usage: { output_tokens: 5 },
+      stop_reason: 'end_turn',
+    });
+
+    const comAsFerramentas = (): Partial<ChatParams> =>
+      ({
+        agendarContato: jest.fn(),
+        consultarAgenda: jest.fn(),
+        remarcarCompromisso: jest.fn(),
+        cancelarCompromisso: jest.fn(),
+        consultarMeusLeads: jest.fn(),
+        gestaoAgendar: jest.fn(),
+      }) as unknown as Partial<ChatParams>;
+
+    const base = (extra: Partial<ChatParams> = {}): ChatParams =>
+      ({
+        model: 'claude-sonnet-5',
+        maxTokens: 2048,
+        system: 'voce e a Helena',
+        mensagens: [{ role: 'user', content: 'marca a Rosangela amanha' }],
+        ...extra,
+      }) as unknown as ChatParams;
+
+    async function tools(): Promise<Anthropic.Tool[]> {
+      create.mockResolvedValue(responde());
+      await cliente.chatComFerramentas(base(comAsFerramentas()));
+      return create.mock.calls[0][0].tools as Anthropic.Tool[];
+    }
+
+    const achar = async (nome: string) => {
+      const t = (await tools()).find((x) => x.name === nome);
+      expect(t).toBeDefined();
+      return t!;
+    };
+
+    beforeEach(() => {
+      create = jest.fn();
+      cliente = new AnthropicClient({
+        get: (chave: string) =>
+          chave === 'ANTHROPIC_API_KEY' ? 'chave-de-teste' : undefined,
+      } as never);
+      (cliente as unknown as { client: unknown }).client = {
+        messages: { create },
+      };
+    });
+
+    it('a persona diz quem vê o quê: compromisso a gerente vê, lembrete não', () => {
+      for (const texto of [ELENA_LEMBRETE_EXTRA, ANASTASIA_GESTAO_SYSTEM]) {
+        expect(texto).toContain('COMPROMISSO');
+        // A consequencia dita, e nao so a palavra: e o que faz a pessoa
+        // escolher de propósito.
+        expect(texto.toLowerCase()).toContain('gerente de vendas vê');
+        expect(texto.toLowerCase()).toContain('só dela');
+      }
+    });
+
+    /**
+     * O DENTISTA VAI PARA LEMBRETE, E A VISITA VAI PARA COMPROMISSO.
+     *
+     * Os dois exemplos escritos, porque regra abstrata sem caso concreto e o
+     * que o modelo interpreta do jeito dele.
+     */
+    it('o dentista vai para lembrete, e a visita vai para compromisso', () => {
+      for (const texto of [ELENA_LEMBRETE_EXTRA, ANASTASIA_GESTAO_SYSTEM]) {
+        // O caso concreto escrito, nos dois canais: regra abstrata sem exemplo
+        // e o que o modelo interpreta do jeito dele.
+        expect(texto.toLowerCase()).toContain('dentista');
+      }
+      // O fornecedor e so da Helena: a ferramenta da gestao trabalha com
+      // cliente cadastrado, porque e ela que resolve carteira e transferencia.
+      expect(ELENA_LEMBRETE_EXTRA.toLowerCase()).toContain('fornecedor');
+    });
+
+    it('a descrição de agendar_contato não exige mais cliente', async () => {
+      const tool = await achar('agendar_contato');
+      const schema = tool.input_schema as {
+        properties: Record<string, unknown>;
+        required: string[];
+      };
+
+      expect(schema.required).not.toContain('cliente');
+      expect(schema.required).toContain('tipo');
+      expect(schema.required).toContain('quandoIso');
+      // Os campos novos existem para o modelo preencher.
+      expect(Object.keys(schema.properties)).toEqual(
+        expect.arrayContaining(['tipo', 'comQuem', 'assunto', 'lugar']),
+      );
+    });
+
+    it('a descrição não manda mais recusar nome vindo de meus_leads', async () => {
+      const agendar = await achar('agendar_contato');
+      const leads = await achar('meus_leads');
+
+      for (const d of [agendar.description ?? '', leads.description ?? '']) {
+        expect(d).not.toContain('LEAD NAO PODE SER AGENDADO');
+        expect(d).not.toContain('nao tem cadastro de cliente e a chamada vai falhar');
+      }
+      // E a descricao conta o que ela FAZ agora.
+      expect(agendar.description).toContain('fornecedor');
+    });
+
+    /**
+     * A FERRAMENTA DA GESTAO GANHA OS MESMOS CAMPOS, E CONTINUA DE CLIENTE.
+     *
+     * Ela e a unica que decide CARTEIRA — marcar ocasional ou transferir o
+     * cliente para sempre. Lead e fornecedor nao tem carteira, entao abrir
+     * esta ferramenta a eles seria inventar uma pergunta que nao existe.
+     * Quem marca lead e fornecedor e a propria vendedora, pela Helena.
+     *
+     * O que SAI e a razao falsa: "lead nao tem cadastro de cliente e a
+     * chamada vai falhar" deixou de ser verdade quando o compromisso passou
+     * a ser dela.
+     */
+    it('agendar_para_vendedora ganha tipo, assunto e lugar — e segue de cliente', async () => {
+      const tool = await achar('agendar_para_vendedora');
+      const schema = tool.input_schema as {
+        properties: Record<string, unknown>;
+        required: string[];
+      };
+
+      expect(Object.keys(schema.properties)).toEqual(
+        expect.arrayContaining(['tipo', 'assunto', 'lugar']),
+      );
+      expect(schema.required).toContain('cliente');
+      expect(tool.description).not.toContain(
+        'lead nao tem cadastro de cliente e a chamada vai falhar',
+      );
+      // E diz a razao verdadeira: e esta ferramenta que decide carteira.
+      expect(tool.description).toContain('carteira');
+    });
+
+    it('remarcar e cancelar compromisso são declaradas quando há handler', async () => {
+      const nomes = (await tools()).map((t) => t.name);
+
+      expect(nomes).toContain('remarcar_compromisso');
+      expect(nomes).toContain('cancelar_compromisso');
+    });
+  });
+
+  describe('remarcar e cancelar', () => {
+    const AGORA = new Date('2026-12-09T10:00:00-03:00');
+    const dono = { tipo: 'VENDEDORA' as const, id: 'vd-1' };
+
+    const linha = (parcial: Record<string, unknown> = {}) => ({
+      id: 'k1',
+      tipo: 'VISITA',
+      quando: new Date('2026-12-09T15:00:00-03:00'),
+      comQuem: { tipo: 'CLIENTE', id: 'c-1', nome: 'Rosangela Lima' },
+      assunto: null,
+      lugar: null,
+      estado: 'MARCADO',
+      ocasiao: null,
+      atendimentoId: null,
+      ...parcial,
+    });
+
+    let repo: {
+      listarDoDono: jest.Mock;
+      remarcar: jest.Mock;
+      cancelar: jest.Mock;
+      marcar: jest.Mock;
+    };
+    let atendimentos: {
+      reagendar: jest.Mock;
+      ultimaInteracao: jest.Mock;
+      atualizarStatusInteracao: jest.Mock;
+    };
+    let servico: CompromissosService;
+
+    beforeEach(() => {
+      repo = {
+        listarDoDono: jest.fn().mockResolvedValue([linha()]),
+        remarcar: jest.fn().mockResolvedValue(true),
+        cancelar: jest.fn().mockResolvedValue(true),
+        marcar: jest.fn(),
+      };
+      atendimentos = {
+        reagendar: jest.fn().mockResolvedValue(undefined),
+        ultimaInteracao: jest
+          .fn()
+          .mockResolvedValue({ id: 'i-1', status: 'PENDENTE' }),
+        atualizarStatusInteracao: jest.fn().mockResolvedValue(undefined),
+      };
+      servico = new CompromissosService(repo as never, atendimentos as never);
+    });
+
+    /**
+     * REMARCAR MOVE, e nao cria um segundo. E a mesma regra do `reagendar` das
+     * interacoes: duas linhas para o mesmo compromisso fariam a agenda da
+     * gerente mostrar as duas, e ninguem saberia qual vale.
+     */
+    it('remarcar MOVE o compromisso, e não cria um segundo', async () => {
+      const r = await servico
+        .handlers(dono, AGORA)
+        .remarcarCompromisso({ qual: 'Rosangela', quandoIso: '2026-12-10T16:00:00-03:00' });
+
+      expect(repo.remarcar).toHaveBeenCalledTimes(1);
+      expect(repo.remarcar.mock.calls[0][0]).toBe('k1');
+      expect(repo.remarcar.mock.calls[0][1]).toEqual(dono);
+      expect(repo.marcar).not.toHaveBeenCalled();
+      expect(r.mensagem).toContain('Remarcado');
+    });
+
+    /**
+     * O TOQUE ANDA COM O COMPROMISSO. Remarcar sem mover o `notificar_em`
+     * deixaria o aviso na hora velha — e ela receberia "lembrando da sua
+     * visita" quinze minutos antes de um horario que nao existe mais.
+     */
+    it('remarcar leva o toque junto', async () => {
+      await servico
+        .handlers(dono, AGORA)
+        .remarcarCompromisso({ qual: '1', quandoIso: '2026-12-10T16:00:00-03:00' });
+
+      const [, , quando, notificarEm] = repo.remarcar.mock.calls[0];
+      expect(notificarEm).not.toBeNull();
+      expect(quando.getTime() - notificarEm.getTime()).toBe(15 * 60_000);
+    });
+
+    it('horário no passado não remarca, e a frase não pergunta a hora de novo', async () => {
+      const r = await servico
+        .handlers(dono, AGORA)
+        .remarcarCompromisso({ qual: '1', quandoIso: '2020-01-01T10:00:00-03:00' });
+
+      expect(repo.remarcar).not.toHaveBeenCalled();
+      expect(r.mensagem).toContain('já passou');
+    });
+
+    it('remarcar e cancelar compromisso devolvem a lista quando mais de um casa', async () => {
+      repo.listarDoDono.mockResolvedValue([
+        linha({ id: 'k1', comQuem: { tipo: 'CLIENTE', id: 'c-1', nome: 'Rosangela Lima' } }),
+        linha({ id: 'k2', comQuem: { tipo: 'CLIENTE', id: 'c-2', nome: 'Rosangela Souza' } }),
+      ]);
+
+      const remarcou = await servico
+        .handlers(dono, AGORA)
+        .remarcarCompromisso({ qual: 'Rosangela', quandoIso: '2026-12-10T16:00:00-03:00' });
+      const cancelou = await servico
+        .handlers(dono, AGORA)
+        .cancelarCompromisso({ qual: 'Rosangela' });
+
+      expect(repo.remarcar).not.toHaveBeenCalled();
+      expect(repo.cancelar).not.toHaveBeenCalled();
+      for (const m of [remarcou.mensagem, cancelou.mensagem]) {
+        expect(m).toContain('Rosangela Lima');
+        expect(m).toContain('Rosangela Souza');
+        expect(m).toContain('1.');
+        expect(m).toContain('2.');
+      }
+    });
+
+    /**
+     * =====================================================================
+     * O COMPROMISSO DE CLIENTE DELEGA AO ATENDIMENTO, e o lembrete que ela
+     * RECEBE e interacao de la. Mover so a linha da agenda deixaria o aviso
+     * velho vivo: ela avisada na hora errada por um compromisso que o painel
+     * mostra certo.
+     * =====================================================================
+     */
+    it('remarcar um compromisso de cliente move também o aviso do atendimento', async () => {
+      repo.listarDoDono.mockResolvedValue([linha({ atendimentoId: 'at-1' })]);
+
+      await servico
+        .handlers(dono, AGORA)
+        .remarcarCompromisso({ qual: '1', quandoIso: '2026-12-10T16:00:00-03:00' });
+
+      const tipos = atendimentos.reagendar.mock.calls.map((c) => c[1]);
+      expect(tipos).toEqual(['LEMBRETE', 'COBRANCA']);
+      // E O TOQUE E A COBRANCA PROPRIOS CONTINUAM NULOS: os dois avisos são
+      // os do atendimento, e gravá-los aqui também mandaria cada mensagem
+      // duas vezes no mesmo minuto.
+      expect(repo.remarcar.mock.calls[0][3]).toBeNull();
+      expect(repo.remarcar.mock.calls[0][4]).toBeNull();
+    });
+
+    /**
+     * Sem isto ela receberia "lembrando do seu contato com a Rosangela" quinze
+     * minutos antes de um compromisso que ela mesma cancelou.
+     */
+    it('cancelar expira o aviso do atendimento', async () => {
+      repo.listarDoDono.mockResolvedValue([linha({ atendimentoId: 'at-1' })]);
+
+      await servico.handlers(dono, AGORA).cancelarCompromisso({ qual: '1' });
+
+      expect(atendimentos.atualizarStatusInteracao).toHaveBeenCalledWith(
+        'i-1',
+        'EXPIRADA',
+      );
+    });
+
+    it('compromisso sem atendimento não mexe em interação nenhuma', async () => {
+      await servico.handlers(dono, AGORA).cancelarCompromisso({ qual: '1' });
+
+      expect(atendimentos.ultimaInteracao).not.toHaveBeenCalled();
+      expect(atendimentos.atualizarStatusInteracao).not.toHaveBeenCalled();
+    });
+
+    it('cancelar aponta pela POSIÇÃO também', async () => {
+      const r = await servico.handlers(dono, AGORA).cancelarCompromisso({ qual: '1' });
+
+      expect(repo.cancelar).toHaveBeenCalledWith('k1', dono);
+      expect(r.mensagem).toContain('Cancelado');
+    });
+
+    it('nada marcado não é "não achei" — diz que a agenda está vazia', async () => {
+      repo.listarDoDono.mockResolvedValue([]);
+
+      const r = await servico.handlers(dono, AGORA).cancelarCompromisso({ qual: 'Rosangela' });
+
+      expect(repo.cancelar).not.toHaveBeenCalled();
+      expect(r.mensagem.toLowerCase()).toContain('nada marcado');
+    });
+
+    /**
+     * A JANELA DA BUSCA COMECA AGORA: remarcar o que ja passou nao e remarcar,
+     * e marcar outro sem dizer. O que passou nao entra na resolucao.
+     */
+    it('a busca olha so o que ainda vem', async () => {
+      await servico.handlers(dono, AGORA).cancelarCompromisso({ qual: '1' });
+
+      const [, de] = repo.listarDoDono.mock.calls[0];
+      expect(de).toEqual(AGORA);
+    });
+  });
+});

@@ -109,6 +109,15 @@ export interface Compromisso {
  */
 export interface CompromissoNaAgenda extends Compromisso {
   ocasiao: string | null;
+  /**
+   * O atendimento atras, quando ha — e quem le a agenda PRECISA dele.
+   *
+   * Nao e enfeite: remarcar uma linha com atendimento tem de mover tambem as
+   * interacoes dele (e o lembrete e a cobranca que ela de fato recebe), e
+   * cancelar tem de expirar as duas. Sem este campo, quem remarca nao tem como
+   * saber que existe um aviso velho para mover.
+   */
+  atendimentoId: string | null;
 }
 
 /** O que a gestao le: o mesmo, mais de quem e. */
