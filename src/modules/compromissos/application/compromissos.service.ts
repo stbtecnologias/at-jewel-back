@@ -174,16 +174,30 @@ export class CompromissosService {
         : { status: 'NAO_ENCONTRADO', marcados };
     }
 
-    const alvo = normalizar(qual);
-    if (!alvo) return { status: 'NAO_ENCONTRADO', marcados };
+    // =====================================================================
+    // CASA POR PALAVRA, E VENCE QUEM CASA MAIS — 10/12/2026.
+    //
+    // Era um `includes` da frase inteira, e por isso so casava quem falasse
+    // UMA palavra: "Rosangela". Em 10/12 ele pediu "cancela a visita da
+    // Camila" e ouviu "a ferramenta nao casou com o compromisso", com a lista
+    // certa logo abaixo — "a visita da camila" nao existe dentro de "cliente
+    // de teste visita na loja camila". E ninguem fala uma palavra so depois de
+    // ler uma lista que traz nome e tipo.
+    //
+    // PONTO POR PISTA, e a maior pontuacao ganha: "visita" + "camila" vale 2
+    // na linha dela e 0 na da Keyciane. No EMPATE a lista volta em vez de a
+    // ferramenta escolher — a regra que nao muda, porque cancelar o
+    // compromisso errado e pior do que perguntar.
+    //
+    // E O QUE SE PROCURA e o que ela VE na lista: com quem, o tipo, o
+    // assunto, o lugar e — quando a agenda nao e dela — o nome da vendedora.
+    // Procurar so no nome deixaria "a feira de São Paulo" sem resposta,
+    // porque feira nao tem com quem.
+    // =====================================================================
+    const pistas = pistasDe(qual);
+    if (pistas.length === 0) return { status: 'NAO_ENCONTRADO', marcados };
 
-    // O que se procura e o que ela VE na lista: com quem, o tipo, o assunto e
-    // o lugar. Procurar so no nome deixaria "a feira de São Paulo" sem
-    // resposta, porque feira nao tem com quem.
-    // O NOME DA VENDEDORA ENTRA NA BUSCA quando a agenda e dela: "cancela o
-    // telefonema da Camila" e como a gestora aponta, e sem isto so a posicao
-    // funcionaria.
-    const casa = (c: AlvoDaAgenda) =>
+    const textoDe = (c: AlvoDaAgenda) =>
       normalizar(
         [
           nomeNaAgenda(c.comQuem),
@@ -194,12 +208,25 @@ export class CompromissosService {
         ]
           .filter(Boolean)
           .join(' '),
-      ).includes(alvo);
+      );
 
-    const achados = marcados.filter(casa);
-    if (achados.length === 1) return { status: 'ACHOU', compromisso: achados[0] };
-    if (achados.length > 1) return { status: 'AMBIGUO', opcoes: achados };
-    return { status: 'NAO_ENCONTRADO', marcados };
+    const pontuados = marcados
+      .map((c) => {
+        const texto = textoDe(c);
+        return { c, pontos: pistas.filter((x) => texto.includes(x)).length };
+      })
+      .filter((x) => x.pontos > 0);
+
+    if (pontuados.length === 0) return { status: 'NAO_ENCONTRADO', marcados };
+
+    const melhor = Math.max(...pontuados.map((x) => x.pontos));
+    const achados = pontuados
+      .filter((x) => x.pontos === melhor)
+      .map((x) => x.c);
+
+    return achados.length === 1
+      ? { status: 'ACHOU', compromisso: achados[0] }
+      : { status: 'AMBIGUO', opcoes: achados };
   }
 
   /**
@@ -442,6 +469,61 @@ function posicaoDe(qual: string): number | null {
 }
 
 /** Sem acento, sem caixa — o mesmo normalizador do resolvedor de nomes. */
+/**
+ * PALAVRAS QUE NAO APONTAM NADA — artigo, preposicao e o nome da propria
+ * coisa ("compromisso", "agenda").
+ *
+ * Sem esta lista, "o da Camila" daria ponto a toda linha que tenha "da"
+ * dentro de alguma palavra — "Daniele", por exemplo. O corte por tamanho
+ * (menos de 3 letras) pega o resto.
+ */
+const LIGACAO = new Set([
+  'a',
+  'o',
+  'as',
+  'os',
+  'um',
+  'uma',
+  'de',
+  'da',
+  'do',
+  'das',
+  'dos',
+  'no',
+  'na',
+  'nos',
+  'nas',
+  'ao',
+  'aos',
+  'com',
+  'para',
+  'pra',
+  'por',
+  'em',
+  'que',
+  'esse',
+  'essa',
+  'este',
+  'esta',
+  'aquele',
+  'aquela',
+  'meu',
+  'minha',
+  'seu',
+  'sua',
+  'compromisso',
+  'compromissos',
+  'agenda',
+  'agendamento',
+]);
+
+/** As palavras do que ela disse que de fato apontam algo. */
+function pistasDe(qual: string): string[] {
+  return [...new Set(normalizar(qual).split(' '))].filter(
+    (p) => p.length >= 3 && !LIGACAO.has(p),
+  );
+}
+
 function normalizar(s: string): string {
   return s
     .normalize('NFD')

@@ -214,4 +214,59 @@ describe('a gestão desmarca na agenda da vendedora', () => {
 
     expect(repo.listarDeVendedoras.mock.calls[0][0]).toEqual(['vd-9', 'vd-7']);
   });
+
+  /**
+   * =======================================================================
+   * A FRASE DE GENTE TEM PALAVRA DE LIGACAO — 10/12/2026, 13:10.
+   *
+   * Ele pediu "cancela a visita da Camila" e ouviu "a ferramenta nao casou
+   * com o compromisso", com a lista certa embaixo. A busca procurava a FRASE
+   * INTEIRA como um pedaco so, e "a visita da camila" nao existe dentro de
+   * "cliente de teste visita na loja camila brito".
+   *
+   * So casava quem falasse UMA palavra ("Rosangela") — e ninguem fala assim
+   * depois de ler uma lista com nome e tipo.
+   *
+   * AGORA CASA POR PALAVRA, e vence quem casa MAIS: no empate a ferramenta
+   * continua devolvendo a lista em vez de escolher, que e a regra que nao
+   * muda — cancelar o compromisso errado e pior do que perguntar.
+   * =======================================================================
+   */
+  it('acha pela frase inteira: "a visita da Camila"', async () => {
+    await daGestao().cancelarCompromisso({ qual: 'a visita da Camila' });
+
+    expect(repo.cancelar).toHaveBeenCalledWith('dela-1', {
+      tipo: 'VENDEDORA',
+      id: 'vd-9',
+    });
+  });
+
+  it('no empate continua perguntando, e não escolhe', async () => {
+    repo.listarDeVendedoras.mockResolvedValue([
+      daVendedora(),
+      daVendedora({
+        id: 'dela-2',
+        vendedoraId: 'vd-8',
+        vendedoraNome: 'Keyciane',
+        quando: new Date('2026-12-11T16:00:00-03:00'),
+      }),
+    ]);
+
+    const r = await daGestao().cancelarCompromisso({ qual: 'a visita' });
+
+    expect(repo.cancelar).not.toHaveBeenCalled();
+    expect(r.mensagem).toContain('NÃO CANCELEI');
+    // E a lista diz de quem e cada uma, senao a pergunta nao da para
+    // responder.
+    expect(r.mensagem).toContain('Camila');
+    expect(r.mensagem).toContain('Keyciane');
+  });
+
+  /* Palavra de ligacao nao e pista: "da" esta dentro de "Daniele". */
+  it('palavra de ligação sozinha não casa com nada', async () => {
+    const r = await daGestao().cancelarCompromisso({ qual: 'o da' });
+
+    expect(repo.cancelar).not.toHaveBeenCalled();
+    expect(r.mensagem).toContain('NÃO CANCELEI');
+  });
 });
