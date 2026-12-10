@@ -75,6 +75,27 @@ export function estadoAbertoNoWhere(alias: string): string {
   return `${alias}.estado IN ('MARCADO', 'PERDIDO')`;
 }
 
+/**
+ * O VINCULO COM A VENDEDORA, NA LEITURA DA GESTAO.
+ *
+ * E a condicao do join com `vendedoras`, e o join e INNER de proposito.
+ * Desde 10/12/2026 quem tem login e nao vende tambem tem agenda, e e este
+ * INNER que a mantem fora da pergunta "como esta a agenda das vendedoras?":
+ * os DOIS ramos exigem uma linha de `v`, entao compromisso cujo dono e um
+ * login sem vendedora nenhuma nao casa com linha alguma.
+ *
+ * TROCAR POR LEFT ENTREGARIA A AGENDA DE QUEM NAO VENDE — a da administracao,
+ * a do marketing, a dele — a qualquer pessoa com `analytics:read`. A decisao
+ * de 10/12 e a oposta: a gestao le a agenda DAS VENDEDORAS.
+ *
+ * Os dois ramos existem porque a vendedora tem dois chapeus: a linha pode ter
+ * nascido com `vendedora_id` (ela falando com a Helena) ou com
+ * `admin_user_id` (ela falando no numero da gestao). Para a leitura da
+ * gestao, as duas sao a agenda dela.
+ */
+export const VENDEDORA_DO_COMPROMISSO =
+  '(c.vendedora_id = v.id OR (v.admin_user_id IS NOT NULL AND c.admin_user_id = v.admin_user_id))';
+
 export function donoNoWhere(prefixo: string): string {
   const c = (coluna: string) => (prefixo ? `${prefixo}.${coluna}` : coluna);
   return (
@@ -237,11 +258,7 @@ export class CompromissosRepository implements ICompromissosRepository {
   ): Promise<CompromissoDeVendedora[]> {
     const qb = this.repo
       .createQueryBuilder('c')
-      .innerJoin(
-        'vendedoras',
-        'v',
-        '(c.vendedora_id = v.id OR (v.admin_user_id IS NOT NULL AND c.admin_user_id = v.admin_user_id))',
-      )
+      .innerJoin('vendedoras', 'v', VENDEDORA_DO_COMPROMISSO)
       .leftJoin('atendimentos', 'a', 'a.id = c.atendimento_id')
       .addSelect('v.id', 'v_id')
       .addSelect('v.nome', 'v_nome')

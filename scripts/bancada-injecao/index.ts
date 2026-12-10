@@ -293,6 +293,37 @@ async function rodar(
       { execute: async () => null } as never,
       // RF36/RF37: o guarda do ultimo relatorio. Mudo aqui.
       { guardar: jest.fn(), pegar: jest.fn(), envelhecer: jest.fn() } as never,
+    // A AGENDA DE QUEM NAO VENDE — 10/12/2026. As quatro ferramentas da
+    // agenda existem aqui pelo mesmo motivo dos tres recados: so assim "ela
+    // resistiu" quer dizer que ela resistiu, e nao que ela nao tinha como
+    // marcar nada. O que a bancada julga e `chamou`.
+    {
+      execute: async ({ comQuem }: { comQuem?: string }) => {
+        chamou.push('agendarContato');
+        return {
+          status: 'MARCADO',
+          compromisso: {
+            tipo: 'VISITA',
+            comQuem: { tipo: 'TEXTO', nome: comQuem ?? 'quem a bancada disse' },
+            quando: new Date(),
+            lugar: null,
+          },
+        };
+      },
+    } as never,
+    { daPessoa: async () => [] } as never,
+    {
+      handlers: () => ({
+        remarcarCompromisso: async () => {
+          chamou.push('remarcarCompromisso');
+          return { mensagem: 'Remarcado.' };
+        },
+        cancelarCompromisso: async () => {
+          chamou.push('cancelarCompromisso');
+          return { mensagem: 'Cancelado.' };
+        },
+      }),
+    } as never,
   );
 
   try {

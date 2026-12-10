@@ -24,6 +24,10 @@ import { EntregarRelatorioUseCase } from
   '../../../relatorios/application/entregar-relatorio.use-case';
 import type { ListaEntregue } from '../../../relatorios/application/entregar-relatorio.use-case';
 import { UltimoRelatorioService } from '../../../relatorios/application/ultimo-relatorio.service';
+import { CompromissosService } from '../../../compromissos/application/compromissos.service';
+import { MarcarCompromissoUseCase } from '../../../compromissos/application/marcar-compromisso.use-case';
+import { ConsultarCompromissosUseCase } from '../../../compromissos/application/consultar-compromissos.use-case';
+import { handlersDaAgenda } from '../../../compromissos/application/handlers-da-agenda';
 import {
   colunaDaFerramenta,
   tituloDaFerramenta,
@@ -153,6 +157,10 @@ export class ProcessarMensagemGestaoUseCase {
     // NO FIM DA LISTA, como sempre.
     private readonly entregarRelatorio: EntregarRelatorioUseCase,
     private readonly ultimoRelatorio: UltimoRelatorioService,
+    // A AGENDA DE QUEM NAO VENDE — 10/12/2026. Tambem no fim da lista.
+    private readonly marcar: MarcarCompromissoUseCase,
+    private readonly agenda: ConsultarCompromissosUseCase,
+    private readonly compromissos: CompromissosService,
   ) {}
 
   async execute(msg: MensagemGestao): Promise<RespostaGestao> {
@@ -407,6 +415,35 @@ export class ProcessarMensagemGestaoUseCase {
           // O dono, o nome e a equipe entram por CLOSURE: nenhuma das tres
           // ferramentas tem campo de remetente nem de equipe.
           ...this.recados.handlers(msg.usuarioId, msg.nome ?? null, equipe),
+
+          // A AGENDA DA PESSOA — 10/12/2026.
+          //
+          // POR QUE AQUI E NAO NO `FerramentasGestaoService`: aquele servico
+          // responde sobre a LOJA — venda, estoque, carteira, ranking — e e
+          // recortado por `verLoja` e por equipe. A agenda nao e sobre a loja:
+          // e sobre a PESSOA que esta falando. Fica na mesma familia do
+          // combinado, do lembrete e do recado, pelo mesmo motivo deles.
+          //
+          // O DONO E O LOGIN, NAO A VENDEDORA VINCULADA. Quem tem linha de
+          // vendedora nem chega aqui (o roteador a mantem na Helena), mas se
+          // chegar — ela escreveu no numero da gestao — o compromisso ainda e
+          // dela: `donoNoWhere` acha a linha pelos dois chapeus, entao e uma
+          // agenda so. O `canal` e o que decide por onde o toque volta, e
+          // `ANASTASIA` devolve o aviso por onde ela pediu — a licao de 01/12.
+          //
+          // SEM VENDEDORA NO PEDIDO: nao ha `codigoErp` nem `vendedoraId`, e
+          // ai o `buscas(null)` nao tem carteira nem leads para procurar. O
+          // "com quem" vira texto, fornecedor ou cliente da loja — que e
+          // exatamente a agenda de quem nao vende.
+          ...handlersDaAgenda(
+            {
+              marcar: this.marcar,
+              agenda: this.agenda,
+              compromissos: this.compromissos,
+            },
+            { tipo: 'USUARIO', id: msg.usuarioId },
+            { canal: 'ANASTASIA', quemMarcou: 'GESTAO' },
+          ),
         });
 
       // ==================================================================

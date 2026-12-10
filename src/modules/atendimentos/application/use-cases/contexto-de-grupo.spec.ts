@@ -67,6 +67,11 @@ describe('o contexto de grupo no prompt', () => {
       { execute: async () => null } as never,
       // RF36/RF37: o guarda do ultimo relatorio. Mudo aqui.
       { guardar: jest.fn(), pegar: jest.fn(), envelhecer: jest.fn() } as never,
+      // A agenda de quem nao vende — 10/12/2026. Mudos aqui: quem mede a
+      // agenda monta os seus em `a-agenda-de-quem-nao-vende.spec.ts`.
+      { execute: jest.fn() } as never,
+      { daPessoa: jest.fn(async () => []) } as never,
+      { handlers: jest.fn(() => ({})) } as never,
     );
   });
 

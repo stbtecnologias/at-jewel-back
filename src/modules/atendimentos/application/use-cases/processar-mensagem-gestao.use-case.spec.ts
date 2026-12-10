@@ -92,6 +92,11 @@ describe('ProcessarMensagemGestaoUseCase — o arquivo e a tabela', () => {
       { get: jest.fn(() => undefined) } as unknown as ConfigService,
       montarArquivo as never,
       ultimoRelatorio as never,
+      // A agenda de quem nao vende — 10/12/2026. Mudos aqui: quem mede a
+      // agenda monta os seus em `a-agenda-de-quem-nao-vende.spec.ts`.
+      { execute: jest.fn() } as never,
+      { daPessoa: jest.fn(async () => []) } as never,
+      { handlers: jest.fn(() => ({})) } as never,
     );
   });
 
@@ -350,6 +355,11 @@ describe('ProcessarMensagemGestaoUseCase — o recado da gestão', () => {
         pegar: jest.fn(),
         envelhecer: jest.fn(),
       } as never,
+      // A agenda de quem nao vende — 10/12/2026. Mudos aqui: quem mede a
+      // agenda monta os seus em `a-agenda-de-quem-nao-vende.spec.ts`.
+      { execute: jest.fn() } as never,
+      { daPessoa: jest.fn(async () => []) } as never,
+      { handlers: jest.fn(() => ({})) } as never,
     );
   });
 
@@ -437,6 +447,11 @@ describe('ProcessarMensagemGestaoUseCase — a leitura da equipe que falha', () 
         pegar: jest.fn(),
         envelhecer: jest.fn(),
       } as never,
+      // A agenda de quem nao vende — 10/12/2026. Mudos aqui: quem mede a
+      // agenda monta os seus em `a-agenda-de-quem-nao-vende.spec.ts`.
+      { execute: jest.fn() } as never,
+      { daPessoa: jest.fn(async () => []) } as never,
+      { handlers: jest.fn(() => ({})) } as never,
     );
 
     const r = await useCase.execute({
@@ -499,6 +514,11 @@ describe('ProcessarMensagemGestaoUseCase — o recado pendente no prompt', () =>
         pegar: jest.fn(),
         envelhecer: jest.fn(),
       } as never,
+      // A agenda de quem nao vende — 10/12/2026. Mudos aqui: quem mede a
+      // agenda monta os seus em `a-agenda-de-quem-nao-vende.spec.ts`.
+      { execute: jest.fn() } as never,
+      { daPessoa: jest.fn(async () => []) } as never,
+      { handlers: jest.fn(() => ({})) } as never,
     );
 
     await useCase.execute({

@@ -3,6 +3,7 @@ import {
   donoNoWhere,
   estadoAbertoNoWhere,
   nomeDoComQuem,
+  VENDEDORA_DO_COMPROMISSO,
 } from './compromissos.repository';
 import type { CompromissoOrmEntity } from '../entities/compromisso.orm-entity';
 
@@ -169,5 +170,42 @@ describe('o PERDIDO não sai da agenda', () => {
   /* E o alias viaja, porque as consultas da equipe usam outro. */
   it('respeita o alias de quem chama', () => {
     expect(estadoAbertoNoWhere('x')).toContain('x.estado');
+  });
+});
+
+/**
+ * ===========================================================================
+ * A LEITURA DA GESTAO NAO ALCANCA A AGENDA DE QUEM NAO VENDE — 10/12/2026.
+ *
+ * Desde hoje quem tem login e nao vende tem agenda. A pergunta que isso abre
+ * e se "como esta a agenda das vendedoras?" passou a devolver tambem a agenda
+ * da administracao e do marketing. Nao passou, e o que impede e o INNER: o
+ * fragmento abaixo e a condicao do join com `vendedoras`, e os dois ramos
+ * dele exigem uma linha de `v`. Compromisso cujo `admin_user_id` nao tem
+ * vendedora nenhuma nao casa com linha alguma, e por isso nao aparece.
+ *
+ * DECISAO DELE, 10/12: fica INNER. Trocar por LEFT entregaria a agenda de
+ * quem nao vende — inclusive a dele — a qualquer pessoa com `analytics:read`,
+ * e nao foi o que ele pediu: a gestao le a agenda DAS VENDEDORAS.
+ * ===========================================================================
+ */
+describe('VENDEDORA_DO_COMPROMISSO — a agenda de quem não vende não é da gestão', () => {
+  it('acha o compromisso pelos dois chapéus da vendedora', () => {
+    expect(VENDEDORA_DO_COMPROMISSO).toContain('c.vendedora_id = v.id');
+    expect(VENDEDORA_DO_COMPROMISSO).toContain(
+      'c.admin_user_id = v.admin_user_id',
+    );
+  });
+
+  /*
+   * O TESTE QUE IMPORTA: nenhum ramo da condicao dispensa a linha de
+   * vendedora. Se um dia alguem acrescentar um ramo que nao cita `v.` — ou
+   * trocar o join por LEFT e mexer aqui — este teste cai, e e de proposito.
+   */
+  it('não há ramo que alcance um dono sem linha de vendedora', () => {
+    const ramos = VENDEDORA_DO_COMPROMISSO.split(' OR ');
+
+    expect(ramos).toHaveLength(2);
+    for (const ramo of ramos) expect(ramo).toContain('v.');
   });
 });
