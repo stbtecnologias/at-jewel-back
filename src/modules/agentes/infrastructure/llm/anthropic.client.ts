@@ -1125,7 +1125,7 @@ const GESTAO_EPOCA_DA_VENDEDORA_TOOL: Anthropic.Tool = {
 const GESTAO_AGENDA_TOOL: Anthropic.Tool = {
   name: 'agenda_de_vendedora',
   description:
-    'Consulta os compromissos ja agendados. COM "vendedora", a agenda daquela pessoa — "como esta o dia da Marina", "a Beatriz tem contato amanha". SEM "vendedora", a agenda de TODA a equipe de uma vez, uma linha por pessoa — use assim para "a agenda de hoje da equipe toda", "quem tem contato marcado hoje", "como esta o dia do time". NAO peca os nomes um a um e NAO diga que so da para consultar uma por vez: omitir o campo ja traz todas. CHAME MESMO SEM SABER O PERIODO: a ferramenta tambem e quem confirma se a vendedora existe, e perguntar o periodo antes daria a entender que ela existe. Passe o nome como veio na conversa; se houver mais de uma com aquele nome, ou nenhuma, a ferramenta avisa e ai voce pergunta.',
+    'Consulta os compromissos ja agendados DE UMA VENDEDORA, ou da equipe. NAO e a sua agenda: a sua sai por "consultar_agenda", e ela nao aparece aqui. COM "vendedora", a agenda daquela pessoa — "como esta o dia da Marina", "a Beatriz tem contato amanha". SEM "vendedora", a agenda de TODA a equipe de uma vez, uma linha por pessoa — use assim para "a agenda de hoje da equipe toda", "quem tem contato marcado hoje", "como esta o dia do time". NAO peca os nomes um a um e NAO diga que so da para consultar uma por vez: omitir o campo ja traz todas. CHAME MESMO SEM SABER O PERIODO: a ferramenta tambem e quem confirma se a vendedora existe, e perguntar o periodo antes daria a entender que ela existe. Passe o nome como veio na conversa; se houver mais de uma com aquele nome, ou nenhuma, a ferramenta avisa e ai voce pergunta.',
   input_schema: {
     type: 'object',
     properties: {

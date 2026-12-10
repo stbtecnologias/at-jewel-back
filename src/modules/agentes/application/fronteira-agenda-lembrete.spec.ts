@@ -318,6 +318,66 @@ describe('a fronteira entre agenda e lembrete', () => {
       expect(texto.toLowerCase()).toContain('ninguém marca na sua');
     });
 
+    /**
+     * ====================================================================
+     * CLIENTE E SEMPRE A AGENDA DA VENDEDORA — achado da revisao de 10/12.
+     *
+     * A prosa compartilhada diz "tem cliente, lead ou fornecedor? e
+     * COMPROMISSO: use agendar_contato", e ela esta certa no canal da
+     * Helena — lá a vendedora marca com a cliente dela. No canal da gestao
+     * ela estava mandando a gestora pôr a cliente na agenda DELA: sem
+     * `vendedoraCodigoErp` o nome nao resolve em cliente nenhuma, vira
+     * TEXTO, a vendedora NAO e avisada, nao ha atendimento e a gerente nao
+     * ve — e a agente ainda responde "Marcado, te lembro perto da hora".
+     *
+     * Nada quebra, nada loga: e a familia de defeito em que a agente afirma
+     * com confianca uma coisa falsa. Entao a excecao e dita NO BLOCO DO
+     * CANAL, que e onde mora o "de quem e a agenda".
+     * ====================================================================
+     */
+    it('com cliente, a persona da gestão manda para a agenda da vendedora', () => {
+      const texto = ANASTASIA_GESTAO_SYSTEM;
+
+      expect(texto.toLowerCase()).toContain(
+        'com cliente é sempre a agenda da vendedora',
+      );
+      // E O CASO CONCRETO DE VOLTA: esta frase era o exemplo escrito da
+      // linha que saiu em 10/12, e nada a substituiu. Regra sem caso e o
+      // que o modelo interpreta do jeito dele.
+      expect(texto).toContain(
+        '"marca a Camila com a cliente Luana amanhã às 15h"',
+      );
+    });
+
+    /*
+     * A TERCEIRA FRASE QUE O PLANO MANDOU REESCREVER e tinha ficado: desde
+     * 10/12 ha DUAS ferramentas de marcar contato neste canal, e "a SUA
+     * ferramenta de marcar contato" descrevia uma delas como se fosse a
+     * unica — o que manda a agente recusar a visita ao fornecedor, ou
+     * chamar a da vendedora para ela.
+     */
+    it('a persona chama a ferramenta da vendedora pelo nome, e não de "a SUA"', () => {
+      expect(ANASTASIA_GESTAO_SYSTEM).not.toContain(
+        'A SUA ferramenta de marcar contato trabalha com cliente cadastrado',
+      );
+      expect(ANASTASIA_GESTAO_SYSTEM).toContain(
+        '"agendar_para_vendedora" trabalha com cliente cadastrado',
+      );
+    });
+
+    /*
+     * QUEM VE A AGENDA DELA: ninguem. A prosa compartilhada diz que a
+     * gerente de vendas ve, e isso vale para a agenda DAS VENDEDORAS — o
+     * INNER join com `vendedoras` e o que mantem a dela fora. Sem a
+     * ressalva escrita, "quem ve o que eu marco aqui?" tem resposta errada.
+     */
+    it('a persona diz que a agenda dela não aparece para ninguém', () => {
+      const texto = ANASTASIA_GESTAO_SYSTEM.toLowerCase();
+
+      expect(texto).toContain('não aparece para ninguém');
+      expect(texto).toContain('vê a agenda das vendedoras');
+    });
+
     it('consultar_agenda e agenda_de_vendedora dizem de quem é cada uma', async () => {
       const minha = await achar('consultar_agenda');
       const daEquipe = await achar('agenda_de_vendedora');
@@ -330,7 +390,12 @@ describe('a fronteira entre agenda e lembrete', () => {
         'diga que voce so enxerga a dela',
       );
       expect(minha.description).toContain('agenda_de_vendedora');
-      expect(daEquipe.description).toMatch(/vendedora/);
+      // A METADE QUE FALTAVA: so o nome da ferramenta nao distingue. Sem
+      // esta frase, "e a minha agenda amanha?" cai na da equipe, e a agente
+      // devolve o compromisso de outras pessoas como se fosse o dela — e o
+      // dela nem esta lá (o INNER join com `vendedoras` o exclui).
+      expect(daEquipe.description).toContain('NAO e a sua agenda');
+      expect(daEquipe.description).toContain('consultar_agenda');
     });
 
     it('remarcar e cancelar compromisso são declaradas quando há handler', async () => {
