@@ -51,6 +51,10 @@ describe('a fronteira entre agenda e lembrete', () => {
         cancelarCompromisso: jest.fn(),
         consultarMeusLeads: jest.fn(),
         gestaoAgendar: jest.fn(),
+        // A leitura da agenda das vendedoras: declarada so com recorte
+        // conhecido — ver `gestaoAgendaDisponivel`.
+        gestaoAgenda: jest.fn(),
+        gestaoAgendaDisponivel: true,
       }) as unknown as Partial<ChatParams>;
 
     const base = (extra: Partial<ChatParams> = {}): ChatParams =>
@@ -257,6 +261,76 @@ describe('a fronteira entre agenda e lembrete', () => {
       expect(d).toContain('visita');
       expect(d).toContain('lugar');
       expect(d).toContain('assunto');
+    });
+
+    /**
+     * ====================================================================
+     * A AGENDA DE QUEM NAO VENDE — 10/12/2026.
+     *
+     * A persona da Anastasia dizia, numa linha so, que compromisso e
+     * "contato de uma vendedora com um cliente". Isso era verdade enquanto
+     * o unico lugar que escrevia na tabela era o canal da Helena. Desde
+     * hoje quem tem login e nao vende tem agenda — e a frase velha mandaria
+     * a Anastasia recusar a reuniao com o contador, ou pior: marcar na
+     * agenda de uma vendedora qualquer.
+     *
+     * OS TESTES COBREM O PROMPT INTEIRO, e nao o bloco novo: foi assim que
+     * a contradicao de 08/12 passou verde na primeira volta.
+     * ====================================================================
+     */
+    it('a persona da gestão diz que a agenda também pode ser DELA', () => {
+      const texto = ANASTASIA_GESTAO_SYSTEM.toLowerCase();
+
+      // A gaveta propria, dita com o caso concreto: reuniao que nao tem
+      // vendedora nenhuma no meio.
+      expect(texto).toContain('a sua agenda');
+      expect(texto).toContain('contador');
+      expect(texto).toContain('fornecedor');
+    });
+
+    it('a persona NÃO diz mais que compromisso é sempre da vendedora', () => {
+      expect(ANASTASIA_GESTAO_SYSTEM).not.toContain(
+        'Marcar contato de uma vendedora com um cliente é COMPROMISSO: entra na agenda dela, e a gerente de vendas vê. Pedir para ser avisada de algo numa hora é LEMBRETE',
+      );
+      // E o paragrafo do aviso tambem nao fala mais de "marcar um contato"
+      // como se houvesse um so: ha dois, e o aviso e do da vendedora.
+      expect(ANASTASIA_GESTAO_SYSTEM).not.toContain(
+        'Quando você marca um contato, a vendedora recebe na hora um aviso',
+      );
+    });
+
+    /*
+     * OS DOIS CASOS ESCRITOS, lado a lado: regra abstrata sem caso concreto
+     * e o que o modelo interpreta do jeito dele — a licao de 08/12.
+     */
+    it('a persona separa a agenda dela da agenda da vendedora, com os dois casos escritos', () => {
+      const texto = ANASTASIA_GESTAO_SYSTEM;
+
+      expect(texto).toContain('agendar_contato');
+      expect(texto).toContain('agendar_para_vendedora');
+      expect(texto).toContain('consultar_agenda');
+      expect(texto).toContain('agenda_de_vendedora');
+      // A frase que decide: a reuniao com o contador e a dela; a cliente com
+      // a vendedora e a da vendedora.
+      expect(texto.toLowerCase()).toContain('reunião com o contador');
+      // E a trava da escrita, dita: ninguem marca na agenda de outra pessoa,
+      // fora o caminho que a gestao sempre teve para as vendedoras.
+      expect(texto.toLowerCase()).toContain('ninguém marca na sua');
+    });
+
+    it('consultar_agenda e agenda_de_vendedora dizem de quem é cada uma', async () => {
+      const minha = await achar('consultar_agenda');
+      const daEquipe = await achar('agenda_de_vendedora');
+
+      expect(minha.description).toContain('de quem esta falando com voce');
+      // A FRASE QUE FICOU FALSA: no canal da gestao — e no da gerente de
+      // vendas — a agenda de outra pessoa SAI, por `agenda_de_vendedora`.
+      // Mandar recusar seria a agente negando o que ela mesma tem na caixa.
+      expect(minha.description).not.toContain(
+        'diga que voce so enxerga a dela',
+      );
+      expect(minha.description).toContain('agenda_de_vendedora');
+      expect(daEquipe.description).toMatch(/vendedora/);
     });
 
     it('remarcar e cancelar compromisso são declaradas quando há handler', async () => {
