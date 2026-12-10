@@ -23,10 +23,47 @@ import {
 /** O mesmo teto de dias do marcar. */
 const DIAS_MAXIMOS = 180;
 
+/**
+ * O COMPROMISSO COM O DONO DELE — e com o nome de quem e a agenda, quando nao
+ * e a de quem fala.
+ *
+ * A gestao alcanca a agenda das vendedoras desde 10/12/2026, e a escrita do
+ * repositorio confere o dono: sem carregar o dono DA LINHA ate aqui, cancelar
+ * o compromisso da Camila chamaria o `cancelar` com o login da gestora e
+ * levaria `false` — "nao esta mais aberto" para um compromisso que esta.
+ *
+ * `deQuem` e o nome da vendedora, e serve a duas coisas: entra na FRASE ("na
+ * agenda da Camila"), porque mexer na agenda de outra pessoa sem dizer o nome
+ * e a gestora achando que mexeu na dela; e entra no TEXTO BUSCAVEL, porque e
+ * por ele que ela aponta o compromisso ("cancela o da Camila").
+ */
+export interface AlvoDaAgenda extends CompromissoNaAgenda {
+  dono: DonoDoCompromisso;
+  deQuem: string | null;
+}
+
 export type ResolucaoCompromisso =
-  | { status: 'ACHOU'; compromisso: CompromissoNaAgenda }
-  | { status: 'AMBIGUO'; opcoes: CompromissoNaAgenda[] }
-  | { status: 'NAO_ENCONTRADO'; marcados: CompromissoNaAgenda[] };
+  | { status: 'ACHOU'; compromisso: AlvoDaAgenda }
+  | { status: 'AMBIGUO'; opcoes: AlvoDaAgenda[] }
+  | { status: 'NAO_ENCONTRADO'; marcados: AlvoDaAgenda[] };
+
+/**
+ * AS AGENDAS QUE ESTA CONVERSA ALCANCA ALEM DA PROPRIA.
+ *
+ * AUSENTE NO CANAL DA VENDEDORA, e e assim que ela continua alcancando so a
+ * dela: por ausencia de caminho, e nao por uma regra que o prompt obedece.
+ *
+ * O ALCANCE NAO SE DECIDE AQUI. Quem o passa e o canal da gestao, com a mesma
+ * regra da LEITURA (`alcanceDaAgenda`): a gestao alcanca todas as vendedoras,
+ * a gerente de vendas as da equipe dela. Duas regras para a mesma pergunta
+ * divergiriam na primeira mudanca.
+ */
+export interface OutrasAgendas {
+  /** `null` = todas as vendedoras; `[]` = nenhuma; lista = essas. */
+  alcance: string[] | null;
+  /** Manda o aviso para a vendedora. `false` quando nao saiu. */
+  avisar?: (vendedoraId: string, texto: string) => Promise<boolean>;
+}
 
 /**
  * ===========================================================================
@@ -78,12 +115,55 @@ export class CompromissosService {
    * NUNCA ESCOLHE NO EMPATE — a mesma regra do resolvedor de com quem e do de
    * lembretes: cancelar o compromisso errado e pior do que perguntar.
    */
+  /**
+   * TUDO O QUE ESTA CONVERSA ALCANCA, NUMA LISTA SO, em ordem de hora.
+   *
+   * UMA LISTA, E NAO DUAS, e a peca: a gestora aponta por POSICAO ("cancela o
+   * 2"), e duas listas numeradas fariam o 2 significar dois compromissos
+   * diferentes. O errado seria cancelado sem ninguem notar.
+   *
+   * A DELA VEM PRIMEIRO NO EMPATE DE ID: quem e vendedora E tem login aparece
+   * nas duas consultas, e a linha e a mesma — entao a repetida sai.
+   */
+  private async candidatos(
+    dono: DonoDoCompromisso,
+    agora: Date,
+    outras?: OutrasAgendas,
+  ): Promise<AlvoDaAgenda[]> {
+    const dela: AlvoDaAgenda[] = (await this.marcados(dono, agora)).map((c) => ({
+      ...c,
+      dono,
+      deQuem: null,
+    }));
+    if (!outras) return dela;
+
+    const ate = new Date(agora.getTime() + DIAS_MAXIMOS * 24 * 60 * 60_000);
+    const delas = await this.repo.listarDeVendedoras(
+      outras.alcance,
+      agora,
+      ate,
+    );
+    const vistos = new Set(dela.map((c) => c.id));
+    const outrosAlvos: AlvoDaAgenda[] = delas
+      .filter((c) => !vistos.has(c.id))
+      .map((c) => ({
+        ...c,
+        dono: { tipo: 'VENDEDORA' as const, id: c.vendedoraId },
+        deQuem: c.vendedoraNome,
+      }));
+
+    return [...dela, ...outrosAlvos].sort(
+      (a, b) => a.quando.getTime() - b.quando.getTime(),
+    );
+  }
+
   async resolver(
     dono: DonoDoCompromisso,
     qual: string,
     agora: Date,
+    outras?: OutrasAgendas,
   ): Promise<ResolucaoCompromisso> {
-    const marcados = await this.marcados(dono, agora);
+    const marcados = await this.candidatos(dono, agora, outras);
     if (marcados.length === 0) return { status: 'NAO_ENCONTRADO', marcados };
 
     const posicao = posicaoDe(qual);
@@ -100,9 +180,18 @@ export class CompromissosService {
     // O que se procura e o que ela VE na lista: com quem, o tipo, o assunto e
     // o lugar. Procurar so no nome deixaria "a feira de São Paulo" sem
     // resposta, porque feira nao tem com quem.
-    const casa = (c: CompromissoNaAgenda) =>
+    // O NOME DA VENDEDORA ENTRA NA BUSCA quando a agenda e dela: "cancela o
+    // telefonema da Camila" e como a gestora aponta, e sem isto so a posicao
+    // funcionaria.
+    const casa = (c: AlvoDaAgenda) =>
       normalizar(
-        [nomeNaAgenda(c.comQuem), rotuloDoTipo(c.tipo), c.assunto, c.lugar]
+        [
+          nomeNaAgenda(c.comQuem),
+          rotuloDoTipo(c.tipo),
+          c.assunto,
+          c.lugar,
+          c.deQuem,
+        ]
           .filter(Boolean)
           .join(' '),
       ).includes(alvo);
@@ -122,9 +211,40 @@ export class CompromissosService {
    * As frases sao montadas AQUI, no servidor: o veredito vem primeiro, para a
    * agente nao anunciar sucesso sobre um resultado negativo.
    */
-  handlers(dono: DonoDoCompromisso, agora: Date = new Date()) {
-    const lista = (itens: CompromissoNaAgenda[]) =>
-      itens.map((c, i) => `${i + 1}. ${linhaDe(c, agora)}`).join(' | ');
+  /**
+   * O AVISO PARA A VENDEDORA, quando a agenda mexida e dela.
+   *
+   * ELA RECEBEU O AVISO QUANDO FOI MARCADO — e sem este ela liga para a
+   * cliente de qualquer jeito, ou aparece numa visita que nao existe mais.
+   *
+   * E AVISO QUE NAO SAI E DITO A QUEM PEDIU, com todas as letras: a mesma
+   * regra do agendamento pela gestao. Silencio aqui faria a gestora encerrar
+   * o assunto achando que a vendedora sabe.
+   */
+  private async avisarADona(
+    alvo: AlvoDaAgenda,
+    texto: string,
+    outras?: OutrasAgendas,
+  ): Promise<string> {
+    if (!alvo.deQuem || alvo.dono.tipo !== 'VENDEDORA' || !outras?.avisar) {
+      return '';
+    }
+    const foi = await outras.avisar(alvo.dono.id, texto);
+    return foi
+      ? ` A ${alvo.deQuem} foi avisada.`
+      : ` MAS A ${alvo.deQuem} NÃO FOI AVISADA — o aviso não saiu. ` +
+          `Diga isso com todas as letras: alguém precisa avisar por fora.`;
+  }
+
+  handlers(
+    dono: DonoDoCompromisso,
+    agora: Date = new Date(),
+    outras?: OutrasAgendas,
+  ) {
+    const lista = (itens: AlvoDaAgenda[]) =>
+      itens
+        .map((c, i) => `${i + 1}. ${linhaDe(c, agora)}${naAgendaDe(c)}`)
+        .join(' | ');
 
     const naoAchei = (r: ResolucaoCompromisso, verbo: string): string => {
       if (r.status === 'AMBIGUO') {
@@ -155,7 +275,7 @@ export class CompromissosService {
         if (motivo !== 'OK') return { mensagem: naoServe(motivo) };
         const quando = interpretarInstante(quandoIso, DIAS_MAXIMOS)!;
 
-        const r = await this.resolver(dono, qual, agora);
+        const r = await this.resolver(dono, qual, agora, outras);
         if (r.status !== 'ACHOU') {
           return { mensagem: naoAchei(r, 'REMARQUEI') };
         }
@@ -175,9 +295,10 @@ export class CompromissosService {
         const cobrarEm =
           alvo.atendimentoId || !temComQuem ? null : cobranca;
 
+        // O DONO DA LINHA, e nao o de quem fala — ver `AlvoDaAgenda`.
         const ok = await this.repo.remarcar(
           alvo.id,
-          dono,
+          alvo.dono,
           quando,
           tocarEm,
           cobrarEm,
@@ -208,21 +329,28 @@ export class CompromissosService {
         }
 
         this.logger.log(`Compromisso ${alvo.id} remarcado.`);
+        const avisoRemarcado = await this.avisarADona(
+          alvo,
+          `A gestão remarcou: ${linhaDe({ ...alvo, quando }, agora)} — era ` +
+            `${quandoEmPalavras(alvo.quando, agora)}.`,
+          outras,
+        );
         return {
           mensagem:
-            `Remarcado: ${linhaDe({ ...alvo, quando }, agora)} — ` +
-            `era ${quandoEmPalavras(alvo.quando, agora)}.`,
+            `Remarcado${naAgendaDe(alvo)}: ${linhaDe({ ...alvo, quando }, agora)} — ` +
+            `era ${quandoEmPalavras(alvo.quando, agora)}.${avisoRemarcado}`,
         };
       },
 
       cancelarCompromisso: async ({ qual }: { qual: string }) => {
-        const r = await this.resolver(dono, qual, agora);
+        const r = await this.resolver(dono, qual, agora, outras);
         if (r.status !== 'ACHOU') {
           return { mensagem: naoAchei(r, 'CANCELEI') };
         }
         const alvo = r.compromisso;
 
-        const ok = await this.repo.cancelar(alvo.id, dono);
+        // O DONO DA LINHA, e nao o de quem fala — ver `AlvoDaAgenda`.
+        const ok = await this.repo.cancelar(alvo.id, alvo.dono);
         if (!ok) {
           return {
             mensagem: 'NÃO CANCELEI — esse compromisso não está mais aberto.',
@@ -256,7 +384,16 @@ export class CompromissosService {
         }
 
         this.logger.log(`Compromisso ${alvo.id} cancelado.`);
-        return { mensagem: `Cancelado: ${linhaDe(alvo, agora)}.` };
+        const avisoCancelado = await this.avisarADona(
+          alvo,
+          `A gestão cancelou: ${linhaDe(alvo, agora)}.`,
+          outras,
+        );
+        return {
+          mensagem:
+            `Cancelado${naAgendaDe(alvo)}: ${linhaDe(alvo, agora)}.` +
+            avisoCancelado,
+        };
       },
     };
   }
@@ -284,6 +421,11 @@ function naoServe(motivo: MotivoDoInstante): string {
 }
 
 /** Uma linha de lista, igual a que ela ouve na agenda. */
+/** " na agenda da Camila" — vazio quando a agenda e de quem fala. */
+function naAgendaDe(alvo: AlvoDaAgenda): string {
+  return alvo.deQuem ? ` na agenda da ${alvo.deQuem}` : '';
+}
+
 function linhaDe(c: CompromissoNaAgenda, agora: Date): string {
   const quem = nomeNaAgenda(c.comQuem);
   const lugar = c.lugar ? `, ${c.lugar}` : '';

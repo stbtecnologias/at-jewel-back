@@ -398,6 +398,42 @@ describe('a fronteira entre agenda e lembrete', () => {
       expect(daEquipe.description).toContain('consultar_agenda');
     });
 
+    /**
+     * ====================================================================
+     * A GESTAO DESMARCA NA AGENDA DA VENDEDORA — 10/12/2026.
+     *
+     * Ele marcou um telefonema para a Camila pelo canal da gestao, pediu
+     * para cancelar, e ouviu "por aqui eu so marco". A agente estava
+     * CERTA — nao havia caminho —, e o compromisso ficou na agenda de
+     * outra pessoa para tocar no dia seguinte.
+     *
+     * Agora as duas ferramentas alcancam a agenda das vendedoras que ela
+     * enxerga, e isso tem de estar escrito nos DOIS lugares que o modelo
+     * le: a descricao, na hora de escolher, e a persona, antes de comecar.
+     * Sem a persona ela continua recusando com confianca.
+     * ====================================================================
+     */
+    it('remarcar e cancelar dizem que alcançam a agenda das vendedoras', async () => {
+      for (const nome of ['remarcar_compromisso', 'cancelar_compromisso']) {
+        const tool = await achar(nome);
+
+        // A caixa alta e o estilo de enfase das descricoes: o que importa
+        // e a frase estar la.
+        expect(tool.description?.toLowerCase()).toContain(
+          'agenda das vendedoras',
+        );
+      }
+    });
+
+    it('a persona da gestão diz que ela desmarca na agenda da vendedora', () => {
+      const texto = ANASTASIA_GESTAO_SYSTEM.toLowerCase();
+
+      expect(texto).toContain('alcançam a sua agenda e a das vendedoras');
+      // A RECUSA QUE ELE OUVIU, proibida por escrito.
+      expect(texto).toContain('nunca diga que não consegue cancelar');
+      // E o aviso: ela recebeu quando foi marcado, e precisa saber que saiu.
+      expect(texto).toContain('a vendedora é avisada');
+    });
     it('remarcar e cancelar compromisso são declaradas quando há handler', async () => {
       const nomes = (await tools()).map((t) => t.name);
 

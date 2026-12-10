@@ -39,6 +39,11 @@ describe('a agenda de quem não vende', () => {
   let compromissos: { handlers: jest.Mock };
   let useCase: ProcessarMensagemGestaoUseCase;
 
+  let ferramentasDaGestao: {
+    montar: jest.Mock;
+    avisarVendedoraDaMudanca: jest.Mock;
+  };
+
   const ferramentasMontadas = () =>
     llm.chatComFerramentas.mock.calls[0][0] as Record<string, unknown>;
 
@@ -63,6 +68,10 @@ describe('a agenda de quem não vende', () => {
       }),
     };
     agenda = { daPessoa: jest.fn().mockResolvedValue([]) };
+    ferramentasDaGestao = {
+      montar: jest.fn(() => ({})),
+      avisarVendedoraDaMudanca: jest.fn().mockResolvedValue(true),
+    };
     compromissos = {
       handlers: jest.fn(() => ({
         remarcarCompromisso: jest.fn(),
@@ -71,7 +80,7 @@ describe('a agenda de quem não vende', () => {
     };
 
     useCase = new ProcessarMensagemGestaoUseCase(
-      { montar: jest.fn(() => ({})) } as never,
+      ferramentasDaGestao as never,
       { carregar: jest.fn(() => []), registrar: jest.fn() } as never,
       { possui: jest.fn().mockResolvedValue(true) } as never,
       { equipeDoUsuario: jest.fn().mockResolvedValue(null) } as never,
@@ -118,10 +127,11 @@ describe('a agenda de quem não vende', () => {
   it('o dono é o login de quem fala, e o canal é onde ela pediu', async () => {
     await useCase.execute(MSG);
 
-    expect(compromissos.handlers).toHaveBeenCalledWith({
-      tipo: 'USUARIO',
-      id: 'ad-1',
-    });
+    expect(compromissos.handlers).toHaveBeenCalledWith(
+      { tipo: 'USUARIO', id: 'ad-1' },
+      undefined,
+      { alcance: null, avisar: expect.any(Function) },
+    );
 
     const agendar = ferramentasMontadas().agendarContato as (p: {
       tipo: string;
@@ -171,5 +181,77 @@ describe('a agenda de quem não vende', () => {
       { tipo: 'USUARIO', id: 'ad-1' },
       'HOJE',
     );
+  });
+
+  /**
+   * =========================================================================
+   * A GESTAO DESMARCA NA AGENDA DA VENDEDORA — 10/12/2026.
+   *
+   * Decisao dele, depois do primeiro teste real: ele marcou um telefonema
+   * para a Camila, pediu para cancelar, e a agente respondeu — com razao —
+   * que por ali ela so marca. O compromisso ficou na agenda de outra pessoa
+   * para tocar no dia seguinte, e so saiu por SQL.
+   *
+   * O ALCANCE E O MESMO DA LEITURA, e isso e o que estes dois testes
+   * prendem: quem le a agenda das vendedoras passa a poder desmarcar nela, e
+   * nem uma vendedora a mais. A regra vive em `alcanceDaAgendaDe`, num lugar
+   * so — duas copias divergiriam na primeira mudanca, e a divergencia aqui
+   * seria a gestora cancelando o compromisso de quem ela nem enxerga.
+   * =========================================================================
+   */
+  it('o canal da gestão passa o alcance das vendedoras e o aviso', async () => {
+    await useCase.execute(MSG);
+
+    const [, , outras] = compromissos.handlers.mock.calls[0];
+    // `null` = todas as vendedoras: quem fala ve a loja (`analytics:read`).
+    expect(outras).toEqual({ alcance: null, avisar: expect.any(Function) });
+
+    // E o aviso vai para o lugar que tem o WhatsApp da vendedora.
+    await outras.avisar('vd-9', 'A gestão cancelou: telefonema.');
+    expect(ferramentasDaGestao.avisarVendedoraDaMudanca).toHaveBeenCalledWith(
+      'vd-9',
+      'A gestão cancelou: telefonema.',
+    );
+  });
+
+  /*
+   * A TRAVA DE 17/11 E 09/12, DE NOVO: sem ver a loja e sem equipe, o recorte
+   * nao existe — e recorte inexistente NAO e a loja inteira. Um
+   * GERENTE_VENDAS sem `equipe_id` desmarcaria na agenda de qualquer
+   * vendedora, com a resposta parecendo correta.
+   */
+  it('sem ver a loja e sem equipe, não alcança agenda de ninguém', async () => {
+    useCase = new ProcessarMensagemGestaoUseCase(
+      ferramentasDaGestao as never,
+      { carregar: jest.fn(() => []), registrar: jest.fn() } as never,
+      { possui: jest.fn().mockResolvedValue(false) } as never,
+      { equipeDoUsuario: jest.fn().mockResolvedValue(null) } as never,
+      {
+        paraPrompt: jest.fn().mockResolvedValue(''),
+        handlers: jest.fn(() => ({})),
+      } as never,
+      { handlers: jest.fn(() => ({})), adotar: jest.fn() } as never,
+      {
+        handlers: jest.fn(() => ({})),
+        paraPrompt: jest.fn().mockResolvedValue(''),
+      } as never,
+      llm as never,
+      { get: jest.fn(() => undefined) } as unknown as ConfigService,
+      { execute: jest.fn().mockResolvedValue(null) } as never,
+      {
+        guardar: jest.fn(),
+        guardarTexto: jest.fn(),
+        pegar: jest.fn(),
+        envelhecer: jest.fn(),
+      } as never,
+      marcar as never,
+      agenda as never,
+      compromissos as never,
+    );
+
+    await useCase.execute(MSG);
+
+    const [, , outras] = compromissos.handlers.mock.calls[0];
+    expect(outras.alcance).toEqual([]);
   });
 });

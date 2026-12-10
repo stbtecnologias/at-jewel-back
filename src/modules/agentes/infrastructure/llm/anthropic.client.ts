@@ -2648,14 +2648,14 @@ const AGENDAR_TOOL: Anthropic.Tool = {
 const REMARCAR_COMPROMISSO_TOOL: Anthropic.Tool = {
   name: 'remarcar_compromisso',
   description:
-    'Muda a hora de um compromisso que ja esta na agenda dela. Use para "adia a visita da Safira para sexta", "muda a Rosangela para as 16h", "o cliente pediu para remarcar". O compromisso NAO e duplicado: ele muda de hora, e o aviso muda com ele. Se mais de um casar com o que ela disse, a ferramenta devolve a lista — pergunte qual.',
+    'Muda a hora de um compromisso que ja esta na agenda dela. Use para "adia a visita da Safira para sexta", "muda a Rosangela para as 16h", "o cliente pediu para remarcar". O compromisso NAO e duplicado: ele muda de hora, e o aviso muda com ele. Se mais de um casar com o que ela disse, a ferramenta devolve a lista — pergunte qual. NO CANAL DA GESTAO ALCANCA TAMBEM A AGENDA DAS VENDEDORAS que ela enxerga: aponte pelo nome da vendedora ("remarca o da Camila para as 16h"), e a vendedora e avisada no WhatsApp dela. A resposta diz de quem era a agenda e se o aviso saiu — repasse as duas coisas.',
   input_schema: {
     type: 'object',
     properties: {
       qual: {
         type: 'string',
         description:
-          'Qual compromisso: um trecho do que ela disse ("o da Rosangela", "a visita na Safira") ou a POSICAO na lista de consultar_agenda ("2"). Prefira o trecho quando ela disse de quem se trata.',
+          'Qual compromisso: um trecho do que ela disse ("o da Rosangela", "a visita na Safira", "o da Camila" na gestao) ou a POSICAO na lista que acabou de sair ("2"). Prefira o trecho quando ela disse de quem se trata.',
       },
       quandoIso: {
         type: 'string',
@@ -2670,7 +2670,7 @@ const REMARCAR_COMPROMISSO_TOOL: Anthropic.Tool = {
 const CANCELAR_COMPROMISSO_TOOL: Anthropic.Tool = {
   name: 'cancelar_compromisso',
   description:
-    'Cancela um compromisso da agenda dela, e o aviso nao sai mais. Use para "desmarca a visita de quinta", "cancela o telefonema da Carla", "nao vou mais na Safira". Se mais de um casar, devolve a lista em vez de escolher — pergunte qual.',
+    'Cancela um compromisso da agenda dela, e o aviso nao sai mais. Use para "desmarca a visita de quinta", "cancela o telefonema da Carla", "nao vou mais na Safira". Se mais de um casar, devolve a lista em vez de escolher — pergunte qual. NO CANAL DA GESTAO ALCANCA TAMBEM A AGENDA DAS VENDEDORAS que ela enxerga: aponte pelo nome da vendedora ("cancela o da Camila"), e a vendedora e avisada no WhatsApp dela. A resposta diz de quem era a agenda e se o aviso saiu — repasse as duas coisas.',
   input_schema: {
     type: 'object',
     properties: {

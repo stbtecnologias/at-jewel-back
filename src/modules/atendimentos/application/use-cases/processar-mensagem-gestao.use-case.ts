@@ -14,7 +14,10 @@ import { LembretesService } from '../../../agentes/application/lembretes.service
 import { RecadoDaGestaoService } from '../../../agentes/application/recado-da-gestao.service';
 import { PermissionsService } from '../../../auth/application/permissions.service';
 import { EscopoVendasService } from '../../../vendas/application/escopo-vendas.service';
-import { FerramentasGestaoService } from '../ferramentas-gestao.service';
+import {
+  alcanceDaAgendaDe,
+  FerramentasGestaoService,
+} from '../ferramentas-gestao.service';
 import { MemoriaConversaService } from '../memoria-conversa.service';
 import {
   MontarArquivoUseCase,
@@ -251,6 +254,9 @@ export class ProcessarMensagemGestaoUseCase {
       // desculpa: ruim, mas e resposta.
       // ====================================================================
       const equipe = await this.escopo.equipeDoUsuario(msg.usuarioId);
+      // IÇADO PARA CA porque agora serve a duas perguntas: as ferramentas da
+      // loja e o alcance da agenda. Uma consulta, uma resposta.
+      const verLoja = await this.permissoes.possui(msg.role, 'analytics:read');
 
       // ==================================================================
       // A ADOCAO TAMBEM ACONTECE AQUI — e nao so na Helena.
@@ -339,7 +345,7 @@ export class ProcessarMensagemGestaoUseCase {
             // A chave liga a consulta de agora ao "manda em PDF" de daqui a
             // pouco. So existe no WhatsApp — ver `ContextoGestao`.
             chaveDaConversa: chave,
-            verLoja: await this.permissoes.possui(msg.role, 'analytics:read'),
+            verLoja,
             // A quantidade por peca e outra pergunta, com outra chave — a MESMA
             // que a API de produtos usa. Ver `ContextoGestao.verQuantidade`.
             verQuantidade: await this.permissoes.possui(
@@ -442,7 +448,20 @@ export class ProcessarMensagemGestaoUseCase {
               compromissos: this.compromissos,
             },
             { tipo: 'USUARIO', id: msg.usuarioId },
-            { canal: 'ANASTASIA', quemMarcou: 'GESTAO' },
+            {
+              canal: 'ANASTASIA',
+              quemMarcou: 'GESTAO',
+              // DESMARCAR ALCANCA O QUE LER ALCANCA — decisao dele em 10/12,
+              // depois de marcar um telefonema para a Camila e nao ter como
+              // cancelar. A regra e a MESMA da leitura, pela mesma funcao: a
+              // gestao alcanca todas as vendedoras, a gerente as da equipe
+              // dela, e sem recorte conhecido nao alcanca ninguem.
+              outrasAgendas: {
+                alcance: alcanceDaAgendaDe(verLoja, equipe),
+                avisar: (vendedoraId: string, texto: string) =>
+                  this.ferramentas.avisarVendedoraDaMudanca(vendedoraId, texto),
+              },
+            },
           ),
         });
 

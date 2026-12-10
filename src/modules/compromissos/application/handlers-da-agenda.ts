@@ -8,7 +8,10 @@ import type {
   CanalDoCompromisso,
   DonoDoCompromisso,
 } from '../domain/ports/repositories/compromissos-repository.port';
-import type { CompromissosService } from './compromissos.service';
+import type {
+  CompromissosService,
+  OutrasAgendas,
+} from './compromissos.service';
 import {
   nomeNaAgenda,
   rotuloDoTipo,
@@ -54,6 +57,14 @@ export interface ContextoDaAgenda {
   vendedoraId?: string | null;
   vendedoraCodigoErp?: string | null;
   quemMarcou?: 'VENDEDORA' | 'GESTAO';
+  /**
+   * AS AGENDAS QUE ESTE CANAL ALCANCA ALEM DA PROPRIA — 10/12/2026.
+   *
+   * Ausente no canal da Helena, e e assim que a vendedora continua remarcando
+   * e cancelando so o dela. No canal da gestao vem com o MESMO alcance da
+   * leitura (`alcanceDaAgendaDe`), mais o aviso para a dona da agenda.
+   */
+  outrasAgendas?: OutrasAgendas;
 }
 
 export function handlersDaAgenda(
@@ -161,6 +172,8 @@ export function handlersDaAgenda(
     agendarContato,
     // Remarcar e cancelar o que ELA marcou. O dono entra por closure no
     // serviço, como nos lembretes: não há campo "de quem".
-    ...deps.compromissos.handlers(dono),
+    // O `agora` fica no padrao do servico; o terceiro argumento e o que
+    // abre a agenda das vendedoras para a gestao.
+    ...deps.compromissos.handlers(dono, undefined, ctx.outrasAgendas),
   };
 }

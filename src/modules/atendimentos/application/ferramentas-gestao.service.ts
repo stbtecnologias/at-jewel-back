@@ -611,6 +611,27 @@ export interface ContextoGestao {
  * O QUE MUDA ENTRE AS PORTAS nao esta aqui: e o `graficos` (o WhatsApp nao
  * renderiza) e a memoria de conversa. Isso fica em quem chama.
  */
+/**
+ * QUEM ALCANCA A AGENDA DE QUEM — a regra, num lugar so.
+ *
+ * `null` = todas as vendedoras; `[]` = nenhuma; lista = essas. O porque esta
+ * escrito no bloco "O ALCANCE DA AGENDA — 09/12/2026", dentro do `montar`,
+ * que e onde a decisao foi tomada.
+ *
+ * VIROU FUNCAO EM 10/12/2026, quando a gestao passou a DESMARCAR na agenda
+ * das vendedoras: a pergunta "quem alcanca quem" passou a ser feita em dois
+ * lugares — na leitura, dentro do montar, e na escrita, no canal da gestao.
+ * Duas copias divergiriam na primeira mudanca, e a divergencia seria a
+ * gestora cancelando o compromisso de quem ela nem enxerga.
+ */
+export function alcanceDaAgendaDe(
+  verLoja: boolean,
+  equipe: string[] | null,
+): string[] | null {
+  const podeQuebrar = verLoja || equipe !== null;
+  return podeQuebrar ? equipe : [];
+}
+
 @Injectable()
 export class FerramentasGestaoService {
   private readonly logger = new Logger(FerramentasGestaoService.name);
@@ -684,6 +705,17 @@ export class FerramentasGestaoService {
    *   escopo deixou de ser o mesmo para toda a administracao: o papel
    *   GERENTE_VENDAS gerencia as vendedoras e nao ve o faturamento da loja.
    */
+  /**
+   * O AVISO PARA A VENDEDORA quando a gestao mexe no compromisso dela.
+   *
+   * PASSA POR AQUI porque o canal da gestao nao tem o WhatsApp: ele tem esta
+   * caixa de ferramentas, e ela tem o caminho do agendamento. Ver
+   * `CompromissosService.avisarADona`, que monta o texto e usa o retorno.
+   */
+  avisarVendedoraDaMudanca(vendedoraId: string, texto: string): Promise<boolean> {
+    return this.agendarGestao.avisarDaMudanca(vendedoraId, texto);
+  }
+
   montar(ctx: ContextoGestao = {}): FerramentasGestao {
     const {
       solicitante,
@@ -745,7 +777,7 @@ export class FerramentasGestaoService {
      * recebe lista vazia em vez da loja.
      * ==================================================================
      */
-    const alcanceDaAgenda: string[] | null = podeQuebrar ? equipe : [];
+    const alcanceDaAgenda = alcanceDaAgendaDe(verLoja, equipe);
 
     /** `null` e a loja; a lista e a equipe. Ver `vendedoras` no port. */
     const recorteDeVendedoras = verLoja ? null : equipe;

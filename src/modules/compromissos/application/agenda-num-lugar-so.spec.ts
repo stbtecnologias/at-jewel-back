@@ -101,10 +101,14 @@ describe('as quatro ferramentas da agenda num lugar só', () => {
 
   it('remarcar e cancelar continuam vindo do serviço, com o mesmo dono', () => {
     doLogin();
-    expect(compromissos.handlers).toHaveBeenCalledWith({
+    // O DONO E O PRIMEIRO ARGUMENTO, e e o de quem fala. Os outros dois
+    // chegaram em 10/12 (o 'agora' no padrao e o alcance das outras agendas,
+    // que neste contexto nao vem) — o dono nao mudou.
+    expect(compromissos.handlers.mock.calls[0][0]).toEqual({
       tipo: 'USUARIO',
       id: 'u1',
     });
+    expect(compromissos.handlers.mock.calls[0][2]).toBeUndefined();
   });
 
   /**

@@ -402,6 +402,43 @@ export class AgendarContatoGestaoUseCase {
    * decidido: a agenda continua valendo, o lembrete continua marcado, e quem
    * pediu recebe a frase dizendo que o aviso nao saiu.
    */
+  /**
+   * O AVISO DE QUE A GESTAO MEXEU NO COMPROMISSO DELA — 10/12/2026.
+   *
+   * MORA AQUI porque e aqui que o WhatsApp da vendedora e resolvido, e e o
+   * mesmo caminho do aviso de agendamento: numero interno OU corporativo (ver
+   * `destinoDaVendedora`), pela Elena.
+   *
+   * O TEXTO VEM MONTADO de quem chama — o `CompromissosService` monta a frase
+   * no servidor, como todas as outras. Aqui so sai.
+   *
+   * NAO LANCA, e devolve `false` quando nao saiu: quem pediu recebe a frase
+   * dizendo que a vendedora NAO foi avisada, e aí alguem avisa por fora. O
+   * cancelamento ja aconteceu — derrubar a resposta por causa do aviso faria
+   * a gestora achar que nada foi feito.
+   */
+  async avisarDaMudanca(vendedoraId: string, texto: string): Promise<boolean> {
+    try {
+      const vendedora = await this.vendedoras.buscarPorId(vendedoraId);
+      if (!vendedora?.ativo) return false;
+
+      const destino = destinoDaVendedora(vendedora);
+      if (!destino) return false;
+
+      const chatId = await this.whatsapp.resolverChatId(destino.numero);
+      if (!chatId) return false;
+
+      await this.whatsapp.enviarTexto(chatId, texto);
+      return true;
+    } catch (err) {
+      this.logger.warn(
+        `Aviso de mudanca na agenda da vendedora ${vendedoraId} nao saiu: ` +
+          `${err instanceof Error ? err.message : String(err)}`,
+      );
+      return false;
+    }
+  }
+
   private async avisar(dados: {
     paraOndeFalar: DestinoDaVendedora;
     vendedoraId: string;
