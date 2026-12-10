@@ -108,3 +108,24 @@ export function quandoEmPalavras(d: Date, agora: Date = new Date()): string {
   }
   return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${hora}`;
 }
+
+/**
+ * "11/12, 10:00" — data e hora curtas, no fuso da loja.
+ *
+ * MORAVA NO `ferramentas-gestao.service.ts` e subiu para ca em 10/12/2026: a
+ * agenda passou a ser montada tambem do lado de `compromissos`, e importar
+ * daquele arquivo fecharia um ciclo — ele importa de `compromissos`.
+ *
+ * DIFERENTE DO `quandoEmPalavras` de proposito: aquele escolhe a forma pela
+ * distancia ("hoje as 15:00"), este e sempre a data seca. Quem mostra AGENDA
+ * usa este, porque a lista tem dias diferentes na mesma resposta.
+ */
+export function formatarQuando(d: Date): string {
+  return d.toLocaleString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}

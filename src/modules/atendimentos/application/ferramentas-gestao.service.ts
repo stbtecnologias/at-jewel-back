@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { formatarQuando } from '../../../shared/tempo/instante';
 import {
   REFERENCIA_ROTULO,
   REFERENCIA_TERMO,
@@ -5120,16 +5121,6 @@ function saldoEmPalavras(estoque: number, verQuantidade: boolean): string {
 /** "Maria Eduarda Lima" -> "Maria". Nome inteiro na frase soa a formulario. */
 function primeiroNome(nome: string): string {
   return nome.trim().split(/\s+/)[0];
-}
-
-export function formatarQuando(d: Date): string {
-  return d.toLocaleString('pt-BR', {
-    timeZone: 'America/Sao_Paulo',
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 /**
