@@ -311,4 +311,115 @@ describe('DispararCompromissosUseCase', () => {
       expect(texto.toLowerCase()).not.toContain('anoto');
     });
   });
+  /**
+   * =========================================================================
+   * A REDE DO OUTRO LADO — 10/12/2026.
+   *
+   * O canal HELENA ja cai no login quando nao alcanca a vendedora. O caminho
+   * inverso nao tinha rede: dono com login, canal ANASTASIA, telefone fora do
+   * cadastro — e o toque so adiava, para sempre.
+   *
+   * QUEM FALA NO CANAL DA ANASTASIA SEMPRE TEM TELEFONE: e por ele que ela e
+   * reconhecida (`BuscarAdminPorTelefoneUseCase`, por `telefone_hash`). Entao
+   * isto nao cobre o cadastro incompleto — cobre o cadastro que MUDA entre
+   * marcar e tocar: telefone apagado ou trocado depois de o compromisso
+   * existir.
+   *
+   * O AGENTE MUDA COM O DESTINO, e nao com o canal: o numero da vendedora e
+   * atendido pela Elena, e mandar por ela e melhor do que silencio. E a mesma
+   * troca que o caminho HELENA -> login ja faz na direcao oposta.
+   * =========================================================================
+   */
+  describe('a rede do outro lado', () => {
+    it('login sem telefone cai na vendedora vinculada, quando houver', async () => {
+      compromissos.aTocar.mockResolvedValue([
+        vencido({ dono: { tipo: 'USUARIO', id: 'u-1' }, canal: 'ANASTASIA' }),
+      ]);
+      admins.findById.mockResolvedValue({
+        id: 'u-1',
+        ativo: true,
+        telefone: null,
+      });
+      vendedoras.buscarPorAdminUserId.mockResolvedValue({
+        id: 'vd-9',
+        nome: 'Nathalia',
+        ativo: true,
+        whatsappExterno: '5585944440000',
+        whatsappInterno: null,
+      });
+      whatsapp.resolverChatId.mockResolvedValue('5585944440000@c.us');
+
+      const r = await uc.execute(AGORA);
+
+      expect(r.tocados).toBe(1);
+      const [chatId, , agente] = whatsapp.enviarTexto.mock.calls[0];
+      expect(chatId).toBe('5585944440000@c.us');
+      expect(agente).toBe('ELENA');
+      expect(compromissos.marcarTocado).toHaveBeenCalledWith('k1');
+    });
+
+    /* Sem telefone e sem o outro chapeu: ADIADO, que e o que pode mudar
+     * sozinho quando o telefone voltar ao cadastro. Nao PERDIDO. */
+    it('sem telefone e sem vendedora alcançável, adia em vez de perder', async () => {
+      compromissos.aTocar.mockResolvedValue([
+        vencido({ dono: { tipo: 'USUARIO', id: 'u-1' }, canal: 'ANASTASIA' }),
+      ]);
+      admins.findById.mockResolvedValue({
+        id: 'u-1',
+        ativo: true,
+        telefone: null,
+      });
+      vendedoras.buscarPorAdminUserId.mockResolvedValue(null);
+
+      const r = await uc.execute(AGORA);
+
+      expect(r.tocados).toBe(0);
+      expect(whatsapp.enviarTexto).not.toHaveBeenCalled();
+      expect(compromissos.marcarTocado).not.toHaveBeenCalled();
+      expect(compromissos.fechar).not.toHaveBeenCalled();
+    });
+
+    /* A vendedora desativada nao vale como rede: o destino dela nao existe. */
+    it('vendedora vinculada desativada não serve de rede', async () => {
+      compromissos.aTocar.mockResolvedValue([
+        vencido({ dono: { tipo: 'USUARIO', id: 'u-1' }, canal: 'ANASTASIA' }),
+      ]);
+      admins.findById.mockResolvedValue({
+        id: 'u-1',
+        ativo: true,
+        telefone: null,
+      });
+      vendedoras.buscarPorAdminUserId.mockResolvedValue({
+        id: 'vd-9',
+        nome: 'Nathalia',
+        ativo: false,
+        whatsappExterno: '5585944440000',
+        whatsappInterno: null,
+      });
+
+      const r = await uc.execute(AGORA);
+
+      expect(r.tocados).toBe(0);
+      expect(whatsapp.enviarTexto).not.toHaveBeenCalled();
+    });
+
+    /* A ORDEM DO DESLIGADO NAO MUDA: pessoa desativada nao ganha caminho
+     * novo. O compromisso dela e PERDIDO, e a vendedora nem e consultada. */
+    it('login desativado continua sendo perdido, e não cai na vendedora', async () => {
+      compromissos.aTocar.mockResolvedValue([
+        vencido({ dono: { tipo: 'USUARIO', id: 'u-1' }, canal: 'ANASTASIA' }),
+      ]);
+      admins.findById.mockResolvedValue({
+        id: 'u-1',
+        ativo: false,
+        telefone: null,
+      });
+
+      await uc.execute(AGORA);
+
+      expect(compromissos.fechar).toHaveBeenCalledWith('k1', 'PERDIDO');
+      expect(vendedoras.buscarPorAdminUserId).not.toHaveBeenCalled();
+      expect(whatsapp.enviarTexto).not.toHaveBeenCalled();
+    });
+  });
 });

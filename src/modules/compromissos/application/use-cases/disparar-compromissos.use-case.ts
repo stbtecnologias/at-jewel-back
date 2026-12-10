@@ -272,6 +272,31 @@ export class DispararCompromissosUseCase {
       return 'DESLIGADO';
     }
     if (!usuario?.telefone) {
+      // A REDE DO OUTRO LADO — 10/12/2026. O caminho HELENA -> login existe
+      // desde 08/12; este e o inverso, e e para o cadastro que MUDA entre
+      // marcar e tocar: quem fala no canal da Anastasia sempre tem telefone
+      // (e por ele que ela e reconhecida, por `telefone_hash`), entao chegar
+      // aqui significa telefone apagado ou trocado depois de o compromisso
+      // existir. Adiar para sempre perderia o aviso de quem a casa alcanca
+      // todo dia pelo outro chapeu.
+      //
+      // O AGENTE MUDA COM O DESTINO, e nao com o canal: o numero da vendedora
+      // e atendido pela Elena. Mandar por ela e melhor do que silencio — a
+      // mesma troca que o caminho HELENA -> login ja faz ao contrario.
+      //
+      // SO QUANDO O CANAL NAO E HELENA: por ele a vendedora ja foi procurada
+      // la em cima, e repetir a consulta seria uma ida ao banco de graca.
+      if (canal !== 'HELENA') {
+        const vinculada = await this.vendedoras.buscarPorAdminUserId(dono.id);
+        const rede = vinculada?.ativo ? destinoDaVendedora(vinculada) : null;
+        if (rede) {
+          this.logger.warn(
+            `Compromisso ${id}: o dono nao tem telefone — caindo na vendedora vinculada.`,
+          );
+          return { telefone: rede.numero, agente: 'ELENA' };
+        }
+      }
+
       this.logger.warn(
         `Compromisso ${id}: o dono nao tem telefone cadastrado.`,
       );
