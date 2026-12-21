@@ -6,6 +6,7 @@ import type {
   AtualizarMetaData,
   FiltroMeta,
   IMetaRepository,
+  MetaComNome,
 } from '../../../../domain/ports/repositories/meta-repository.port';
 import { MetaOrmEntity } from '../entities/meta.orm-entity';
 import {
@@ -26,13 +27,60 @@ export class MetaRepository implements IMetaRepository {
     return this.toDomain(saved);
   }
 
-  async listar(filtro: FiltroMeta): Promise<Meta[]> {
+  /**
+   * A LISTA LEVA O NOME DA VENDEDORA JUNTO — 21/12/2026.
+   *
+   * Tres cartoes iguais na tela, dois com o mesmo alvo e o mesmo prazo, e
+   * nenhum jeito de saber de quem era qual: *"as metas eu nao sei de quem
+   * sao"*. O dono sempre esteve certo no banco — faltava a traducao.
+   *
+   * SAO DUAS CONSULTAS, e nao um join: a primeira segue sendo o `find` de
+   * sempre, para que `toDomain` continue cuidando dos tipos (o `valor_alvo`
+   * volta do Postgres como texto), e a segunda busca TODOS os nomes de uma
+   * vez. Uma por cartao faria desta tela mais um N+1.
+   */
+  async listar(filtro: FiltroMeta): Promise<MetaComNome[]> {
     const where: FindOptionsWhere<MetaOrmEntity> = {};
     if (filtro.tipo !== undefined) where.tipo = filtro.tipo;
     if (filtro.referenciaId !== undefined) where.referenciaId = filtro.referenciaId;
 
     const rows = await this.repo.find({ where, order: { prazo: 'ASC' } });
-    return rows.map((r) => this.toDomain(r));
+    const nomes = await this.nomesDasVendedoras(rows);
+
+    return rows.map((r) => ({
+      ...this.toDomain(r),
+      // Ausente no mapa = vendedora que nao existe mais. Fica `null`, e a meta
+      // continua na lista: o alvo e o progresso dela nao dependem do rotulo.
+      referenciaNome:
+        r.tipo === 'POR_VENDEDORA' && r.referenciaId
+          ? (nomes.get(r.referenciaId) ?? null)
+          : null,
+    }));
+  }
+
+  /**
+   * Os nomes das vendedoras apontadas por estas metas, numa consulta so.
+   *
+   * Sem nenhuma meta de vendedora a consulta nem acontece — o caso comum de
+   * uma casa que so tem meta global.
+   */
+  private async nomesDasVendedoras(
+    rows: MetaOrmEntity[],
+  ): Promise<Map<string, string>> {
+    const ids = [
+      ...new Set(
+        rows
+          .filter((r) => r.tipo === 'POR_VENDEDORA' && r.referenciaId)
+          .map((r) => r.referenciaId as string),
+      ),
+    ];
+    if (ids.length === 0) return new Map();
+
+    const achadas = await this.repo.manager.query<
+      { id: string; nome: string }[]
+    >(`SELECT id, nome FROM vendedoras WHERE id = ANY($1::uuid[])`, [ids]);
+
+    return new Map(achadas.map((v) => [v.id, v.nome]));
   }
 
   async buscarPorId(id: string): Promise<Meta | null> {
