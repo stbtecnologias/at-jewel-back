@@ -176,6 +176,11 @@ const MANIFESTO = {
   // o verify com a invariante AUSENTE, e e dela que o codigo depende sem
   // conferir: havendo atendimento, a cobranca e a dele, e so existe UMA.
   '83_compromissos.sql':                     { tipo: 'constraint', alvo: 'ck_compromissos_cobranca_nao_duplica' },
+  // 84 acrescenta QUATRO colunas em duas tabelas. O marcador e a do ITEM, e
+  // nao a do cabecalho, porque ela tambem prova a ESCALA: desconto por unidade
+  // com seis casas, como o valor_unitario da 82. Cabecalho sem item nao
+  // acontece nesta migracao — as duas tabelas mudam no mesmo ALTER corrido.
+  '84_movimentacoes_desconto.sql':           { tipo: 'consulta', alvo: "SELECT 1 FROM information_schema.columns WHERE table_name = 'movimentacoes_itens' AND column_name = 'valor_unitario_sem_desconto' AND numeric_scale = 6" },
 };
 
 // ---------------------------------------------------------------------------

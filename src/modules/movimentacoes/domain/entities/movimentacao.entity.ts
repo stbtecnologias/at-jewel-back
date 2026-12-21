@@ -56,6 +56,15 @@ export interface MovimentacaoProps {
   vendedoraIdErp?: string | null;
 
   valor: number;
+  /**
+   * O DESCONTO DO DOCUMENTO — 18/12/2026, quando o ERP passou a mandar.
+   *
+   * `valor` continua sendo o LIQUIDO; estes dois ACRESCENTAM o bruto e o
+   * desconto, que ate aqui nao existiam em lugar nenhum. Nulo quer dizer "o
+   * documento chegou antes desta mudanca", e nao "desconto zero".
+   */
+  descontoValor?: number | null;
+  valorSemDesconto?: number | null;
   entrada?: boolean;
   saida?: boolean;
   ativo?: boolean;
@@ -95,6 +104,8 @@ export class Movimentacao {
   readonly vendedoraIdErp: string | null;
 
   readonly valor: number;
+  readonly descontoValor: number | null;
+  readonly valorSemDesconto: number | null;
   readonly entrada: boolean;
   readonly saida: boolean;
   readonly ativo: boolean;
@@ -133,6 +144,8 @@ export class Movimentacao {
     this.vendedoraIdErp = props.vendedoraIdErp ?? null;
 
     this.valor = props.valor;
+    this.descontoValor = props.descontoValor ?? null;
+    this.valorSemDesconto = props.valorSemDesconto ?? null;
     this.entrada = props.entrada ?? false;
     this.saida = props.saida ?? false;
     this.ativo = props.ativo ?? true;
@@ -255,6 +268,10 @@ export class Movimentacao {
       clienteId: this.clienteId,
       vendedoraId: this.vendedoraId,
       valor: this.valor,
+      // SAEM MESMO NULOS — o integrador confere a resposta contra o que
+      // mandou, e campo ausente parece campo ignorado.
+      descontoValor: this.descontoValor,
+      valorSemDesconto: this.valorSemDesconto,
       entrada: this.entrada,
       saida: this.saida,
       ativo: this.ativo,

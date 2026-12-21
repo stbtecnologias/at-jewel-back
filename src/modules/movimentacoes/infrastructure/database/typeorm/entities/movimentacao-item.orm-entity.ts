@@ -49,6 +49,26 @@ export class MovimentacaoItemOrmEntity {
   @Column({ name: 'valor_unitario', type: 'decimal', precision: 19, scale: 6 })
   valorUnitario: string;
 
+  // O DESCONTO POR UNIDADE — migracao 84, 18/12/2026. NULO quer dizer "esta
+  // linha chegou antes desta mudanca", e nao "desconto zero".
+  @Column({
+    name: 'desconto_valor',
+    type: 'decimal',
+    precision: 19,
+    scale: 6,
+    nullable: true,
+  })
+  descontoValor: string | null;
+
+  @Column({
+    name: 'valor_unitario_sem_desconto',
+    type: 'decimal',
+    precision: 19,
+    scale: 6,
+    nullable: true,
+  })
+  valorUnitarioSemDesconto: string | null;
+
   @Column({ type: 'boolean', default: true })
   ativo: boolean;
 

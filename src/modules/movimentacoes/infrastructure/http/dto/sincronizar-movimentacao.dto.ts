@@ -194,6 +194,34 @@ export class SincronizarMovimentacaoDto {
   @Max(VALOR_MAXIMO)
   valor: number;
 
+  /**
+   * ========================================================================
+   * O DESCONTO DO DOCUMENTO — 18/12/2026.
+   *
+   * A migração 46 dizia "o ERP não manda campo de desconto separado". Ele
+   * passou a mandar, e as contas fecham nos dois níveis
+   * (64.280 − 6.428 = 57.852 = `valor`).
+   *
+   * `valor` CONTINUA SENDO O LÍQUIDO. Isto aqui só ACRESCENTA o que não
+   * existia — nenhuma leitura de receita, meta ou ranking muda de número.
+   *
+   * A GRAFIA É A DA CASA, e só ela. Ver o bloco em `MovimentacaoItemDto`: a
+   * regra é a mesma, e lá está escrita por extenso, com o que acontece se o
+   * integrador mandar a grafia antiga.
+   * ========================================================================
+   */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(-VALOR_MAXIMO)
+  @Max(VALOR_MAXIMO)
+  descontoValor?: number;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(-VALOR_MAXIMO)
+  @Max(VALOR_MAXIMO)
+  valorSemDesconto?: number;
+
   @IsOptional()
   @Transform(({ value }) => booleanoEntrada(value))
   @IsBoolean()

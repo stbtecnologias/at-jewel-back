@@ -175,6 +175,16 @@ export class MovimentacaoRepository implements IMovimentacaoRepository {
       vendedoraId: m.vendedoraId,
       vendedoraIdErp: m.vendedoraIdErp,
       valor: m.valor.toFixed(2),
+      // DUAS CASAS, a escala da coluna. Nulo PERMANECE nulo: `?? null` e nao
+      // `?? 0` — zero de desconto e uma medida, ausencia nao e.
+      descontoValor:
+        m.descontoValor === null || m.descontoValor === undefined
+          ? null
+          : m.descontoValor.toFixed(2),
+      valorSemDesconto:
+        m.valorSemDesconto === null || m.valorSemDesconto === undefined
+          ? null
+          : m.valorSemDesconto.toFixed(2),
       entrada: m.entrada,
       saida: m.saida,
       ativo: m.ativo,
@@ -204,6 +214,17 @@ export class MovimentacaoRepository implements IMovimentacaoRepository {
       // guarda.
       // ====================================================================
       valorUnitario: i.valorUnitario.toFixed(6),
+      // Mesma escala do unitario — o desconto do item tambem vem com seis
+      // casas, e e POR UNIDADE. Nulo PERMANECE nulo.
+      descontoValor:
+        i.descontoValor === null || i.descontoValor === undefined
+          ? null
+          : i.descontoValor.toFixed(6),
+      valorUnitarioSemDesconto:
+        i.valorUnitarioSemDesconto === null ||
+        i.valorUnitarioSemDesconto === undefined
+          ? null
+          : i.valorUnitarioSemDesconto.toFixed(6),
       ativo: i.ativo,
     };
   }
@@ -251,6 +272,10 @@ export class MovimentacaoRepository implements IMovimentacaoRepository {
       vendedoraIdErp: m.vendedoraIdErp,
       // DECIMAL volta do driver como texto, para nao perder precisao.
       valor: Number(m.valor),
+      // Nulo atravessa como nulo — `Number(null)` seria 0, e 0 aqui MENTE.
+      descontoValor: m.descontoValor === null ? null : Number(m.descontoValor),
+      valorSemDesconto:
+        m.valorSemDesconto === null ? null : Number(m.valorSemDesconto),
       entrada: m.entrada,
       saida: m.saida,
       ativo: m.ativo,
@@ -268,6 +293,12 @@ export class MovimentacaoRepository implements IMovimentacaoRepository {
             produtoIdErp: i.produtoIdErp,
             quantidade: Number(i.quantidade),
             valorUnitario: Number(i.valorUnitario),
+            descontoValor:
+              i.descontoValor === null ? null : Number(i.descontoValor),
+            valorUnitarioSemDesconto:
+              i.valorUnitarioSemDesconto === null
+                ? null
+                : Number(i.valorUnitarioSemDesconto),
             ativo: i.ativo,
           }),
         )

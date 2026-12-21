@@ -90,6 +90,47 @@ export class MovimentacaoItemDto {
   @Max(VALOR_MAXIMO)
   valorUnitario: number;
 
+  /**
+   * ========================================================================
+   * O DESCONTO DA LINHA, E ELE É POR UNIDADE — 18/12/2026.
+   *
+   * Até aqui a premissa era que o ERP não mandava desconto (migração 46). Ele
+   * manda, e o `valorUnitario` continua sendo o LÍQUIDO — nada do que a casa
+   * lê hoje muda de sentido.
+   *
+   * POR UNIDADE, E A CONTA PROVA: no item 2 do payload de 18/12,
+   * 17.030 − 15.327 = 1.703 com quantidade DOIS. O desconto da linha é 3.406.
+   * Por isso o nosso nome é `valorUnitarioSemDesconto`, e não "valor do item".
+   *
+   * ------------------------------------------------------------------------
+   * A GRAFIA É A DA CASA — decisão do Lucas em 18/12/2026.
+   *
+   * O primeiro envio do integrador veio grudado e minúsculo no meio de um
+   * payload camelCase: `descontovalor` e `valorUnitariosemdesconto`. Por um
+   * dia a API aceitou as duas grafias, para não depender da ordem em que as
+   * duas pontas mudassem. ELE PADRONIZOU, e a grafia dele saiu daqui: o nome
+   * do campo é um só, igual a todos os vizinhos deste arquivo.
+   *
+   * O QUE ACONTECE SE A GRAFIA ANTIGA VOLTAR: `forbidNonWhitelisted` recusa o
+   * documento INTEIRO com 400 — não é o desconto que se perde, é a
+   * movimentação que não entra. O custo é alto de propósito; o barato seria
+   * aceitar tudo e descobrir meses depois que metade dos documentos entrou
+   * sem desconto, em silêncio. Se um dia voltar a 400 por isto, a resposta é
+   * corrigir o envio, não reabrir a porta aqui.
+   * ========================================================================
+   */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 6 })
+  @Min(-VALOR_MAXIMO)
+  @Max(VALOR_MAXIMO)
+  descontoValor?: number;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 6 })
+  @Min(-VALOR_MAXIMO)
+  @Max(VALOR_MAXIMO)
+  valorUnitarioSemDesconto?: number;
+
   @IsOptional()
   @Transform(({ value }) => booleanoEntrada(value))
   @IsBoolean()

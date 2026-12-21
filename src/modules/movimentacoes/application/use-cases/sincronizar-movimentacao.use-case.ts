@@ -22,6 +22,9 @@ export interface ItemMovimentacaoInput {
   idProduto?: string | null;
   quantidade: number;
   valorUnitario: number;
+  /** Desconto POR UNIDADE — ver `MovimentacaoItem`. */
+  descontoValor?: number | null;
+  valorUnitarioSemDesconto?: number | null;
   ativo?: boolean;
 }
 
@@ -59,6 +62,9 @@ export interface SincronizarMovimentacaoInput {
   idEntidadeOrigem?: string | null;
   idEntidadeDestino?: string | null;
   valor: number;
+  /** O desconto do documento; `valor` segue sendo o líquido. */
+  descontoValor?: number | null;
+  valorSemDesconto?: number | null;
   entrada?: boolean;
   saida?: boolean;
   ativo?: boolean;
@@ -188,6 +194,8 @@ export class SincronizarMovimentacaoUseCase {
           produtoIdErp: produto.idErp,
           quantidade: i.quantidade,
           valorUnitario: i.valorUnitario,
+          descontoValor: i.descontoValor ?? null,
+          valorUnitarioSemDesconto: i.valorUnitarioSemDesconto ?? null,
           ativo: i.ativo ?? true,
         });
       }),
@@ -233,6 +241,8 @@ export class SincronizarMovimentacaoUseCase {
       vendedoraId: vendedora.id,
       vendedoraIdErp: vendedora.idErp,
       valor: input.valor,
+      descontoValor: input.descontoValor ?? null,
+      valorSemDesconto: input.valorSemDesconto ?? null,
       entrada,
       saida,
       ativo: input.ativo ?? true,

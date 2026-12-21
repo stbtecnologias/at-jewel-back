@@ -110,6 +110,27 @@ export class MovimentacaoOrmEntity {
   @Column({ type: 'decimal', precision: 15, scale: 2 })
   valor: string;
 
+  // O DESCONTO DO DOCUMENTO — migracao 84, 18/12/2026. `valor` continua sendo
+  // o LIQUIDO; estas duas so acrescentam o que o ERP passou a mandar.
+  // NULO quer dizer "este documento chegou antes desta mudanca".
+  @Column({
+    name: 'desconto_valor',
+    type: 'decimal',
+    precision: 15,
+    scale: 2,
+    nullable: true,
+  })
+  descontoValor: string | null;
+
+  @Column({
+    name: 'valor_sem_desconto',
+    type: 'decimal',
+    precision: 15,
+    scale: 2,
+    nullable: true,
+  })
+  valorSemDesconto: string | null;
+
   @Column({ type: 'boolean', default: false })
   entrada: boolean;
 
