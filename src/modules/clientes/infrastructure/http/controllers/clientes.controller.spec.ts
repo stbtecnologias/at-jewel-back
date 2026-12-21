@@ -56,6 +56,7 @@ function montar(opcoes: { mascarar: boolean; restrito?: string }) {
     { execute: jest.fn() } as never, // distribuicaoTiers
     { execute: jest.fn() } as never, // atualizarCadastro
     { execute: jest.fn() } as never, // remover
+    { execute: jest.fn() } as never, // sincronizarEventos
   );
 
   return { controller, escopo };

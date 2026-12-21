@@ -181,6 +181,11 @@ const MANIFESTO = {
   // com seis casas, como o valor_unitario da 82. Cabecalho sem item nao
   // acontece nesta migracao — as duas tabelas mudam no mesmo ALTER corrido.
   '84_movimentacoes_desconto.sql':           { tipo: 'consulta', alvo: "SELECT 1 FROM information_schema.columns WHERE table_name = 'movimentacoes_itens' AND column_name = 'valor_unitario_sem_desconto' AND numeric_scale = 6" },
+  // 85 cria UMA tabela. O marcador e a UNIQUE e nao a tabela, porque e ela
+  // que faz o upsert funcionar: tabela sem a restricao aceitaria dois
+  // aniversarios do mesmo cliente, e o reenvio viraria duplicata em vez de
+  // substituicao. A tabela existir nao prova isso; a constraint prova.
+  '85_clientes_eventos.sql':                 { tipo: 'constraint', alvo: 'uq_clientes_eventos_tipo' },
 };
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-import { dataDoErp } from './data-do-erp';
+import { dataDoErp, ehZeroDoDelphi } from './data-do-erp';
 
 describe('dataDoErp', () => {
   describe('data sem fuso — o formato que o Safira manda', () => {
@@ -75,5 +75,55 @@ describe('dataDoErp', () => {
       expect(d).toBeInstanceOf(Date);
       expect(Number.isNaN(d?.getTime())).toBe(false);
     });
+  });
+});
+
+/**
+ * O ZERO DO DELPHI, RECONHECIDO — 21/12/2026.
+ *
+ * ==========================================================================
+ * O `dataDoErp` CONVERTE o zero, e isso esta certo: o contrato dele e nao
+ * explodir, e o teste logo acima diz isso com todas as letras. Quem precisa
+ * do SIGNIFICADO — "isto quer dizer que nao ha data" — precisa de outra
+ * pergunta, e ela nasce aqui.
+ *
+ * Achado ao implementar as datas do cliente (RF20): o desenho supunha que o
+ * `dataDoErp` ja devolvia null para o zero. Nao devolvia, e mudar isso
+ * quebraria o contrato de quem ja usa.
+ *
+ * Por que importa: gravado como data de verdade, '1899-12-30' vira uma
+ * cliente que faz aniversario em 1899 — e um dia a agente fala disso com ela.
+ * ==========================================================================
+ */
+describe('ehZeroDoDelphi', () => {
+  it('reconhece o zero nas formas em que o Safira manda', () => {
+    expect(ehZeroDoDelphi('1899-12-30')).toBe(true);
+    expect(ehZeroDoDelphi('1899-12-30T00:00:00')).toBe(true);
+    expect(ehZeroDoDelphi('  1899-12-30  ')).toBe(true);
+  });
+
+  /*
+   * O CAMINHO REAL: o texto do Safira passou pelo `dataDoErp` e virou Date.
+   *
+   * Nao use offset explicito aqui para montar o caso. Em 1899 Sao Paulo ainda
+   * estava no horario LOCAL MEDIO (-03:06:28), entao '-03:00' cai no dia 29 e
+   * a resposta correta passa a ser false. O par e este: o que o `dataDoErp`
+   * produz a partir do texto do ERP.
+   */
+  it('reconhece o zero quando ja virou Date', () => {
+    expect(ehZeroDoDelphi(dataDoErp('1899-12-30T00:00:00'))).toBe(true);
+  });
+
+  /* DATA DE VERDADE NAO PODE SER CONFUNDIDA — nem a vizinha. */
+  it('nao marca data de verdade', () => {
+    expect(ehZeroDoDelphi('1985-03-14')).toBe(false);
+    expect(ehZeroDoDelphi('1899-12-31')).toBe(false);
+    expect(ehZeroDoDelphi('2026-12-21T10:00:00')).toBe(false);
+  });
+
+  it('ausencia nao e o zero — e ausencia', () => {
+    expect(ehZeroDoDelphi(null)).toBe(false);
+    expect(ehZeroDoDelphi(undefined)).toBe(false);
+    expect(ehZeroDoDelphi('')).toBe(false);
   });
 });

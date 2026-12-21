@@ -132,3 +132,50 @@ export function dataDoErp(
 
   return new Date(tentativa - desloc2 * 60_000);
 }
+
+/** O dia que o Delphi usa como "sem data". */
+const ZERO_DO_DELPHI = '1899-12-30';
+
+/**
+ * ESTE VALOR QUER DIZER "NAO HA DATA"? — 21/12/2026.
+ *
+ * ==========================================================================
+ * O `dataDoErp` CONVERTE o zero do Delphi, e isso esta certo: o contrato dele
+ * e ler o que vier sem explodir, e o teste dele diz isso desde sempre. O que
+ * faltava era a outra pergunta — o SIGNIFICADO.
+ *
+ * '1899-12-30' chega do Safira no lugar de uma data que nao existe. A
+ * migracao 46 mediu: e o valor de `atualizadoem` em 100% das linhas de
+ * movimentacao. Quem INGERE precisa descartar; quem so converte, nao.
+ *
+ * Nasceu ao implementar as datas do cliente (RF20), onde a confusao e cara:
+ * gravado como data de verdade, o zero vira uma cliente que faz aniversario
+ * em 1899 — e um dia a agente fala disso com ela.
+ * ==========================================================================
+ *
+ * AUSENCIA NAO E O ZERO. `null`, `undefined` e string vazia respondem false:
+ * nao ter data e diferente de o ERP ter dito que nao ha data, e quem chama
+ * trata os dois com o mesmo `if` se quiser.
+ */
+export function ehZeroDoDelphi(
+  valor: string | Date | null | undefined,
+  fuso: string = FUSO_DA_LOJA,
+): boolean {
+  if (valor === null || valor === undefined) return false;
+
+  if (valor instanceof Date) {
+    if (Number.isNaN(valor.getTime())) return false;
+    // Pelo DIA no fuso da loja, e nao pelo instante: o zero chega como hora de
+    // parede, e em 1899 Sao Paulo ainda estava no horario local medio.
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: fuso,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    return fmt.format(valor) === ZERO_DO_DELPHI;
+  }
+
+  // O dia basta: '1899-12-30' e '1899-12-30T00:00:00' sao o mesmo recado.
+  return valor.trim().slice(0, 10) === ZERO_DO_DELPHI;
+}

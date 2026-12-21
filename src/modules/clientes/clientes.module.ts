@@ -14,19 +14,27 @@ import { DistribuicaoTiersUseCase } from './application/use-cases/distribuicao-t
 import { ListarClientesUseCase } from './application/use-cases/listar-clientes.use-case';
 import { ListarClientesMonitoramentoSlaUseCase } from './application/use-cases/listar-clientes-monitoramento-sla.use-case';
 import { RemoverClienteUseCase } from './application/use-cases/remover-cliente.use-case';
+import { SincronizarEventosClienteUseCase } from './application/use-cases/sincronizar-eventos-cliente.use-case';
 import {
+  CLIENTE_EVENTO_REPOSITORY,
   CLIENTE_PERFIL_REPOSITORY,
   CLIENTE_REPOSITORY,
 } from './domain/ports/injection-tokens';
 import { ClienteOrmEntity } from './infrastructure/database/typeorm/entities/cliente.orm-entity';
 import { ClientePerfilOrmEntity } from './infrastructure/database/typeorm/entities/cliente-perfil.orm-entity';
+import { ClienteEventoOrmEntity } from './infrastructure/database/typeorm/entities/cliente-evento.orm-entity';
 import { ClienteRepository } from './infrastructure/database/typeorm/repositories/cliente.repository';
 import { ClientePerfilRepository } from './infrastructure/database/typeorm/repositories/cliente-perfil.repository';
+import { ClienteEventoRepository } from './infrastructure/database/typeorm/repositories/cliente-evento.repository';
 import { ClientesController } from './infrastructure/http/controllers/clientes.controller';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([ClienteOrmEntity, ClientePerfilOrmEntity]),
+    TypeOrmModule.forFeature([
+      ClienteOrmEntity,
+      ClientePerfilOrmEntity,
+      ClienteEventoOrmEntity,
+    ]),
     AuthModule,
     // Expoe VENDA_REPOSITORY para o historico de compras do cliente.
     VendasModule,
@@ -45,8 +53,10 @@ import { ClientesController } from './infrastructure/http/controllers/clientes.c
     BuscarHistoricoClienteUseCase,
     ListarClientesMonitoramentoSlaUseCase,
     DistribuicaoTiersUseCase,
+    SincronizarEventosClienteUseCase,
     { provide: CLIENTE_REPOSITORY, useClass: ClienteRepository },
     { provide: CLIENTE_PERFIL_REPOSITORY, useClass: ClientePerfilRepository },
+    { provide: CLIENTE_EVENTO_REPOSITORY, useClass: ClienteEventoRepository },
   ],
   // AtualizarPerfilClienteUseCase sai para o canal interno do WhatsApp: e ele
   // que marca primeiro_contato_em quando a vendedora confirma que falou com o

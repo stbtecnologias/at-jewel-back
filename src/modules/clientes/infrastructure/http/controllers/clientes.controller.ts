@@ -10,6 +10,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   Request,
   UseGuards,
@@ -32,6 +33,8 @@ import { BuscarClientePorIdErpUseCase } from '../../../application/use-cases/bus
 import { BuscarClientePorWhatsappUseCase } from '../../../application/use-cases/buscar-cliente-por-whatsapp.use-case';
 import { BuscarHistoricoClienteUseCase } from '../../../application/use-cases/buscar-historico-cliente.use-case';
 import { CriarClienteUseCase } from '../../../application/use-cases/criar-cliente.use-case';
+import { SincronizarEventosClienteUseCase } from '../../../application/use-cases/sincronizar-eventos-cliente.use-case';
+import { SincronizarEventosClienteDto } from '../dto/sincronizar-eventos-cliente.dto';
 import { DistribuicaoTiersUseCase } from '../../../application/use-cases/distribuicao-tiers.use-case';
 import { ListarClientesUseCase } from '../../../application/use-cases/listar-clientes.use-case';
 import { ListarClientesMonitoramentoSlaUseCase } from '../../../application/use-cases/listar-clientes-monitoramento-sla.use-case';
@@ -69,6 +72,7 @@ export class ClientesController {
     private readonly distribuicaoTiers: DistribuicaoTiersUseCase,
     private readonly atualizarCadastro: AtualizarClienteUseCase,
     private readonly remover: RemoverClienteUseCase,
+    private readonly sincronizarEventos: SincronizarEventosClienteUseCase,
   ) {}
 
   // Distribuicao por faixa de fidelidade (agregado, sem PII). Antes de :id.
@@ -365,6 +369,36 @@ export class ClientesController {
       vendedoraCodigoErp: dto.vendedoraCodigoErp,
     });
     return cliente.toPublic(await this.mascarar(req));
+  }
+
+  // ========================================================================
+  // AS DATAS DO CLIENTE — RF20, destravado em 18/12/2026.
+  //
+  // Aniversario e casamento, vindos do Safira. ROTA PROPRIA, e nao um campo
+  // dentro do POST/PATCH acima — decisao dele em 21/12, e a razao e a forma
+  // das rotas: o POST devolve 409 em quem ja existe, e os 1.096 clientes ja
+  // existem. Separada, ela aceita a ordem que ele quis — "ele pode enviar
+  // primeiro os clientes.. e depois enviar os eventos" — e o que chega fora
+  // de ordem APARECE, em 404, em vez de criar cliente pela metade.
+  //
+  // Molde do PUT /movimentacoes: upsert do agregado, sempre 200, `criada` no
+  // corpo. O integrador manda lote e nao le status por item.
+  //
+  // Declarada ANTES do @Patch(':id') por higiene de rota: 'eventos' e um
+  // caminho fixo e nunca deve ser lido como um id.
+  // ========================================================================
+  @Put('eventos')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtOrApiKeyGuard)
+  @Permissions('clientes:write')
+  @RequireScopes('clientes:write')
+  async sincronizarEventosDoCliente(
+    @Body() dto: SincronizarEventosClienteDto,
+  ) {
+    return this.sincronizarEventos.execute({
+      idCliente: dto.idCliente,
+      eventos: dto.eventos,
+    });
   }
 
   // Atualiza o CADASTRO (tabela `clientes`). Nao confundir com
