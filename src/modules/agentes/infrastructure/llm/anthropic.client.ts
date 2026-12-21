@@ -4,6 +4,10 @@ import {
   COBRANCA_DA_PROMESSA,
   ehPromessaSemDado,
 } from '../../domain/promessa-sem-consulta';
+import {
+  COBRANCA_DA_CHAMADA_ESCRITA,
+  pareceChamadaDeFerramenta,
+} from '../../domain/ferramenta-escrita-em-texto';
 import { Injectable, Logger } from '@nestjs/common';
 import {
   CATEGORIAS,
@@ -3143,6 +3147,9 @@ export class AnthropicClient implements ILlmClient {
     // Cobrei a promessa nesta mensagem? Uma vez por turno — ver
     // `ehPromessaSemDado`.
     let jaCobrei = false;
+    // E a chamada escrita como texto? Trava propria, pelo mesmo motivo —
+    // ver `pareceChamadaDeFerramenta`.
+    let jaCobreiAChamada = false;
     let grafico: GraficoDinamico | undefined;
     // As fotos das pecas, se a busca encontrou alguma. Mesmo desenho do
     // grafico: artefato que nao cabe no dialogo e viaja por fora.
@@ -3239,6 +3246,77 @@ export class AnthropicClient implements ILlmClient {
           });
           tokens += resp.usage.output_tokens;
           texto = this.extrairTexto(resp);
+        }
+
+        // ==================================================================
+        // O PORTAO DE SAIDA — 19/12/2026, EM PRODUCAO.
+        //
+        // A gestora recebeu no WhatsApp, as 15:43, o XML da chamada de
+        // ferramenta como se fosse a resposta: o modelo ESCREVEU a chamada
+        // em vez de faze-la. Nenhuma consulta aconteceu, e o laco acima nao
+        // viu nada de errado — nao havia `tool_use`, entao o turno parecia
+        // encerrado. Ver `ferramenta-escrita-em-texto.ts`.
+        //
+        // ESTE E O ULTIMO PONTO ANTES DO RETORNO, E ISSO E O DESENHO: ficar
+        // DEPOIS da cobranca da promessa e DEPOIS da segunda chance de 21/10
+        // cobre as duas causas possiveis do vazamento — a falha do modelo e
+        // o `tool_choice: none` logo acima, que e a principal suspeita. Nao
+        // da para saber qual foi (nao temos log de producao), e com o portao
+        // aqui nao precisa saber.
+        //
+        // A ORDEM DAS REACOES E O PEDIDO DELE EM 21/12: *"ou verifica se
+        // saiu com xml para refazer a busca da cliente"*. Primeiro COBRAR e
+        // refazer — o dado que ela pediu continua sendo o melhor resultado
+        // —, e so depois falar. O XML nao sai em nenhum dos dois caminhos.
+        //
+        // A COBRANCA VAI COM AS FERRAMENTAS LIGADAS, nunca com
+        // `tool_choice: none`: pedir que ele chame a ferramenta proibindo
+        // que ele chame ferramenta e pedir o mesmo erro de novo.
+        //
+        // SO METADADOS NO LOG. O que vaza aqui e mensagem de gestora.
+        // ==================================================================
+        if (pareceChamadaDeFerramenta(texto)) {
+          if (!jaCobreiAChamada && tools.length > 0) {
+            jaCobreiAChamada = true;
+            this.logger.warn(
+              `O modelo escreveu a chamada da ferramenta como texto na volta ` +
+                `${volta} — cobrando a execucao. O texto foi descartado.`,
+            );
+            conversa.push(
+              { role: 'assistant', content: resp.content },
+              {
+                role: 'user',
+                content: [{ type: 'text', text: COBRANCA_DA_CHAMADA_ESCRITA }],
+              },
+            );
+            resp = await this.client.messages.create({
+              model: params.model,
+              max_tokens: Math.max(params.maxTokens, 1024),
+              system: params.system,
+              tools,
+              messages: conversa,
+            });
+            tokens += resp.usage.output_tokens;
+            // A VOLTA SEGUINTE TRATA O QUE VIER: se ele finalmente pedir a
+            // ferramenta, o laco despacha e o dado sai.
+            continue;
+          }
+
+          // DESISTIU — e mesmo assim o XML NAO SAI. O texto existe e vai
+          // para o lixo de proposito; o canal diz a frase de
+          // `respostaQuandoNaoVeioTexto`, que nao mostra as tripas.
+          this.logger.warn(
+            'O modelo insistiu em escrever a chamada — nada foi enviado.',
+          );
+          return {
+            texto: '',
+            tokens,
+            grafico,
+            fotos,
+            arquivo,
+            lista,
+            semTexto: 'ferramenta_em_texto',
+          };
         }
 
         // O MOTIVO SOBE JUNTO quando nao ha texto — ver `semTexto` no port.

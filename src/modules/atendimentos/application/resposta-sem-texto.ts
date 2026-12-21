@@ -26,9 +26,27 @@
  * cortada por tamanho só repete o corte; o que resolve é pedir menos.
  */
 export function respostaQuandoNaoVeioTexto(
-  motivo: 'max_tokens' | 'refusal' | 'outro' | undefined,
+  motivo: 'max_tokens' | 'refusal' | 'outro' | 'ferramenta_em_texto' | undefined,
 ): string {
   switch (motivo) {
+    // ====================================================================
+    // O TEXTO EXISTIA E FOI JOGADO FORA — 19/12/2026.
+    //
+    // Em produção a gestora recebeu o XML da chamada de ferramenta como se
+    // fosse resposta. Agora o portão descarta isso e cobra o modelo; quando
+    // nem a cobrança resolve, chega aqui.
+    //
+    // A FRASE NÃO MOSTRA AS TRIPAS. Ela não vai pedir que a gestora reporte
+    // um erro de formato, nem falar em ferramenta, XML ou modelo: nada
+    // disso é problema de quem perguntou. Diz o que houve na linguagem
+    // dela — não consultei — e pede de novo, que é o que resolve, porque a
+    // volta seguinte quase sempre sai certa.
+    // ====================================================================
+    case 'ferramenta_em_texto':
+      return (
+        'Me embananei na hora de buscar esse dado e não cheguei a consultar. ' +
+        'Pede de novo, por favor.'
+      );
     case 'max_tokens':
       // O caso esperado: a lista era longa e o teto cortou antes da primeira
       // palavra. Repetir a mesma pergunta dá o mesmo corte.

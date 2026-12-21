@@ -62,16 +62,42 @@ describe('a resposta quando o modelo não escreveu nada', () => {
     expect(frase).not.toContain('longa demais');
   });
 
-  it('as três frases são diferentes entre si', () => {
-    // Se as três fossem iguais, o motivo não serviria para nada — é o mesmo
-    // defeito dos "três motivos, uma frase" dos lembretes, em 08/10.
+  // ========================================================================
+  // A CHAMADA ESCRITA COMO TEXTO — 19/12/2026, EM PRODUÇÃO.
+  //
+  // A gestora recebeu o XML da chamada de ferramenta como se fosse resposta.
+  // O portão de saída agora descarta esse texto e cobra o modelo; quando nem
+  // a cobrança resolve, a frase daqui é o que ela lê.
+  // ========================================================================
+  describe('quando a chamada saiu escrita como texto', () => {
+    it('diz que não consultou e pede de novo', () => {
+      const frase = respostaQuandoNaoVeioTexto('ferramenta_em_texto');
+
+      expect(frase).toContain('não cheguei a consultar');
+      expect(frase.toLowerCase()).toContain('pede de novo');
+    });
+
+    /* A GESTORA NÃO PRECISA SABER DAS TRIPAS — e não vai depurar por nós. */
+    it('não mostra as tripas do sistema', () => {
+      const frase = respostaQuandoNaoVeioTexto('ferramenta_em_texto').toLowerCase();
+
+      for (const tripa of ['xml', 'ferramenta', 'modelo', 'invoke', 'erro']) {
+        expect(frase).not.toContain(tripa);
+      }
+    });
+  });
+
+  it('as quatro frases são diferentes entre si', () => {
+    // Se fossem iguais, o motivo não serviria para nada — é o mesmo defeito
+    // dos "três motivos, uma frase" dos lembretes, em 08/10.
     const frases = new Set([
       respostaQuandoNaoVeioTexto('max_tokens'),
       respostaQuandoNaoVeioTexto('refusal'),
       respostaQuandoNaoVeioTexto('outro'),
+      respostaQuandoNaoVeioTexto('ferramenta_em_texto'),
     ]);
 
-    expect(frases.size).toBe(3);
+    expect(frases.size).toBe(4);
   });
 });
 

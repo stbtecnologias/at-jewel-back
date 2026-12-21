@@ -2047,8 +2047,13 @@ export interface ChatComFerramentasResultado extends ChatResultado {
    *
    * Ausente quando ha texto. `max_tokens` e o caso esperado: o teto cortou a
    * resposta antes de o modelo escrever a primeira palavra.
+   *
+   * `ferramenta_em_texto` NAO E UM VAZIO DE VERDADE — 19/12/2026. O modelo
+   * escreveu, e escreveu bastante: escreveu a CHAMADA da ferramenta em vez de
+   * executa-la. O texto existe e foi DESCARTADO de proposito, porque nao pode
+   * sair para ninguem. Ver `ferramenta-escrita-em-texto.ts`.
    */
-  semTexto?: 'max_tokens' | 'refusal' | 'outro';
+  semTexto?: 'max_tokens' | 'refusal' | 'outro' | 'ferramenta_em_texto';
 }
 
 
