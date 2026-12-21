@@ -3,6 +3,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import type {
   ClienteEvento,
+  ClienteEventoComId,
   IClienteEventoRepository,
 } from '../../../../domain/ports/repositories/cliente-evento-repository.port';
 import { ClienteEventoOrmEntity } from '../entities/cliente-evento.orm-entity';
@@ -31,9 +32,35 @@ export class ClienteEventoRepository implements IClienteEventoRepository {
     private readonly dataSource: DataSource,
   ) {}
 
-  async listarDoCliente(clienteId: string): Promise<ClienteEvento[]> {
+  async listarDoCliente(clienteId: string): Promise<ClienteEventoComId[]> {
     const linhas = await this.repo.find({ where: { clienteId } });
     return linhas.map((l) => this.toDomain(l));
+  }
+
+  /**
+   * Apaga TODAS as datas do cliente.
+   *
+   * O FILTRO LEVA O CLIENTE SEMPRE. Um `delete({})` apagaria as datas dos
+   * 1.096 clientes sem erro nenhum, e so se descobriria no aniversario que
+   * ninguem recebeu. O spec irmao afirma o filtro inteiro por isso.
+   */
+  async apagarDoCliente(clienteId: string): Promise<void> {
+    await this.repo.delete({ clienteId });
+  }
+
+  /**
+   * Apaga UMA data, pelo uuid dela, e devolve se alguma linha saiu.
+   *
+   * O CLIENTE VAI NO FILTRO JUNTO. O uuid sozinho ja identifica a linha, mas
+   * sem o cliente um id adivinhado apagaria data de OUTRA pessoa — e a rota
+   * promete apagar uma data DAQUELE cliente.
+   *
+   * `affected` indefinido conta como apagou: driver que nao informa a
+   * contagem nao pode virar um 404 falso em cima de um delete que deu certo.
+   */
+  async apagarUm(clienteId: string, eventoId: string): Promise<boolean> {
+    const r = await this.repo.delete({ clienteId, id: eventoId });
+    return r.affected === undefined || r.affected === null || r.affected > 0;
   }
 
   /**
@@ -46,7 +73,7 @@ export class ClienteEventoRepository implements IClienteEventoRepository {
   async substituir(
     clienteId: string,
     eventos: ClienteEvento[],
-  ): Promise<ClienteEvento[]> {
+  ): Promise<ClienteEventoComId[]> {
     return this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(ClienteEventoOrmEntity);
 
@@ -77,8 +104,10 @@ export class ClienteEventoRepository implements IClienteEventoRepository {
    * O `slice` existe porque driver e duble nem sempre concordam no formato: o
    * que importa e o DIA, e ele esta sempre nos dez primeiros caracteres.
    */
-  private toDomain(linha: ClienteEventoOrmEntity): ClienteEvento {
+  private toDomain(linha: ClienteEventoOrmEntity): ClienteEventoComId {
     return {
+      // O ID SAI NA LEITURA, e e por ele que o DELETE de uma data passa.
+      id: linha.id,
       tipoIdErp: linha.tipoIdErp,
       tipoCodigoErp: linha.tipoCodigoErp,
       data: String(linha.data).slice(0, 10),

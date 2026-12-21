@@ -15,6 +15,8 @@ import { ListarClientesUseCase } from './application/use-cases/listar-clientes.u
 import { ListarClientesMonitoramentoSlaUseCase } from './application/use-cases/listar-clientes-monitoramento-sla.use-case';
 import { RemoverClienteUseCase } from './application/use-cases/remover-cliente.use-case';
 import { SincronizarEventosClienteUseCase } from './application/use-cases/sincronizar-eventos-cliente.use-case';
+import { ListarEventosClienteUseCase } from './application/use-cases/listar-eventos-cliente.use-case';
+import { ApagarEventosClienteUseCase } from './application/use-cases/apagar-eventos-cliente.use-case';
 import {
   CLIENTE_EVENTO_REPOSITORY,
   CLIENTE_PERFIL_REPOSITORY,
@@ -54,6 +56,8 @@ import { ClientesController } from './infrastructure/http/controllers/clientes.c
     ListarClientesMonitoramentoSlaUseCase,
     DistribuicaoTiersUseCase,
     SincronizarEventosClienteUseCase,
+    ListarEventosClienteUseCase,
+    ApagarEventosClienteUseCase,
     { provide: CLIENTE_REPOSITORY, useClass: ClienteRepository },
     { provide: CLIENTE_PERFIL_REPOSITORY, useClass: ClientePerfilRepository },
     { provide: CLIENTE_EVENTO_REPOSITORY, useClass: ClienteEventoRepository },

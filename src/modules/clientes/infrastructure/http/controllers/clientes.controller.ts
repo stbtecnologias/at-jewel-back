@@ -34,6 +34,8 @@ import { BuscarClientePorWhatsappUseCase } from '../../../application/use-cases/
 import { BuscarHistoricoClienteUseCase } from '../../../application/use-cases/buscar-historico-cliente.use-case';
 import { CriarClienteUseCase } from '../../../application/use-cases/criar-cliente.use-case';
 import { SincronizarEventosClienteUseCase } from '../../../application/use-cases/sincronizar-eventos-cliente.use-case';
+import { ListarEventosClienteUseCase } from '../../../application/use-cases/listar-eventos-cliente.use-case';
+import { ApagarEventosClienteUseCase } from '../../../application/use-cases/apagar-eventos-cliente.use-case';
 import { SincronizarEventosClienteDto } from '../dto/sincronizar-eventos-cliente.dto';
 import { DistribuicaoTiersUseCase } from '../../../application/use-cases/distribuicao-tiers.use-case';
 import { ListarClientesUseCase } from '../../../application/use-cases/listar-clientes.use-case';
@@ -73,6 +75,8 @@ export class ClientesController {
     private readonly atualizarCadastro: AtualizarClienteUseCase,
     private readonly remover: RemoverClienteUseCase,
     private readonly sincronizarEventos: SincronizarEventosClienteUseCase,
+    private readonly listarEventos: ListarEventosClienteUseCase,
+    private readonly apagarEventos: ApagarEventosClienteUseCase,
   ) {}
 
   // Distribuicao por faixa de fidelidade (agregado, sem PII). Antes de :id.
@@ -399,6 +403,66 @@ export class ClientesController {
       idCliente: dto.idCliente,
       eventos: dto.eventos,
     });
+  }
+
+  // ========================================================================
+  // LER E APAGAR AS DATAS, COM O VERBO CERTO — 21/12/2026.
+  //
+  // Ate hoje ler era `PUT` sem o campo `eventos` e apagar era `"eventos": []`.
+  // Ele viu o torto montando a mensagem para o integrador: *"pelo PUT nao e o
+  // verbo correto para consultar.. nao acha?"* e *"vai ter que mandar vazio so
+  // para apagar..???"*. O PUT nao muda — o que entra sao os verbos honestos.
+  //
+  // NAO HA POST NEM PATCH por evento, e a razao e dele: *"apenas o safira vai
+  // colocar esses dados.. entao nao vai ter 2 escritores"*. Rota de escrita
+  // por evento criaria dado que o proximo sync apagaria em silencio; corrigir
+  // uma data e reenviar o PUT com a lista certa, como no PUT /movimentacoes.
+  //
+  // SE UM DIA ALGUEM QUE NAO E O ERP cadastrar data pelo painel, ai voltam
+  // POST e PATCH — e com eles uma coluna de ORIGEM e um PUT que substitui so
+  // as linhas de origem ERP. Isso e migracao, e feature, nao rota.
+  //
+  // Antes do @Patch(':id') e do @Delete(':id') pela mesma higiene do PUT.
+  // ========================================================================
+  @Get(':id/eventos')
+  @UseGuards(JwtOrApiKeyGuard)
+  @Permissions('clientes:read')
+  @RequireScopes('clientes:read')
+  async listarEventosDoCliente(@Param('id', ParseUUIDPipe) id: string) {
+    return this.listarEventos.execute(id);
+  }
+
+  // Apaga a colecao: 204 mesmo se ja estiver vazia. E idempotente — a colecao
+  // existe e o estado pedido ja e o atual.
+  @Delete(':id/eventos')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(JwtOrApiKeyGuard)
+  @Permissions('clientes:write')
+  @RequireScopes('clientes:write')
+  async apagarEventosDoCliente(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    await this.apagarEventos.execute({ idCliente: id });
+  }
+
+  // Apaga UMA data. Aqui 404 quando nao ha linha, ao contrario da colecao: um
+  // recurso especifico foi nomeado, e num endpoint destrutivo "nao achei"
+  // precisa ser dito.
+  //
+  // PELO NOSSO UUID DA LINHA, que o GET acima devolve — troca pedida por ele:
+  // *"mas nao pode apagar pelo o uuid?"*. Mesmo desenho do
+  // DELETE /movimentacoes/:id, e pela mesma razao escrita la: obriga um GET
+  // antes, entao ninguem apaga de cabeca um id que acha que sabe.
+  @Delete(':id/eventos/:eventoId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(JwtOrApiKeyGuard)
+  @Permissions('clientes:write')
+  @RequireScopes('clientes:write')
+  async apagarUmaDataDoCliente(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('eventoId', ParseUUIDPipe) eventoId: string,
+  ): Promise<void> {
+    await this.apagarEventos.execute({ idCliente: id, eventoId });
   }
 
   // Atualiza o CADASTRO (tabela `clientes`). Nao confundir com
