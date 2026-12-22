@@ -1,43 +1,76 @@
 import { NotFoundException } from '@nestjs/common';
-import { Venda } from '../../domain/entities/venda.entity';
-import { IVendaRepository } from '../../domain/ports/repositories/venda-repository.port';
+import type {
+  IVendasLeituraRepository,
+  VendaDetalhe,
+} from '../../domain/ports/repositories/vendas-leitura-repository.port';
 import { BuscarVendaUseCase } from './buscar-venda.use-case';
 
-function makeRepoMock(): jest.Mocked<IVendaRepository> {
+function makeRepoMock(): jest.Mocked<IVendasLeituraRepository> {
   return {
-    criarComAgregado: jest.fn(),
-    buscarPorId: jest.fn(),
-    buscarPorCodigoErp: jest.fn(),
     listar: jest.fn(),
-  } as unknown as jest.Mocked<IVendaRepository>;
+    detalhe: jest.fn(),
+    resumoAgregado: jest.fn(),
+    comparativoPorVendedora: jest.fn(),
+    serieMensal: jest.fn(),
+    empresasDoGrupo: jest.fn(),
+  } as unknown as jest.Mocked<IVendasLeituraRepository>;
+}
+
+function detalhe(): VendaDetalhe {
+  return {
+    id: 'm1',
+    codigoErp: '44321',
+    numero: 44321,
+    dataVenda: new Date('2026-12-22T13:00:00Z'),
+    status: 'concluida',
+    ativo: true,
+    operacao: 'VENDA',
+    empresa: 'A.T JEWEL',
+    clienteId: 'c1',
+    clienteNome: 'UMA CLIENTE',
+    vendedoraId: 'v1',
+    vendedoraNome: 'UMA VENDEDORA',
+    valorTotal: 23841,
+    descontoTotal: 0,
+    valorSemDesconto: null,
+    somaDosItens: 23841,
+    itens: [],
+    pagamentos: [],
+  };
 }
 
 describe('BuscarVendaUseCase', () => {
   let useCase: BuscarVendaUseCase;
-  let repo: jest.Mocked<IVendaRepository>;
+  let repo: jest.Mocked<IVendasLeituraRepository>;
 
   beforeEach(() => {
     repo = makeRepoMock();
     useCase = new BuscarVendaUseCase(repo);
   });
 
-  it('retorna a venda com o agregado quando encontrada', async () => {
-    const venda = Venda.create({
-      id: 'v1',
-      dataVenda: new Date('2026-05-01'),
-      valorBruto: 100,
-      valorTotal: 100,
-    });
-    repo.buscarPorId.mockResolvedValue(venda);
+  it('devolve o detalhe quando o repositorio encontra', async () => {
+    const venda = detalhe();
+    repo.detalhe.mockResolvedValue(venda);
 
-    const resultado = await useCase.execute('v1');
+    const resultado = await useCase.execute('m1');
 
     expect(resultado).toBe(venda);
-    expect(repo.buscarPorId).toHaveBeenCalledWith('v1', { incluirAgregado: true });
+    expect(repo.detalhe).toHaveBeenCalledWith('m1', undefined);
   });
 
-  it('lanca NotFoundException quando a venda nao existe', async () => {
-    repo.buscarPorId.mockResolvedValue(null);
+  it('repassa o recorte de vendedoras para o repositorio', async () => {
+    repo.detalhe.mockResolvedValue(detalhe());
+
+    await useCase.execute('m1', ['v1', 'v2']);
+
+    expect(repo.detalhe).toHaveBeenCalledWith('m1', ['v1', 'v2']);
+  });
+
+  // FORA DO RECORTE TAMBEM CAI AQUI, e de proposito: o repositorio devolve
+  // `null` tanto para o id que nao existe quanto para a venda de outra
+  // equipe, e os dois viram 404. Um 403 confirmaria que a venda existe.
+  it('lanca NotFoundException quando o repositorio devolve null', async () => {
+    repo.detalhe.mockResolvedValue(null);
 
     await expect(useCase.execute('inexistente')).rejects.toThrow(NotFoundException);
   });

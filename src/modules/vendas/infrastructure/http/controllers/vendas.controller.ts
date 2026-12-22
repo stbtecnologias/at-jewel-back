@@ -221,16 +221,36 @@ export class VendasController {
    * continuou saindo por outro caminho. A licao ficou escrita no repositorio e
    * vale repetir: *um campo sensivel nao se protege no serializador, se
    * protege em TODA porta por onde ele sai*.
+   *
+   * ========================================================================
+   * E DESDE 22/12/2026 A PROTECAO MUDOU DE LUGAR: SAIU DO SERIALIZADOR E
+   * FOI PARA O SELECT.
+   *
+   * A rota lia a tabela `vendas`, vazia desde 25/09 — respondia 404 para toda
+   * venda que a tela listava. Agora le a movimentacao, e o que volta e um DTO
+   * que simplesmente NAO TEM custo: a consulta nomeia cada coluna de
+   * `produtos` que traz, e o spec do repositorio quebra se alguem a
+   * reescrever com `p.*`. Nao ha mais `toPublic` para esquecer de chamar.
+   *
+   * E A PERMISSAO CAIU PARA `vendas:read`, a mesma da listagem. Com
+   * `read_all` a vendedora clicaria na propria venda e tomaria 403 — a tela
+   * deixa ela listar e nao deixaria abrir. A regra passa a ser uma so: VOCE
+   * ABRE O QUE VOCE JA PODIA LISTAR. Quem tem recorte de equipe so enxerga os
+   * documentos das vendedoras dele.
+   *
+   * FORA DO RECORTE RESPONDE 404, E NAO 403. Um 403 confirmaria que a venda
+   * existe — e numa rota onde o id vai na URL, isso e um oraculo: daria para
+   * varrer uuids e descobrir quais sao vendas de outras equipes.
    * ========================================================================
    */
   @Get(':id')
   @UseGuards(JwtAuthGuard, PermissionsGuard)
-  @Permissions('vendas:read_all')
+  @Permissions('vendas:read')
   async buscarPorId(
     @Param('id', ParseUUIDPipe) id: string,
     @Request() req: { user: JwtPayload },
   ) {
-    const venda = await this.buscar.execute(id);
-    return venda.toPublic(await this.escopo.podeVerCusto(req.user));
+    const restrito = await this.escopo.recorteDeVendas(req.user);
+    return this.buscar.execute(id, restrito);
   }
 }

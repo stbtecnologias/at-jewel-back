@@ -129,6 +129,20 @@ export class EscopoVendasService {
    * A decisao continua saindo de um servico de escopo, com a mesma forma dos
    * irmaos e lendo a MESMA chave — no dia em que `produtos:custo` mudar de
    * nome, uma busca pelo nome antigo acha os dois lugares.
+   *
+   * ========================================================================
+   * SEM CHAMADOR DESDE 22/12/2026 — E ISSO NAO E ESQUECIMENTO.
+   *
+   * O unico chamador era o `GET /vendas/:id`, que serializava a entidade com
+   * `toPublic(podeVerCusto)`. A rota passou a devolver um DTO lido da
+   * movimentacao, que simplesmente nao tem custo: a protecao virou o SELECT
+   * nominal, guardado pelo spec do repositorio.
+   *
+   * FICA, com os testes. E a resposta da casa para "esta pessoa pode ver
+   * custo?", escrita onde o resto do escopo mora e lendo a mesma chave. A
+   * proxima rota que carregar custo vai precisar dela, e reescreve-la seria
+   * a terceira versao da mesma pergunta — foi assim que o custo vazou duas
+   * vezes.
    * ========================================================================
    */
   async podeVerCusto(user: { role: string }): Promise<boolean> {
