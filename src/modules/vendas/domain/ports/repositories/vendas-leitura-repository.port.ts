@@ -1,3 +1,4 @@
+import type { StatusVenda } from '../../entities/enums';
 import type {
   ComparativoVendedora,
   FiltroVenda,
@@ -28,8 +29,100 @@ import type {
  * 25/09 no vault.
  * ==========================================================================
  */
+/** Uma peca da venda, como o modal de detalhe a mostra. */
+export interface VendaDetalheItem {
+  nItem: number;
+  produtoId: string | null;
+  codigoErp: string | null;
+  descricao: string | null;
+  categoria: string | null;
+  quantidade: number;
+  valorUnitario: number;
+  /**
+   * ZERADO EM TODA A BASE — medido em 22/12/2026: `desconto_valor` e zero nos
+   * 56.566 itens e `valor_unitario_sem_desconto` e nulo em todos. Os campos
+   * saem mesmo assim: o integrador ainda nao manda desconto, e quando mandar
+   * a tela ja esta pronta para mostra-lo sem deploy nenhum dos dois lados.
+   */
+  descontoValor: number;
+  valorUnitarioSemDesconto: number | null;
+  /** `quantidade * valorUnitario`, somado pelo Postgres — ver `somaDosItens`. */
+  valorTotalItem: number;
+}
+
+/**
+ * Uma parcela da venda.
+ *
+ * NAO TEM DATA, e isso nao e omissao: `movimentacoes_pagamentos` guarda
+ * `n_parcela`, forma, valor e `debito_credito`. Nenhuma coluna de vencimento
+ * ou de pagamento existe. Da para dizer "10 parcelas de R$ 60.025,69", nunca
+ * "vence em".
+ */
+export interface VendaDetalhePagamento {
+  nParcela: number | null;
+  /** Nulo quando a forma nao casa com `formas_pagamento` — o front degrada. */
+  forma: string | null;
+  valor: number;
+}
+
+/**
+ * O DETALHE DE UM DOCUMENTO — 22/12/2026.
+ *
+ * ==========================================================================
+ * A LISTAGEM MOSTRA A PECA DE MAIOR VALOR E UM CHIP `+3`. As outras nunca
+ * saiam do banco, e nao havia como conferir o que entrou numa venda.
+ *
+ * A rota `GET /vendas/:id` ja existia e estava MORTA: lia a tabela `vendas`,
+ * que tem zero linhas desde 25/09/2026, e respondia 404 para toda venda que a
+ * tela conseguia listar. O detalhe passa a sair da movimentacao, como as
+ * outras quatro consultas desta porta.
+ *
+ * O QUE NAO ESTA AQUI, e de proposito: custo, compra e margem da peca. Ver o
+ * spec do repositorio — o teste do SELECT nominal e o que guarda essa porta.
+ * ==========================================================================
+ */
+export interface VendaDetalhe {
+  id: string;
+  codigoErp: string | null;
+  numero: number | null;
+  dataVenda: Date;
+  status: StatusVenda;
+  ativo: boolean;
+  operacao: string | null;
+  empresa: string | null;
+  clienteId: string | null;
+  /** So o NOME. Telefone, e-mail e limite de credito nao saem por esta porta. */
+  clienteNome: string | null;
+  vendedoraId: string | null;
+  vendedoraNome: string | null;
+  valorTotal: number;
+  descontoTotal: number;
+  valorSemDesconto: number | null;
+  /**
+   * A soma de `quantidade * valor_unitario` das pecas, somada PELO POSTGRES.
+   *
+   * Somar em JS daria diferenca de centavo num documento de 462 itens com
+   * preco de seis casas — e a tela usa exatamente essa comparacao para avisar
+   * que a conta nao fecha. Um aviso falso seria pior que nenhum. Bate com
+   * `valorTotal` em 8.649 dos 8.651 documentos (medido em 22/12/2026).
+   */
+  somaDosItens: number;
+  itens: VendaDetalheItem[];
+  pagamentos: VendaDetalhePagamento[];
+}
+
 export interface IVendasLeituraRepository {
   listar(filtros: FiltroVenda): Promise<VendaResumo[]>;
+
+  /**
+   * Um documento com as pecas e as parcelas.
+   *
+   * `vendedoraIds` e o RECORTE DE EQUIPE, o mesmo da listagem. Quando vem
+   * preenchido, o documento so sai se a vendedora dele estiver na lista;
+   * quem esta fora recebe `null`, e a rota responde 404. Nao 403: dizer
+   * "existe, mas nao e sua" ja conta uma venda que ela nao podia ver.
+   */
+  detalhe(id: string, vendedoraIds?: string[]): Promise<VendaDetalhe | null>;
   resumoAgregado(filtros: FiltroVenda): Promise<ResumoVendas>;
   comparativoPorVendedora(filtros: FiltroVenda): Promise<ComparativoVendedora[]>;
   serieMensal(

@@ -21,7 +21,10 @@ import type {
   SerieMensalVendas,
   VendaResumo,
 } from '../../../../domain/ports/repositories/venda-repository.port';
-import type { IVendasLeituraRepository } from '../../../../domain/ports/repositories/vendas-leitura-repository.port';
+import type {
+  IVendasLeituraRepository,
+  VendaDetalhe,
+} from '../../../../domain/ports/repositories/vendas-leitura-repository.port';
 
 const LIMIT_PADRAO = 50;
 const LIMIT_MAXIMO = 200;
@@ -418,6 +421,190 @@ export class VendasDeMovimentacaoRepository implements IVendasLeituraRepository 
       meta: meta?.meta ?? 0,
     };
   }
+
+  /**
+   * O DETALHE DE UM DOCUMENTO — 22/12/2026. Ver a porta para o porque.
+   *
+   * TRES CONSULTAS, E NAO UMA COM JSON: o cabecalho decide se as outras duas
+   * chegam a rodar. Quem esta fora do recorte, ou pediu um id que nao existe,
+   * para na primeira — e e o caminho que mais vai rodar numa tela onde
+   * qualquer pessoa pode digitar um uuid na URL.
+   *
+   * O SELECT DE `produtos` E NOMINAL, e isso nao e estilo. `valor_custo`,
+   * `valor_compra` e `margem_percentual` moram na mesma linha de onde sai a
+   * descricao da peca: um `p.*` aqui entregaria os tres. O custo ja saiu por
+   * porta lateral em 28/09 e em 01/10. O spec deste arquivo tem a assercao
+   * que quebra se alguem reescrever isto com `p.*`.
+   *
+   * A SOMA DAS PECAS SAI DO POSTGRES. Somar em JS daria diferenca de centavo
+   * num documento de 462 itens com preco de seis casas, e a tela usa essa
+   * comparacao para avisar que a conta nao fecha — aviso falso e pior que
+   * nenhum.
+   */
+  async detalhe(id: string, vendedoraIds?: string[]): Promise<VendaDetalhe | null> {
+    const params: unknown[] = [id];
+    let recorte = '';
+    if (vendedoraIds) {
+      params.push(vendedoraIds);
+      recorte = `AND m.vendedora_id = ANY($${params.length}::uuid[])`;
+    }
+
+    const [cab] = await this.ds.query<LinhaDetalhe[]>(
+      `
+      SELECT
+        m.id,
+        m.id_erp                AS codigo_erp,
+        m.numero,
+        m.data_movimentacao     AS data_venda,
+        ${STATUS_SQL}           AS status,
+        m.ativo,
+        op.nome                 AS operacao,
+        emp.nome                AS empresa,
+        m.cliente_id,
+        cli.nome                AS cliente_nome,
+        m.vendedora_id,
+        vd.nome                 AS vendedora_nome,
+        m.valor                 AS valor_total,
+        m.desconto_valor        AS desconto_total,
+        m.valor_sem_desconto,
+        soma.total              AS soma_dos_itens
+      FROM movimentacoes m
+      LEFT JOIN operacoes  op  ON op.id  = m.operacao_id
+      LEFT JOIN empresas   emp ON emp.id = m.empresa_id
+      LEFT JOIN clientes   cli ON cli.id = m.cliente_id
+      LEFT JOIN vendedoras vd  ON vd.id  = m.vendedora_id
+      LEFT JOIN LATERAL (
+        SELECT ROUND(SUM(i.quantidade * i.valor_unitario), 2) AS total
+          FROM movimentacoes_itens i
+         WHERE i.movimentacao_id = m.id AND i.ativo
+      ) soma ON TRUE
+      WHERE m.id = $1 ${recorte}
+      `,
+      params,
+    );
+
+    if (!cab) return null;
+
+    const itens = await this.ds.query<LinhaDetalheItem[]>(
+      `
+      SELECT
+        i.n_item,
+        i.produto_id,
+        p.codigo_erp,
+        p.descricao_etiqueta                        AS descricao,
+        p.categoria,
+        i.quantidade,
+        i.valor_unitario,
+        i.desconto_valor,
+        i.valor_unitario_sem_desconto,
+        ROUND(i.quantidade * i.valor_unitario, 2)   AS valor_total_item
+      FROM movimentacoes_itens i
+      LEFT JOIN produtos p ON p.id = i.produto_id
+      WHERE i.movimentacao_id = $1 AND i.ativo
+      ORDER BY i.n_item
+      `,
+      [id],
+    );
+
+    const pagamentos = await this.ds.query<LinhaDetalhePagamento[]>(
+      `
+      SELECT
+        mp.n_parcela,
+        f.nome    AS forma,
+        mp.valor
+      FROM movimentacoes_pagamentos mp
+      LEFT JOIN formas_pagamento f
+        ON f.id = ${formaPagamentoDe('mp')}
+      WHERE mp.movimentacao_id = $1 AND mp.ativo
+      ORDER BY mp.n_parcela NULLS LAST
+      `,
+      [id],
+    );
+
+    return {
+      id: cab.id,
+      codigoErp: cab.codigo_erp,
+      numero: cab.numero,
+      dataVenda: cab.data_venda,
+      status: cab.status,
+      ativo: cab.ativo,
+      operacao: cab.operacao,
+      empresa: cab.empresa,
+      clienteId: cab.cliente_id,
+      clienteNome: cab.cliente_nome,
+      vendedoraId: cab.vendedora_id,
+      vendedoraNome: cab.vendedora_nome,
+      valorTotal: Number(cab.valor_total),
+      descontoTotal: Number(cab.desconto_total ?? 0),
+      // NULO CONTINUA NULO. `valor_sem_desconto` e nulo em toda a base, e
+      // transformar em 0 diria "nao teve desconto" onde o certo e "o ERP nao
+      // mandou esse numero".
+      valorSemDesconto:
+        cab.valor_sem_desconto === null ? null : Number(cab.valor_sem_desconto),
+      // Documento sem peca ativa: o LATERAL devolve NULL, e a soma e zero.
+      somaDosItens: Number(cab.soma_dos_itens ?? 0),
+      itens: itens.map((i) => ({
+        nItem: i.n_item,
+        produtoId: i.produto_id,
+        codigoErp: i.codigo_erp,
+        descricao: i.descricao,
+        categoria: i.categoria,
+        quantidade: Number(i.quantidade),
+        valorUnitario: Number(i.valor_unitario),
+        descontoValor: Number(i.desconto_valor ?? 0),
+        valorUnitarioSemDesconto:
+          i.valor_unitario_sem_desconto === null
+            ? null
+            : Number(i.valor_unitario_sem_desconto),
+        valorTotalItem: Number(i.valor_total_item),
+      })),
+      pagamentos: pagamentos.map((p) => ({
+        nParcela: p.n_parcela,
+        forma: p.forma,
+        valor: Number(p.valor),
+      })),
+    };
+  }
+}
+
+/** O cabecalho do detalhe, cru: todo decimal chega como texto. */
+interface LinhaDetalhe {
+  id: string;
+  codigo_erp: string | null;
+  numero: number | null;
+  data_venda: Date;
+  status: StatusVenda;
+  ativo: boolean;
+  operacao: string | null;
+  empresa: string | null;
+  cliente_id: string | null;
+  cliente_nome: string | null;
+  vendedora_id: string | null;
+  vendedora_nome: string | null;
+  valor_total: string;
+  desconto_total: string | null;
+  valor_sem_desconto: string | null;
+  /** NULL quando o documento nao tem nenhuma peca ativa. */
+  soma_dos_itens: string | null;
+}
+
+interface LinhaDetalheItem {
+  n_item: number;
+  produto_id: string | null;
+  codigo_erp: string | null;
+  descricao: string | null;
+  categoria: string | null;
+  quantidade: string;
+  valor_unitario: string;
+  desconto_valor: string | null;
+  valor_unitario_sem_desconto: string | null;
+  valor_total_item: string;
+}
+
+interface LinhaDetalhePagamento {
+  n_parcela: number | null;
+  forma: string | null;
+  valor: string;
 }
 
 interface LinhaListagem {
